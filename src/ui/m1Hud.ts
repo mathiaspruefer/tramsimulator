@@ -1,7 +1,8 @@
 import type { CameraSnapshot } from '../camera/isometricCameraController';
 import type { RenderBackend } from '../core/engineConfig';
 import type { ActiveGameMode } from '../gameModes/gameModeController';
-import type { CityLandmarkPin } from '../geoImport/cityDataSchema';
+import type { GeraDistrictPin } from '../geoImport/tileManifestSchema';
+import type { TileStreamingStats } from '../rendering/cityTileStreamer';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
@@ -42,6 +43,9 @@ export interface TramHudStatus {
   readonly isFollowingTram: boolean;
   readonly highlightedLine: LineHighlightFilter;
   readonly reservedBlocksCount: number;
+  readonly tileStats: TileStreamingStats;
+  readonly activeTrafficCars: number;
+  readonly visibleTramsCount: number;
   readonly fleet: readonly FleetItemSummary[];
   readonly trip: TripStatusSnapshot;
 }
@@ -52,7 +56,7 @@ export interface M1HudCallbacks {
   readonly onSelectZoom: (zoomIndex: number) => void;
   readonly onToggleLighting: () => void;
   readonly onResetCamera: () => void;
-  readonly onFocusLandmark: (landmark: CityLandmarkPin) => void;
+  readonly onFocusDistrict: (district: GeraDistrictPin) => void;
   readonly onFocusStop: (x: number, z: number) => void;
   readonly onSelectTram: (tramId: string) => void;
   readonly onSelectLineHighlight: (filter: LineHighlightFilter) => void;
@@ -248,26 +252,27 @@ export class M1Hud {
     }, 260);
   }
 
-  public setDistrictInfo(
+  public setCityInfo(
     attribution: string,
-    buildingCount: number,
-    roadCount: number,
-    landmarks: readonly CityLandmarkPin[],
+    totalBuildings: number,
+    totalRoads: number,
+    totalTiles: number,
+    districts: readonly GeraDistrictPin[],
   ): void {
     if (this.attributionEl) {
-      this.attributionEl.textContent = `${attribution} • ${buildingCount} central buildings • ${roadCount} streets`;
+      this.attributionEl.textContent = `${attribution} • ${totalBuildings.toLocaleString()} buildings • ${totalRoads.toLocaleString()} roads • ${totalTiles} tiles (500 m)`;
     }
 
     if (this.landmarksContainer) {
       this.landmarksContainer.innerHTML = '';
-      for (const landmark of landmarks) {
+      for (const district of districts) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'hud-btn hud-landmark-btn';
-        btn.textContent = landmark.name.replace(' (Central Interchange)', '');
-        btn.title = `${landmark.name} (${landmark.osmRef}) — X ${landmark.x} m, Z ${landmark.z} m`;
+        btn.textContent = district.name;
+        btn.title = `Jump camera to ${district.name} (X ${district.x} m, Z ${district.z} m)`;
         const handler = (): void => {
-          this.callbacks.onFocusLandmark(landmark);
+          this.callbacks.onFocusDistrict(district);
         };
         btn.addEventListener('click', handler);
         this.cleanupFns.push(() => btn.removeEventListener('click', handler));
@@ -280,9 +285,12 @@ export class M1Hud {
     const isDriver = status.activeMode === 'driver';
 
     if (this.simClockEl) {
+      const ts = status.tileStats;
       this.simClockEl.textContent =
-        `Sim ${status.simTimeFormatted} (${status.simSpeed}×) • ${status.fleet.length} Trams Active (Lines 1, 2, 3) • ` +
-        `Blocks Locked: ${status.reservedBlocksCount}`;
+        `Sim ${status.simTimeFormatted} (${status.simSpeed}×) • ` +
+        `Trams: ${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
+        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (disposed ${ts.totalDisposedCount}) • ` +
+        `Cars: ${status.activeTrafficCars}`;
     }
 
     this.tabNetworkBtn?.classList.toggle('is-active', !isDriver);

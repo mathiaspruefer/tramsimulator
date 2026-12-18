@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M5 — Real Gera tram lines 1, 2, and 3 + block reservations  
-**Overall M5 status:** Complete (Complete Gera 1,000 mm track graph with 315 nodes, 438 segments, 102 switches, 19 shared multi-line blocks, all 6 bidirectional routes for real Lines 1, 2, and 3, exclusive block/switch reservation & deadlock resolution service, 6 simultaneous trams across all three lines, per-line highlighting, 43/43 unit tests, Vite build, and live 1920×1080 WebGL 2 fleet verification passing; awaiting user approval to begin Milestone M6).
+**Active milestone:** M6 — Full city progressive tile streaming, LOD, instancing & ambient traffic  
+**Overall M6 status:** Complete (Official Gera municipal boundary + 23,637 buildings, 7,685 roads, 1,053 parks/water & White Elster partitioned into 323 `500 m × 500 m` static tiles, 3-level LOD progressive tile streamer with verified GPU disposal across districts, off-screen tram visual culling, ThinInstance 1-draw-call ambient traffic, 48/48 unit tests, Vite build, and live 1920×1080 WebGL 2 streaming verification passing; awaiting user approval to begin final Milestone M7).
 
 ---
 
@@ -72,6 +72,14 @@
 - [x] Upgraded `trackRenderer.ts` with interactive `All / Line 1 / Line 2 / Line 3` highlighting and expanded Network Management HUD with live 6-tram fleet selection, block reservation readout, and seamless Driver Mode takeover on any tram.
 - [x] Verified `tsc --noEmit` exit `0`, `14` test files / `43/43` Vitest tests passed, `vite build` exit `0` (`index-*.js` `19.65 kB` gzip), and live 1920×1080 browser verification (`0` console errors, all 6 trams active across Lines 1, 2 & 3, `9–11` blocks locked, per-line highlights & fleet selection visually confirmed).
 
+### Milestone M6 — Full City Progressive Tile Streaming, 3-Level LOD & Traffic (Complete)
+- [x] Created concise M6 implementation plan (`docs/M6_IMPLEMENTATION_PLAN.md`) and acquired official Gera municipal boundary (AGS `16052000`), White Elster river, and 4 full-urban Gera OSM strips via `tools/fetchFullGeraCityOsm.mjs` (`24.3 MB` untouched raw JSON in `data/raw/osm/2026-12-18/`, SHA-256 logged in `DATA_SOURCES.md` `[DS-004]`).
+- [x] Built repeatable `500 m × 500 m` tile partitioning pipeline (`tools/buildGeraCityTiles.mjs`) generating `public/data/gera_tile_manifest.json` (`141.9 kB`) and `323` static tile JSON chunks under `public/data/tiles/` (`4.53 MB` total, avg `14.4 kB/tile`: `23,637` buildings, `7,685` roads, `1,053` parks/plazas/water bodies, `10` White Elster segments, `35` municipal boundary segments).
+- [x] Implemented pure-TypeScript 3-level LOD streaming & unload policy (`src/world/tileStreamingPolicy.ts`, 3 tests), manifest schema validator (`src/geoImport/tileManifestSchema.ts`, 1 test), and deterministic ambient road traffic simulation (`src/traffic/roadTrafficSimulation.ts`, 1 test).
+- [x] Built `CityTileStreamer` (`src/rendering/cityTileStreamer.ts`) with `LOD 3` (near `3×3` textured/shadowed tiles), `LOD 2` (outer simplified matte volumes), `LOD 1` (single ThinInstance distant city silhouette draw call), clean GPU mesh `dispose()` on unload, camera-following shadow focus (`LightingController.setShadowFocus`), and off-screen tram visual culling (`TramVisualInstance.setVisible`).
+- [x] Built 1-draw-call `ThinInstance` ambient car renderer (`src/rendering/roadTrafficRenderer.ts`) and updated Network Management HUD with Gera district quick-jump controls snapped to verified tram termini (`Bieblach-Ost`, `Untermhaus`, `Hauptbahnhof`, `Heinrichstraße`, `Zwötzen`, `Lusan / Zeulsdorf`) and live tile/disposal/traffic telemetry.
+- [x] Verified `tsc --noEmit` exit `0`, `17` test files / `48/48` Vitest tests passed, `vite build` exit `0` (`index-*.js` `22.71 kB` gzip), and live 1920×1080 browser verification (`0` console errors, progressive tile streaming & disposal verified `0 -> 25 -> 57 -> 91 -> 113` across district jumps, `48` ThinInstance cars active, off-screen tram culling confirmed `4 vis -> 0 vis -> 1 vis -> 4 vis`).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -83,9 +91,9 @@
 | **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | **Complete** |
 | **M3** | First functional tram (`.glb`) and verified central Gera track graph | **Complete** |
 | **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | **Complete** |
-| **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | **Complete (Awaiting M6 approval)** |
-| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | Pending M6 approval |
-| **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | Pending |
+| **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | **Complete** |
+| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | **Complete (Awaiting M7 approval)** |
+| **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | Pending M7 approval |
 
 ---
 
@@ -93,4 +101,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | M0–M5 open-source toolchain, Blender `.glb`, Web Audio synth, OpenStreetMap ODbL data | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | M0–M6 open-source toolchain, Blender `.glb`, Web Audio synth, full Gera OSM ODbL data | €0.00 | €0.00 / €50.00 |

@@ -12,6 +12,7 @@ import type { TrackPose } from '../track/trackGraph';
 export interface TramVisualInstance {
   readonly id: string;
   readonly setPose: (pose: TrackPose) => void;
+  readonly setVisible: (visible: boolean) => void;
   readonly dispose: () => void;
 }
 
@@ -96,11 +97,17 @@ export async function createTramVisualPool(
         }
       }
 
+      let currentlyVisible = true;
       const instance: TramVisualInstance = {
         id,
         setPose: (pose: TrackPose) => {
           root.position.set(pose.x, RAIL_HEAD_HEIGHT_METERS, pose.z);
           root.rotation.y = pose.headingRad;
+        },
+        setVisible: (visible: boolean) => {
+          if (visible === currentlyVisible) return;
+          currentlyVisible = visible;
+          root.setEnabled(visible);
         },
         dispose: () => {
           instantiated.dispose();

@@ -34,6 +34,8 @@ export class LightingController {
   private readonly shadowGenerator: ShadowGenerator;
   private readonly emissiveTargets: NightEmissiveTarget[] = [];
   private readonly onModeChange?: (mode: LightingMode) => void;
+  private focusX = 0;
+  private focusZ = 0;
 
   public constructor(
     scene: Scene,
@@ -87,6 +89,20 @@ export class LightingController {
     this.applyEmissiveTargets(sampleBlendedLighting(this.state.nightBlend).nightEmissiveFactor);
   }
 
+  public setShadowFocus(xMeters: number, zMeters: number): void {
+    if (Math.hypot(xMeters - this.focusX, zMeters - this.focusZ) < 40) {
+      return;
+    }
+    this.focusX = xMeters;
+    this.focusZ = zMeters;
+    const dir = this.sunLight.direction;
+    this.sunLight.position.set(
+      this.focusX - dir.x * 420,
+      -dir.y * 420,
+      this.focusZ - dir.z * 420,
+    );
+  }
+
   public update(deltaSeconds: number): void {
     const previousBlend = this.state.nightBlend;
     stepLightingTransition(this.state, Math.min(0.1, Math.max(0, deltaSeconds)));
@@ -118,7 +134,11 @@ export class LightingController {
       preset.sunDirection.z,
     ).normalize();
     this.sunLight.direction.copyFrom(dir);
-    this.sunLight.position.copyFrom(dir.scale(-420));
+    this.sunLight.position.set(
+      this.focusX - dir.x * 420,
+      -dir.y * 420,
+      this.focusZ - dir.z * 420,
+    );
     this.sunLight.diffuse.set(preset.sunColor.r, preset.sunColor.g, preset.sunColor.b);
     this.sunLight.specular.set(
       preset.sunColor.r * 0.35,

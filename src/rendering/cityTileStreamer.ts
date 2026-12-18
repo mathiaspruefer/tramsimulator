@@ -1,0 +1,684 @@
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type {
+  AreaCategory,
+  BuildingCategory,
+  BuildingRoofStyle,
+  RoadCategory,
+} from '../geoImport/cityDataSchema';
+import type {
+  CityTileData,
+  GeraTileManifest,
+  TileManifestEntry,
+} from '../geoImport/tileManifestSchema';
+import type { RoadTrafficSimulation, TrafficRoadPath } from '../traffic/roadTrafficSimulation';
+import {
+  ensureCounterClockwiseXZ,
+  triangulatePolygonXZ,
+  type Point2D,
+} from '../world/polygonTriangulator';
+import type { TileCoord } from '../world/tileIndex';
+import {
+  DEFAULT_TILE_STREAMING_CONFIG,
+  type TileLodLevel,
+  type TileStreamingConfig,
+  computeTileStreamingPlan,
+} from '../world/tileStreamingPolicy';
+import type { LightingController } from './lightingController';
+
+export interface TileStreamingStats {
+  readonly loadedLod3Count: number;
+  readonly loadedLod2Count: number;
+  readonly pendingFetchCount: number;
+  readonly totalManifestTiles: number;
+  readonly totalDisposedCount: number;
+}
+
+class TileMeshBatchBuilder {
+  public readonly positions: number[] = [];
+  public readonly normals: number[] = [];
+  public readonly uvs: number[] = [];
+  public readonly indices: number[] = [];
+
+  public addUpwardPolygon(flatRing: readonly number[], yMeters: number, uvScale = 0.05): void {
+    const rawPts: Point2D[] = [];
+    for (let i = 0; i < flatRing.length; i += 2) {
+      rawPts.push({ x: flatRing[i]!, z: flatRing[i + 1]! });
+    }
+    const ccw = ensureCounterClockwiseXZ(rawPts);
+    if (ccw.length < 3) return;
+    const tris = triangulatePolygonXZ(ccw);
+    if (tris.length < 3) return;
+
+    const baseVertex = this.positions.length / 3;
+    for (const pt of ccw) {
+      this.positions.push(pt.x, yMeters, pt.z);
+      this.normals.push(0, 1, 0);
+      this.uvs.push(pt.x * uvScale, pt.z * uvScale);
+    }
+    for (let i = 0; i < tris.length; i += 3) {
+      this.indices.push(baseVertex + tris[i]!, baseVertex + tris[i + 1]!, baseVertex + tris[i + 2]!);
+    }
+  }
+
+  public addExtrudedWalls(flatRing: readonly number[], baseY: number, heightMeters: number): void {
+    const rawPts: Point2D[] = [];
+    for (let i = 0; i < flatRing.length; i += 2) {
+      rawPts.push({ x: flatRing[i]!, z: flatRing[i + 1]! });
+    }
+    const ccw = ensureCounterClockwiseXZ(rawPts);
+    if (ccw.length < 3) return;
+
+    const topY = baseY + heightMeters;
+    const vRepeat = Math.max(1, heightMeters / 3.4);
+
+    for (let i = 0; i < ccw.length; i++) {
+      const a = ccw[i]!;
+      const b = ccw[(i + 1) % ccw.length]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.05) continue;
+
+      const nx = dz / segLen;
+      const nz = -dx / segLen;
+      const uRepeat = Math.max(0.5, segLen / 4.2);
+
+      const baseIdx = this.positions.length / 3;
+      this.positions.push(a.x, baseY, a.z, b.x, baseY, b.z, b.x, topY, b.z, a.x, topY, a.z);
+      this.normals.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+      this.uvs.push(0, 0, uRepeat, 0, uRepeat, vRepeat, 0, vRepeat);
+      this.indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx, baseIdx + 2, baseIdx + 3);
+    }
+  }
+
+  public addRibbon(flatPoints: readonly number[], widthMeters: number, yMeters: number): void {
+    const halfW = widthMeters * 0.5;
+    const count = flatPoints.length / 2;
+    if (count < 2) return;
+
+    for (let i = 0; i < count - 1; i++) {
+      const x0 = flatPoints[i * 2]!;
+      const z0 = flatPoints[i * 2 + 1]!;
+      const x1 = flatPoints[(i + 1) * 2]!;
+      const z1 = flatPoints[(i + 1) * 2 + 1]!;
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.1) continue;
+
+      const ex = (dx / len) * Math.min(halfW * 0.4, 1.4);
+      const ez = (dz / len) * Math.min(halfW * 0.4, 1.4);
+      const px = (-dz / len) * halfW;
+      const pz = (dx / len) * halfW;
+
+      const ax = x0 - ex;
+      const az = z0 - ez;
+      const bx = x1 + ex;
+      const bz = z1 + ez;
+
+      const baseIdx = this.positions.length / 3;
+      this.positions.push(
+        ax + px, yMeters, az + pz,
+        ax - px, yMeters, az - pz,
+        bx - px, yMeters, bz - pz,
+        bx + px, yMeters, bz + pz,
+      );
+      this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+      this.uvs.push(0, 0, 1, 0, 1, len / widthMeters, 0, len / widthMeters);
+      this.indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx, baseIdx + 2, baseIdx + 3);
+    }
+  }
+
+  public buildMesh(name: string, scene: Scene, material: StandardMaterial): Mesh | null {
+    if (this.indices.length === 0) return null;
+    const mesh = new Mesh(name, scene);
+    const data = new VertexData();
+    data.positions = this.positions;
+    data.normals = this.normals;
+    data.uvs = this.uvs;
+    data.indices = this.indices;
+    data.applyToMesh(mesh);
+    mesh.material = material;
+    mesh.freezeWorldMatrix();
+    return mesh;
+  }
+}
+
+interface LoadedTileVisual {
+  readonly key: string;
+  readonly data: CityTileData;
+  lod: 2 | 3;
+  meshes: Mesh[];
+  hasTrafficRegistered: boolean;
+}
+
+function createFacadeTextures(scene: Scene): {
+  readonly diffuse: DynamicTexture;
+  readonly nightWindows: DynamicTexture;
+} {
+  const size = 256;
+  const diffuse = new DynamicTexture('gera_tile_facade_diffuse', size, scene, true);
+  const nightWindows = new DynamicTexture('gera_tile_facade_night', size, scene, true);
+  const dCtx = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const nCtx = nightWindows.getContext() as unknown as CanvasRenderingContext2D;
+
+  dCtx.fillStyle = '#e8e2d5';
+  dCtx.fillRect(0, 0, size, size);
+  dCtx.fillStyle = 'rgba(72, 62, 50, 0.16)';
+  for (let row = 0; row < 4; row++) {
+    dCtx.fillRect(0, row * 64, size, 4);
+  }
+
+  nCtx.fillStyle = '#000000';
+  nCtx.fillRect(0, 0, size, size);
+
+  const cellW = size / 4;
+  const cellH = size / 4;
+  const litMask = [1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1];
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const wx = c * cellW + 14;
+      const wy = r * cellH + 14;
+      const ww = cellW - 28;
+      const wh = cellH - 24;
+      dCtx.fillStyle = '#cfc5b4';
+      dCtx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
+      dCtx.fillStyle = '#475461';
+      dCtx.fillRect(wx, wy, ww, wh);
+      dCtx.fillStyle = '#d8d0c1';
+      dCtx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+      dCtx.fillRect(wx, wy + wh / 2 - 1, ww, 2);
+
+      const idx = r * 4 + c;
+      if (litMask[idx] === 1) {
+        nCtx.fillStyle = idx % 3 === 0 ? '#ffd88a' : '#f2b85c';
+        nCtx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+      }
+    }
+  }
+
+  diffuse.update();
+  diffuse.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
+  diffuse.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
+  diffuse.anisotropicFilteringLevel = 4;
+
+  nightWindows.update();
+  nightWindows.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
+  nightWindows.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
+  return { diffuse, nightWindows };
+}
+
+function createTerrainTexture(scene: Scene): DynamicTexture {
+  const size = 512;
+  const tex = new DynamicTexture('gera_full_terrain_tex', size, scene, true);
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+
+  ctx.fillStyle = '#8d8776';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 1400; i++) {
+    const x = (i * 197 + 37) % size;
+    const y = (i * 353 + 71) % size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,230,0.032)' : 'rgba(35,32,26,0.038)';
+    ctx.fillRect(x, y, 2 + (i % 4), 2 + ((i * 3) % 4));
+  }
+  ctx.strokeStyle = 'rgba(220, 195, 145, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, size - 2, size - 2);
+
+  tex.update();
+  tex.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
+  tex.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
+  tex.uScale = 36; // 18,000 m / 500 m = 36 tile cells
+  tex.vScale = 36;
+  return tex;
+}
+
+function extractTrafficRoadsFromTile(tile: CityTileData): TrafficRoadPath[] {
+  const out: TrafficRoadPath[] = [];
+  for (const r of tile.roads) {
+    if (r.c !== 'arterial' && r.c !== 'local') continue;
+    let len = 0;
+    for (let i = 0; i < r.points.length - 2; i += 2) {
+      len += Math.hypot(r.points[i + 2]! - r.points[i]!, r.points[i + 3]! - r.points[i + 1]!);
+    }
+    if (len < 30) continue;
+    out.push({
+      id: r.id,
+      tileKey: tile.key,
+      points: r.points,
+      lengthMeters: len,
+      speedMps: r.c === 'arterial' ? 11.5 : 7.5,
+    });
+  }
+  return out;
+}
+
+/**
+ * Progressive 500 m spatial tile streamer & 3-level LOD renderer for the entire city of Gera.
+ * - LOD 3 (near 3x3 tiles): full textured buildings, night windows, shadows, all roads, parks, White Elster, ambient traffic.
+ * - LOD 2 (outer 5x5 ring): simplified shadow-free volumes + major roads/parks/water.
+ * - LOD 1 (distant Gera horizon): single ThinInstance draw call of coarse silhouette blocks for unloaded tiles.
+ */
+export class CityTileStreamer {
+  private readonly scene: Scene;
+  private readonly lighting: LightingController;
+  private readonly manifest: GeraTileManifest;
+  private readonly config: TileStreamingConfig;
+  private readonly trafficSim: RoadTrafficSimulation;
+
+  private readonly manifestByKey = new Map<string, TileManifestEntry>();
+  private readonly availableCoords = new Map<string, TileCoord>();
+  private readonly loadedTiles = new Map<string, LoadedTileVisual>();
+  private readonly inFlightFetches = new Set<string>();
+  private readonly desiredLodByKey = new Map<string, TileLodLevel>();
+
+  private readonly sharedMaterials: StandardMaterial[] = [];
+  private readonly sharedTextures: DynamicTexture[] = [];
+  private readonly staticMeshes: Mesh[] = [];
+  private readonly areaMats: Record<AreaCategory, StandardMaterial>;
+  private readonly roadMats: Record<RoadCategory, StandardMaterial>;
+  private readonly wallMats: Record<BuildingCategory, StandardMaterial>;
+  private readonly roofMats: Record<BuildingRoofStyle, StandardMaterial>;
+  private readonly lod2WallMat: StandardMaterial;
+  private readonly lod2RoofMat: StandardMaterial;
+  private readonly lod1ThinBox: Mesh;
+
+  private lastCenterKey = '';
+  private totalDisposedCount = 0;
+  private isDisposed = false;
+
+  public constructor(
+    scene: Scene,
+    lighting: LightingController,
+    manifest: GeraTileManifest,
+    trafficSim: RoadTrafficSimulation,
+    config: TileStreamingConfig = DEFAULT_TILE_STREAMING_CONFIG,
+  ) {
+    this.scene = scene;
+    this.lighting = lighting;
+    this.manifest = manifest;
+    this.trafficSim = trafficSim;
+    this.config = { ...config, tileSizeMeters: manifest.tileSizeMeters };
+
+    for (const t of manifest.tiles) {
+      this.manifestByKey.set(t.key, t);
+      this.availableCoords.set(t.key, { tx: t.tx, tz: t.tz });
+    }
+
+    // 1. Base 18 km x 18 km terrain ground
+    const terrainTex = createTerrainTexture(scene);
+    this.sharedTextures.push(terrainTex);
+    const ground = CreateGround('gera_m6_terrain_base', { width: 18000, height: 18000, subdivisions: 2 }, scene);
+    ground.receiveShadows = true;
+    const groundMat = new StandardMaterial('gera_m6_terrain_mat', scene);
+    groundMat.diffuseTexture = terrainTex;
+    groundMat.specularColor = new Color3(0.03, 0.03, 0.03);
+    ground.material = groundMat;
+    this.sharedMaterials.push(groundMat);
+    this.staticMeshes.push(ground);
+
+    // 2. Official Gera municipal boundary cartographic ribbon (AGS 16052000)
+    const boundaryBatch = new TileMeshBatchBuilder();
+    for (const seg of manifest.municipalBoundary) {
+      boundaryBatch.addRibbon(seg, 14, 0.03);
+    }
+    const boundaryMat = new StandardMaterial('gera_municipal_boundary_mat', scene);
+    boundaryMat.diffuseColor = new Color3(0.76, 0.62, 0.34);
+    boundaryMat.alpha = 0.65;
+    this.sharedMaterials.push(boundaryMat);
+    const boundaryMesh = boundaryBatch.buildMesh('gera_municipal_boundary', scene, boundaryMat);
+    if (boundaryMesh) this.staticMeshes.push(boundaryMesh);
+
+    // 3. Shared materials for LOD 3 & LOD 2 tiles
+    const { diffuse: facadeTex, nightWindows: nightTex } = createFacadeTextures(scene);
+    this.sharedTextures.push(facadeTex, nightTex);
+
+    const makeSimpleMat = (name: string, color: Color3, spec = 0.05): StandardMaterial => {
+      const m = new StandardMaterial(name, scene);
+      m.diffuseColor = color;
+      m.specularColor = new Color3(spec, spec, spec);
+      this.sharedMaterials.push(m);
+      return m;
+    };
+
+    this.areaMats = {
+      park: makeSimpleMat('tile_area_park', new Color3(0.42, 0.52, 0.34), 0.04),
+      water: makeSimpleMat('tile_area_water', new Color3(0.22, 0.43, 0.54), 0.25),
+      plaza: makeSimpleMat('tile_area_plaza', new Color3(0.75, 0.71, 0.63), 0.06),
+    };
+
+    this.roadMats = {
+      footway: makeSimpleMat('tile_road_footway', new Color3(0.67, 0.64, 0.56)),
+      pedestrian: makeSimpleMat('tile_road_pedestrian', new Color3(0.74, 0.68, 0.58)),
+      local: makeSimpleMat('tile_road_local', new Color3(0.4, 0.39, 0.38)),
+      arterial: makeSimpleMat('tile_road_arterial', new Color3(0.28, 0.29, 0.31)),
+    };
+
+    const makeWallMat = (name: string, diffuse: Color3, nightGlow: Color3 | null): StandardMaterial => {
+      const m = makeSimpleMat(name, diffuse, 0.06);
+      if (nightGlow) {
+        m.diffuseTexture = facadeTex;
+        m.emissiveTexture = nightTex;
+        lighting.registerNightEmissive({ material: m, nightEmissiveColor: nightGlow });
+      }
+      return m;
+    };
+
+    this.wallMats = {
+      landmark: makeWallMat('tile_wall_landmark', new Color3(0.92, 0.85, 0.72), new Color3(0.95, 0.78, 0.45)),
+      commercial: makeWallMat('tile_wall_commercial', new Color3(0.86, 0.77, 0.64), new Color3(0.88, 0.72, 0.42)),
+      residential: makeWallMat('tile_wall_residential', new Color3(0.89, 0.81, 0.69), new Color3(0.82, 0.65, 0.36)),
+      civic: makeWallMat('tile_wall_civic', new Color3(0.82, 0.79, 0.73), new Color3(0.78, 0.66, 0.44)),
+      auxiliary: makeWallMat('tile_wall_auxiliary', new Color3(0.68, 0.65, 0.59), null),
+    };
+
+    this.roofMats = {
+      terracotta: makeSimpleMat('tile_roof_terracotta', new Color3(0.64, 0.31, 0.22), 0.07),
+      slate: makeSimpleMat('tile_roof_slate', new Color3(0.35, 0.38, 0.42), 0.07),
+      flat: makeSimpleMat('tile_roof_flat', new Color3(0.55, 0.53, 0.49), 0.07),
+    };
+
+    this.lod2WallMat = makeSimpleMat('tile_lod2_wall', new Color3(0.76, 0.71, 0.62), 0.04);
+    this.lod2RoofMat = makeSimpleMat('tile_lod2_roof', new Color3(0.54, 0.36, 0.29), 0.04);
+
+    // 4. LOD 1 Distant City Silhouette layer (1 single ThinInstance draw call!)
+    this.lod1ThinBox = CreateBox('gera_lod1_distant_silhouettes', { size: 1 }, scene);
+    const lod1Mat = makeSimpleMat('gera_lod1_mat', new Color3(0.64, 0.58, 0.5), 0.03);
+    this.lod1ThinBox.material = lod1Mat;
+    this.lod1ThinBox.isPickable = false;
+    this.staticMeshes.push(this.lod1ThinBox);
+    this.rebuildLod1Silhouettes();
+  }
+
+  public getStats(): TileStreamingStats {
+    let loadedLod3Count = 0;
+    let loadedLod2Count = 0;
+    for (const tile of this.loadedTiles.values()) {
+      if (tile.lod === 3) loadedLod3Count++;
+      else loadedLod2Count++;
+    }
+    return {
+      loadedLod3Count,
+      loadedLod2Count,
+      pendingFetchCount: this.inFlightFetches.size,
+      totalManifestTiles: this.manifest.tiles.length,
+      totalDisposedCount: this.totalDisposedCount,
+    };
+  }
+
+  /**
+   * Evaluates camera position against the 500 m spatial tile grid, triggering
+   * progressive fetches, LOD upgrades/downgrades, and clean GPU disposal of distant tiles.
+   */
+  public updateAroundCamera(cameraTargetX: number, cameraTargetZ: number, force = false): void {
+    if (this.isDisposed) return;
+
+    const plan = computeTileStreamingPlan(
+      cameraTargetX,
+      cameraTargetZ,
+      this.availableCoords,
+      new Set(this.loadedTiles.keys()),
+      this.config,
+    );
+
+    const centerKey = `${plan.centerTile.tx}_${plan.centerTile.tz}`;
+    if (!force && centerKey === this.lastCenterKey) {
+      return;
+    }
+    this.lastCenterKey = centerKey;
+
+    let lod1Dirty = false;
+
+    // 1. Dispose distant unloaded tiles cleanly to prevent GPU/JS memory leaks
+    for (const key of plan.keysToUnload) {
+      this.unloadTile(key);
+      lod1Dirty = true;
+    }
+
+    // 2. Record desired LOD per tile and fetch/upgrade/downgrade
+    this.desiredLodByKey.clear();
+    for (const item of plan.desiredTiles) {
+      this.desiredLodByKey.set(item.key, item.lod);
+      const targetLod: 2 | 3 = item.lod === 3 ? 3 : 2;
+      const existing = this.loadedTiles.get(item.key);
+
+      if (existing) {
+        if (existing.lod !== targetLod) {
+          this.rebuildTileAtLod(existing, targetLod);
+        }
+      } else if (!this.inFlightFetches.has(item.key)) {
+        void this.fetchAndMountTile(item.key);
+      }
+    }
+
+    if (lod1Dirty) {
+      this.rebuildLod1Silhouettes();
+    }
+  }
+
+  public dispose(): void {
+    this.isDisposed = true;
+    for (const key of [...this.loadedTiles.keys()]) {
+      this.unloadTile(key);
+    }
+    for (const mesh of this.staticMeshes) {
+      mesh.dispose();
+    }
+    for (const mat of this.sharedMaterials) {
+      mat.dispose();
+    }
+    for (const tex of this.sharedTextures) {
+      tex.dispose();
+    }
+  }
+
+  private async fetchAndMountTile(key: string): Promise<void> {
+    const meta = this.manifestByKey.get(key);
+    if (!meta) return;
+
+    this.inFlightFetches.add(key);
+    try {
+      const res = await fetch(meta.url);
+      if (!res.ok) return;
+      const tileData = (await res.json()) as CityTileData;
+      if (this.isDisposed) return;
+
+      // Discard if camera moved away while fetch was in flight
+      const desired = this.desiredLodByKey.get(key);
+      if (!desired || desired === 1) return;
+
+      const targetLod: 2 | 3 = desired === 3 ? 3 : 2;
+      const meshes = this.buildTileMeshes(tileData, targetLod);
+
+      const visual: LoadedTileVisual = {
+        key,
+        data: tileData,
+        lod: targetLod,
+        meshes,
+        hasTrafficRegistered: false,
+      };
+      if (targetLod === 3) {
+        this.trafficSim.addTileRoads(key, extractTrafficRoadsFromTile(tileData));
+        visual.hasTrafficRegistered = true;
+      }
+
+      this.loadedTiles.set(key, visual);
+      this.rebuildLod1Silhouettes();
+    } catch (err) {
+      console.warn(`[TileStreamer] Failed loading tile ${key}:`, err);
+    } finally {
+      this.inFlightFetches.delete(key);
+    }
+  }
+
+  private rebuildTileAtLod(tile: LoadedTileVisual, nextLod: 2 | 3): void {
+    for (const m of tile.meshes) {
+      m.dispose(false, false);
+    }
+    tile.meshes = this.buildTileMeshes(tile.data, nextLod);
+    tile.lod = nextLod;
+
+    if (nextLod === 3 && !tile.hasTrafficRegistered) {
+      this.trafficSim.addTileRoads(tile.key, extractTrafficRoadsFromTile(tile.data));
+      tile.hasTrafficRegistered = true;
+    } else if (nextLod === 2 && tile.hasTrafficRegistered) {
+      this.trafficSim.removeTileRoads(tile.key);
+      tile.hasTrafficRegistered = false;
+    }
+  }
+
+  private unloadTile(key: string): void {
+    const existing = this.loadedTiles.get(key);
+    if (!existing) return;
+
+    if (existing.hasTrafficRegistered) {
+      this.trafficSim.removeTileRoads(key);
+    }
+    for (const mesh of existing.meshes) {
+      mesh.dispose(false, false);
+    }
+    this.loadedTiles.delete(key);
+    this.totalDisposedCount++;
+  }
+
+  private rebuildLod1Silhouettes(): void {
+    const matrices: number[] = [];
+    const identityRot = Quaternion.Identity();
+
+    for (const t of this.manifest.tiles) {
+      if (this.loadedTiles.has(t.key)) {
+        continue;
+      }
+      for (const b of t.lod1Blocks) {
+        const mat = Matrix.Compose(
+          new Vector3(b.w, b.h, b.d),
+          identityRot,
+          new Vector3(b.x, b.h * 0.5, b.z),
+        );
+        mat.copyToArray(matrices, matrices.length);
+      }
+    }
+
+    if (matrices.length === 0) {
+      this.lod1ThinBox.isVisible = false;
+      return;
+    }
+
+    this.lod1ThinBox.isVisible = true;
+    this.lod1ThinBox.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16, false);
+  }
+
+  private buildTileMeshes(tile: CityTileData, lod: 2 | 3): Mesh[] {
+    const meshes: Mesh[] = [];
+
+    // 1. Areas (parks, water polygons, plazas) + White Elster river ribbons
+    const areaBatches: Record<AreaCategory, TileMeshBatchBuilder> = {
+      park: new TileMeshBatchBuilder(),
+      water: new TileMeshBatchBuilder(),
+      plaza: new TileMeshBatchBuilder(),
+    };
+    for (const a of tile.areas) {
+      const y = a.c === 'park' ? 0.04 : a.c === 'water' ? 0.06 : 0.07;
+      areaBatches[a.c].addUpwardPolygon(a.ring, y);
+    }
+    for (const w of tile.waterways) {
+      areaBatches.water.addRibbon(w.points, w.widthMeters, 0.065);
+    }
+    for (const cat of ['park', 'water', 'plaza'] as const) {
+      const mesh = areaBatches[cat].buildMesh(`t_${tile.key}_area_${cat}`, this.scene, this.areaMats[cat]);
+      if (mesh) {
+        mesh.receiveShadows = lod === 3;
+        meshes.push(mesh);
+      }
+    }
+
+    // 2. Roads
+    const roadBatches: Record<RoadCategory, TileMeshBatchBuilder> = {
+      footway: new TileMeshBatchBuilder(),
+      pedestrian: new TileMeshBatchBuilder(),
+      local: new TileMeshBatchBuilder(),
+      arterial: new TileMeshBatchBuilder(),
+    };
+    const roadHeights: Record<RoadCategory, number> = {
+      footway: 0.08,
+      pedestrian: 0.1,
+      local: 0.12,
+      arterial: 0.15,
+    };
+    for (const r of tile.roads) {
+      if (lod === 2 && r.c === 'footway') continue; // Skip tiny footpaths in medium LOD 2
+      roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c]);
+    }
+    for (const cat of ['footway', 'pedestrian', 'local', 'arterial'] as const) {
+      const mesh = roadBatches[cat].buildMesh(`t_${tile.key}_road_${cat}`, this.scene, this.roadMats[cat]);
+      if (mesh) {
+        mesh.receiveShadows = lod === 3;
+        meshes.push(mesh);
+      }
+    }
+
+    // 3. Buildings — LOD 3 (full textured + shadows) vs LOD 2 (simplified 2-mesh matte volumes)
+    if (lod === 3) {
+      const wallBatches: Record<BuildingCategory, TileMeshBatchBuilder> = {
+        landmark: new TileMeshBatchBuilder(),
+        commercial: new TileMeshBatchBuilder(),
+        residential: new TileMeshBatchBuilder(),
+        civic: new TileMeshBatchBuilder(),
+        auxiliary: new TileMeshBatchBuilder(),
+      };
+      const roofBatches: Record<BuildingRoofStyle, TileMeshBatchBuilder> = {
+        terracotta: new TileMeshBatchBuilder(),
+        slate: new TileMeshBatchBuilder(),
+        flat: new TileMeshBatchBuilder(),
+      };
+
+      for (const b of tile.buildings) {
+        wallBatches[b.c].addExtrudedWalls(b.ring, 0, b.h);
+        const capH = b.r === 'flat' ? 0.3 : 1.05;
+        roofBatches[b.r].addExtrudedWalls(b.ring, b.h, capH);
+        roofBatches[b.r].addUpwardPolygon(b.ring, b.h + capH, 0.08);
+      }
+
+      for (const cat of ['landmark', 'commercial', 'residential', 'civic', 'auxiliary'] as const) {
+        const mesh = wallBatches[cat].buildMesh(`t_${tile.key}_wall_${cat}`, this.scene, this.wallMats[cat]);
+        if (mesh) {
+          mesh.receiveShadows = true;
+          this.lighting.registerShadowCaster(mesh, false);
+          meshes.push(mesh);
+        }
+      }
+      for (const rs of ['terracotta', 'slate', 'flat'] as const) {
+        const mesh = roofBatches[rs].buildMesh(`t_${tile.key}_roof_${rs}`, this.scene, this.roofMats[rs]);
+        if (mesh) {
+          mesh.receiveShadows = true;
+          this.lighting.registerShadowCaster(mesh, false);
+          meshes.push(mesh);
+        }
+      }
+    } else {
+      // LOD 2: ultra-lean 2 draw calls for all buildings in the tile (no shadows, matte materials)
+      const wallBatch = new TileMeshBatchBuilder();
+      const roofBatch = new TileMeshBatchBuilder();
+      for (const b of tile.buildings) {
+        wallBatch.addExtrudedWalls(b.ring, 0, b.h);
+        roofBatch.addUpwardPolygon(b.ring, b.h, 0.05);
+      }
+      const wMesh = wallBatch.buildMesh(`t_${tile.key}_lod2_walls`, this.scene, this.lod2WallMat);
+      if (wMesh) meshes.push(wMesh);
+      const rMesh = roofBatch.buildMesh(`t_${tile.key}_lod2_roofs`, this.scene, this.lod2RoofMat);
+      if (rMesh) meshes.push(rMesh);
+    }
+
+    return meshes;
+  }
+}

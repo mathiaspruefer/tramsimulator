@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M5 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), and the **complete Gera 1,000 mm tram network & bidirectional Lines 1, 2, and 3** (`[DS-003]`, cross-verified against GVB Gera on `2026-12-18`) are logged below. Full Gera municipal buildings/boundary extract (M6) and official timetable redistribution checks (M7) remain pending.
+> **Status as of M6 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 (`[DS-003]`), and the **official Gera municipal boundary + full urban Gera 500 m tile dataset** (`[DS-004]`, `23,637` buildings, `7,685` roads, `1,053` parks/plazas/water, White Elster river, `323` static tiles) are logged below. Official timetable redistribution checks and final visual polish remain for M7.
 
 ---
 
@@ -104,7 +104,23 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **License & Attribution:** Geometry under ODbL 1.0 (`© OpenStreetMap contributors (ODbL 1.0)`); no copyrighted GVB timetable PDFs or artwork redistributed.
 - **Modifications Made:** Built via `tools/buildGeraTramNetwork.mjs`: split `288` tram ways at shared nodes, generated shared-block reverse edges on single-track sections, corrected reversed OSM member order on relation `#4715526`, bound stop nodes to exact segment distances, and validated full graph connectivity.
 
-When acquiring any additional dataset in M6+, record it using this template:
+### [DS-004] Official Gera Municipal Boundary & Full Urban Gera 500 m Spatial Tiles (Milestone M6)
+- **Provider:** OpenStreetMap contributors (`https://overpass-api.de/api/interpreter` & `https://overpass.kumi.systems/api/interpreter`, ODbL 1.0)
+- **Retrieval Method:** Repeatable Overpass script `tools/fetchFullGeraCityOsm.mjs` (official municipal boundary `de:amtlicher_gemeindeschluessel=16052000` + White Elster river/water + 4 urban latitude strips covering `S=50.830, W=12.038` to `N=50.916, E=12.126`).
+- **Download Date & Version:** `2026-12-18`
+- **Local Raw Paths (gitignored, under `data/raw/osm/2026-12-18/`):**
+  - `gera_boundary_and_water.json` (`518,374` bytes, SHA-256: `c5d29e8a8267d133539d08a8aa45895cd4c5237b8634a6f5da8f79751b60d818`)
+  - `gera_urban_strip1_south_lusan_zwoetzen.json` (`5,197,619` bytes, SHA-256: `d95146b230f4a5e6c8038ca80413f3d28150507a4dda14b9163f31eea36040bd`)
+  - `gera_urban_strip2_mid_south_debschwitz.json` (`5,977,343` bytes, SHA-256: `31eb20cc8732945dc5074996feeba90c25445576bfca30f95e12394bc04a360d`)
+  - `gera_urban_strip3_central_untermhaus.json` (`8,356,958` bytes, SHA-256: `144594079121ef22abed8876bb6b9b2132b98f22607b10b7b9b5ff7391ea06cd`)
+  - `gera_urban_strip4_north_bieblach_tinz.json` (`4,256,754` bytes, SHA-256: `b6b0e4dba643c1c716026b74a8f8c8331ec552c8833aace91e7a278577c920bd`)
+- **Local Processed / Static Web Paths:** `public/data/gera_tile_manifest.json` (`141.9 kB`) + `323` `500 m × 500 m` static tiles under `public/data/tiles/tile_<tx>_<tz>.json` (`4.53 MB` total, avg `14.4 kB/tile`), summary in `data/processed/gera_tile_manifest_m6.json`.
+- **Source CRS -> Target CRS:** `EPSG:4326` -> `EPSG:25832` -> Local Gera Meters (`E=716600 m, N=5641000 m`).
+- **Coverage & Known Gaps:** Full Gera municipal boundary (`35` outer boundary segments), `23,637` buildings, `7,685` roads/paths, `1,053` parks/plazas/water bodies, `10` White Elster river segments covering all urban tram districts (`Bieblach-Ost`, `Tinz`, `Untermhaus`, `Zentrum`, `Debschwitz`, `Pforten`, `Zwötzen`, `Lusan`, `Zeulsdorf`). Outer rural farmsteads beyond the urban bounding box are represented by the municipal boundary outline; terrain elevation remains flat (`y=0`).
+- **License & Attribution:** Open Database License (ODbL 1.0) — `© OpenStreetMap contributors (ODbL 1.0)` displayed continuously in-game.
+- **Modifications Made:** Deduplicated ways across strips via `tools/buildGeraCityTiles.mjs`, reprojected to local Gera meters, partitioned into `500 m × 500 m` tiles, generated coarse `LOD 1` silhouette blocks, and snapped district navigation pins to verified tram termini.
+
+When acquiring any additional dataset in M7+, record it using this template:
 
 ```markdown
 ### [DS-001] <Dataset Name>

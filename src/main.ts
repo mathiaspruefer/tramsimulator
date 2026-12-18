@@ -16,10 +16,11 @@ import {
   tryToggleDriverDirection,
   tryToggleManualDoors,
 } from './gameModes/gameModeController';
-import { validateCityDistrictDataset } from './geoImport/cityDataSchema';
-import { createGeraCityRenderer } from './rendering/geraCityRenderer';
+import { validateTileManifest } from './geoImport/tileManifestSchema';
+import { CityTileStreamer } from './rendering/cityTileStreamer';
 import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
+import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
 import { type LineHighlightFilter, createTrackNetworkRenderer } from './rendering/trackRenderer';
 import {
   advanceSimulationClock,
@@ -30,33 +31,38 @@ import {
   toggleSimulationPaused,
 } from './simulation/simulationClock';
 import { TrackGraph, type TrackNetworkDataset } from './track/trackGraph';
+import { RoadTrafficSimulation } from './traffic/roadTrafficSimulation';
 import { FleetManager } from './transit/fleetManager';
 import { M1Hud } from './ui/m1Hud';
 import {
   type TramVisualInstance,
   createTramVisualPool,
 } from './vehicles/tramVisualController';
+import {
+  DEFAULT_TILE_STREAMING_CONFIG,
+  isWithinVisualRange,
+} from './world/tileStreamingPolicy';
 
-async function bootstrapM5App(): Promise<void> {
+async function bootstrapM6App(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
   }
 
-  // Load verified central Gera city geometry + complete Gera Lines 1, 2 & 3 track network
-  const [cityRes, trackRes] = await Promise.all([
-    fetch('./data/central_gera_m2.json'),
+  // Load full Gera 500 m tile manifest + full Gera Lines 1, 2 & 3 track graph in parallel
+  const [manifestRes, trackRes] = await Promise.all([
+    fetch('./data/gera_tile_manifest.json'),
     fetch('./data/gera_tracks_m5.json'),
   ]);
 
-  if (!cityRes.ok) {
-    throw new Error(`Failed to fetch central Gera city dataset (HTTP ${cityRes.status}).`);
+  if (!manifestRes.ok) {
+    throw new Error(`Failed to fetch Gera tile manifest (HTTP ${manifestRes.status}).`);
   }
   if (!trackRes.ok) {
     throw new Error(`Failed to fetch full Gera track dataset (HTTP ${trackRes.status}).`);
   }
 
-  const dataset = validateCityDistrictDataset((await cityRes.json()) as unknown);
+  const tileManifest = validateTileManifest((await manifestRes.json()) as unknown);
   const trackDataset = (await trackRes.json()) as TrackNetworkDataset;
   const trackGraph = new TrackGraph(trackDataset);
 
@@ -90,7 +96,7 @@ async function bootstrapM5App(): Promise<void> {
 
   const cameraConfig: IsometricCameraConfig = {
     ...DEFAULT_CAMERA_CONFIG,
-    bounds: trackDataset.bounds ?? dataset.bounds,
+    bounds: trackDataset.bounds ?? tileManifest.bounds,
   };
 
   const cameraController = new IsometricCameraController(
@@ -106,7 +112,17 @@ async function bootstrapM5App(): Promise<void> {
     },
   );
 
-  const cityRig = createGeraCityRenderer(scene, lightingController, dataset);
+  // Progressive 500 m spatial tile streamer + ThinInstance ambient road traffic
+  const trafficSim = new RoadTrafficSimulation(48);
+  const tileStreamer = new CityTileStreamer(
+    scene,
+    lightingController,
+    tileManifest,
+    trafficSim,
+    DEFAULT_TILE_STREAMING_CONFIG,
+  );
+  const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, trafficSim.maxCars);
+
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph);
 
   // Shared live multi-tram fleet simulation across Gera Lines 1, 2, and 3
@@ -116,7 +132,6 @@ async function bootstrapM5App(): Promise<void> {
   const modeState = createInitialGameModeState('network');
   const bellAudio = new TramBellAudio();
 
-  // Load shared .glb AssetContainer once and spawn 6 multi-line trams with GVB line colors
   const visualPool = await createTramVisualPool(
     './assets/trams/placeholder_tram.glb',
     scene,
@@ -135,16 +150,25 @@ async function bootstrapM5App(): Promise<void> {
     x: initialSelected.lastPose.x,
     z: initialSelected.lastPose.z,
   });
+  tileStreamer.updateAroundCamera(initialSelected.lastPose.x, initialSelected.lastPose.z, true);
 
   const metricsCollector = new RenderMetricsCollector(engine, scene);
 
   const pushTramHud = (): void => {
     const selected = fleet.getSelectedUnit();
+    const camSnap = cameraController.getSnapshot();
     const activeSeg = trackGraph.getSegment(selected.tram.segmentId);
     const speedLimitMps = Math.min(
       selected.tram.spec.maxSpeedMps,
       activeSeg?.maxSpeedMps ?? selected.tram.spec.maxSpeedMps,
     );
+
+    let visibleTramsCount = 0;
+    for (const u of fleet.units) {
+      if (isWithinVisualRange(u.lastPose.x, u.lastPose.z, camSnap.targetX, camSnap.targetZ)) {
+        visibleTramsCount++;
+      }
+    }
 
     hud?.updateTramStatus({
       activeMode: modeState.activeMode,
@@ -167,6 +191,9 @@ async function bootstrapM5App(): Promise<void> {
       isFollowingTram: followTramEnabled,
       highlightedLine,
       reservedBlocksCount: fleet.reservations.getAllReservedBlockCount(),
+      tileStats: tileStreamer.getStats(),
+      activeTrafficCars: trafficSim.cars.length,
+      visibleTramsCount,
       fleet: fleet.units.map((u) => {
         const snap = fleet.getTripSnapshot(u);
         return {
@@ -205,7 +232,6 @@ async function bootstrapM5App(): Promise<void> {
       pushTramHud();
       return;
     }
-    // Hand previous tram cleanly back to automatic service before selecting another tram
     if (modeState.activeMode === 'driver') {
       setActiveGameMode(modeState, 'network', prev.tram, prev.trip);
     }
@@ -213,6 +239,7 @@ async function bootstrapM5App(): Promise<void> {
     if (next) {
       followTramEnabled = true;
       cameraController.setFollowTarget({ x: next.lastPose.x, z: next.lastPose.z });
+      tileStreamer.updateAroundCamera(next.lastPose.x, next.lastPose.z, true);
     }
     pushTramHud();
   };
@@ -227,14 +254,16 @@ async function bootstrapM5App(): Promise<void> {
       cameraController.reset();
       pushTramHud();
     },
-    onFocusLandmark: (landmark) => {
+    onFocusDistrict: (district) => {
       followTramEnabled = false;
-      cameraController.focusOnPosition(landmark.x, landmark.z);
+      cameraController.focusOnPosition(district.x, district.z);
+      tileStreamer.updateAroundCamera(district.x, district.z, true);
       pushTramHud();
     },
     onFocusStop: (x, z) => {
       followTramEnabled = false;
       cameraController.focusOnPosition(x, z);
+      tileStreamer.updateAroundCamera(x, z, true);
       pushTramHud();
     },
     onSelectTram: selectTramById,
@@ -251,9 +280,7 @@ async function bootstrapM5App(): Promise<void> {
     onSetGameMode: (nextMode) => {
       const selected = fleet.getSelectedUnit();
       setActiveGameMode(modeState, nextMode, selected.tram, selected.trip);
-      if (nextMode === 'driver') {
-        followTramEnabled = true;
-      }
+      if (nextMode === 'driver') followTramEnabled = true;
       pushTramHud();
     },
     onDriverThrottleToggle: () => {
@@ -279,11 +306,12 @@ async function bootstrapM5App(): Promise<void> {
     onDriverBell: triggerBell,
   });
 
-  hud.setDistrictInfo(
-    dataset.attribution,
-    dataset.stats.buildingCount,
-    dataset.stats.roadCount,
-    dataset.landmarks,
+  hud.setCityInfo(
+    tileManifest.attribution,
+    tileManifest.stats.totalBuildings,
+    tileManifest.stats.totalRoads,
+    tileManifest.stats.tileCount,
+    tileManifest.districts,
   );
   hud.updateCamera(cameraController.getSnapshot());
   hud.updateLighting(lightingController.getTargetMode());
@@ -376,10 +404,7 @@ async function bootstrapM5App(): Promise<void> {
     const manualInput =
       modeState.activeMode === 'driver' ? getManualDriveInput(modeState) : undefined;
     fleet.step(simClock.timeOfDaySeconds, simDtSeconds, manualInput);
-
-    for (const unit of fleet.units) {
-      tramVisuals.get(unit.id)?.setPose(unit.lastPose);
-    }
+    trafficSim.step(simDtSeconds);
 
     if (followTramEnabled) {
       const selected = fleet.getSelectedUnit();
@@ -387,13 +412,35 @@ async function bootstrapM5App(): Promise<void> {
     }
 
     cameraController.update(realDtSeconds);
+    const camSnap = cameraController.getSnapshot();
+
+    // Progressive tile streaming, shadow focus tracking, and off-screen tram visual culling
+    tileStreamer.updateAroundCamera(camSnap.targetX, camSnap.targetZ);
+    lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ);
+
+    for (const unit of fleet.units) {
+      const vis = tramVisuals.get(unit.id);
+      if (!vis) continue;
+      const inRange = isWithinVisualRange(
+        unit.lastPose.x,
+        unit.lastPose.z,
+        camSnap.targetX,
+        camSnap.targetZ,
+      );
+      vis.setVisible(inRange);
+      if (inRange) {
+        vis.setPose(unit.lastPose);
+      }
+    }
+
+    trafficRenderer.syncCars(trafficSim.cars);
     lightingController.update(realDtSeconds);
     scene.render();
 
     telemetryAccumulatorSeconds += realDtSeconds;
-    if (telemetryAccumulatorSeconds >= 0.2) {
+    if (telemetryAccumulatorSeconds >= 0.25) {
       telemetryAccumulatorSeconds = 0;
-      hud?.updateCamera(cameraController.getSnapshot());
+      hud?.updateCamera(camSnap);
       hud?.updateTelemetry(selectedBackend, metricsCollector.sample());
       pushTramHud();
     }
@@ -412,9 +459,10 @@ async function bootstrapM5App(): Promise<void> {
     bellAudio.dispose();
     hud?.dispose();
     metricsCollector.dispose();
+    trafficRenderer.dispose();
+    tileStreamer.dispose();
     visualPool.dispose();
     trackRig.dispose();
-    cityRig.dispose();
     cameraController.dispose();
     lightingController.dispose();
     scene.dispose();
@@ -422,11 +470,11 @@ async function bootstrapM5App(): Promise<void> {
   });
 }
 
-bootstrapM5App().catch((error) => {
+bootstrapM6App().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   const telemetryEl = document.getElementById('hud-telemetry');
   if (telemetryEl) {
     telemetryEl.textContent = `Initialization error: ${message}`;
   }
-  console.error('[GeraTramSimulator] M5 bootstrap failed:', error);
+  console.error('[GeraTramSimulator] M6 bootstrap failed:', error);
 });
