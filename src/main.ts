@@ -39,6 +39,7 @@ import { FleetManager } from './transit/fleetManager';
 import { type ServiceDayType, computeAutoLightingMode } from './transit/serviceCalendar';
 import { M1Hud } from './ui/m1Hud';
 import {
+  DEFAULT_ARTICULATED_TRAM_URLS,
   type TramVisualInstance,
   createTramVisualPool,
 } from './vehicles/tramVisualController';
@@ -185,14 +186,19 @@ async function bootstrapApp(): Promise<void> {
   bellAudio.setEnabled(userSettings.audioEnabled);
 
   const visualPool = await createTramVisualPool(
-    './assets/trams/placeholder_tram.glb',
+    DEFAULT_ARTICULATED_TRAM_URLS,
     scene,
     lightingController,
   );
   const tramVisuals = new Map<string, TramVisualInstance>();
   for (const unit of fleet.units) {
-    const visual = visualPool.spawnTram(unit.id, unit.lineColor);
-    visual.setPose(unit.lastPose, unit.currentLocalY, unit.currentPitchRad);
+    const badgeLabel = unit.isPeakReinforcement ? `${unit.lineNumber}E` : unit.lineNumber;
+    const visual = visualPool.spawnTram(unit.id, unit.lineColor, badgeLabel);
+    visual.setArticulatedPose(
+      unit.articulatedPose,
+      unit.doorOpenProgress,
+      unit.tram.activeDoorSide,
+    );
     visual.setVisible(unit.inService);
     tramVisuals.set(unit.id, visual);
   }
@@ -397,7 +403,13 @@ async function bootstrapApp(): Promise<void> {
       tileStreamer?.updateAroundCamera(saved.cameraTargetX, saved.cameraTargetZ, true);
 
       for (const unit of fleet.units) {
-        tramVisuals.get(unit.id)?.setPose(unit.lastPose);
+        tramVisuals
+          .get(unit.id)
+          ?.setArticulatedPose(
+            unit.articulatedPose,
+            unit.doorOpenProgress,
+            unit.tram.activeDoorSide,
+          );
       }
 
       pushTramHud();
@@ -659,7 +671,11 @@ async function bootstrapApp(): Promise<void> {
         );
       vis.setVisible(inRange);
       if (inRange) {
-        vis.setPose(unit.lastPose, unit.currentLocalY, unit.currentPitchRad);
+        vis.setArticulatedPose(
+          unit.articulatedPose,
+          unit.doorOpenProgress,
+          unit.tram.activeDoorSide,
+        );
       }
     }
 

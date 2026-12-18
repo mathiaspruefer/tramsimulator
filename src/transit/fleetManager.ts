@@ -8,6 +8,11 @@ import {
 } from './serviceCalendar';
 import { type ElevationGrid, createFlatElevationGrid } from '../world/elevationGrid';
 import {
+  type ArticulatedTramPose,
+  sampleArticulatedTramPose,
+  stepDoorOpenProgress,
+} from '../vehicles/tramArticulation';
+import {
   DEFAULT_PLACEHOLDER_TRAM_SPEC,
   type ManualDriveInput,
   type TramVehicleState,
@@ -33,6 +38,8 @@ export interface FleetTramUnit {
   readonly trip: PrototypeTripState;
   inService: boolean;
   lastPose: TrackPose;
+  articulatedPose: ArticulatedTramPose;
+  doorOpenProgress: number;
   currentLocalY: number;
   currentElevationMetersNhn: number;
   currentPitchRad: number;
@@ -146,6 +153,7 @@ export class FleetManager {
         this.reservations.claimCurrentBlock(tram.id, currentSeg);
       }
       const initialPose = stepTramKinematics(tram, graph, 0);
+      const initialArticulated = sampleArticulatedTramPose(tram, graph, this.elevationGrid);
       const slope = this.elevationGrid.sampleSlopeAlongHeading(
         initialPose.x,
         initialPose.z,
@@ -163,6 +171,8 @@ export class FleetManager {
         trip,
         inService,
         lastPose: initialPose,
+        articulatedPose: initialArticulated,
+        doorOpenProgress: 0,
         currentLocalY: slope.localYMeters,
         currentElevationMetersNhn: slope.elevationMetersNhn,
         currentPitchRad: slope.pitchRad,
@@ -261,6 +271,8 @@ export class FleetManager {
         this.reservations.claimCurrentBlock(unit.tram.id, seg);
       }
       unit.lastPose = stepTramKinematics(unit.tram, this.graph, 0);
+      unit.articulatedPose = sampleArticulatedTramPose(unit.tram, this.graph, this.elevationGrid);
+      unit.doorOpenProgress = 0;
       const slope = this.elevationGrid.sampleSlopeAlongHeading(
         unit.lastPose.x,
         unit.lastPose.z,
@@ -376,6 +388,12 @@ export class FleetManager {
         isManualSelected ? manualInputForSelected : undefined,
         blockedAheadMeters,
         signedGradeRatio,
+      );
+      unit.articulatedPose = sampleArticulatedTramPose(unit.tram, this.graph, this.elevationGrid);
+      unit.doorOpenProgress = stepDoorOpenProgress(
+        unit.doorOpenProgress,
+        unit.tram.doorState,
+        Math.max(0.016, simDeltaSeconds),
       );
 
       const postSlope = this.elevationGrid.sampleSlopeAlongHeading(

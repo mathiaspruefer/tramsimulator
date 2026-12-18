@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M10 — Official Thuringia DOP20 Aerial Orthophoto Ground Layer (`2024–2025` full color)  
-**Overall project status:** **All Milestones M0–M10 Complete & Verified** (Browser-native 3D Gera Tram Simulator fusing **88 official Thuringia DOP20 full-color aerial orthophoto tiles** [`2024–2025` 20 cm source, `© GDI-Th` CC BY 4.0], **27,562 official Thuringia TLBG LoD2 3D buildings** incl. Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full-map left/right/middle drag panning, optional live Google Maps API toggle, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams, IndexedDB saves, 61/61 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M11 — Production 3-Section Bending Articulated Gera Tram, Animated Doors & Line Badges  
+**Overall project status:** **All Milestones M0–M11 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring original **3-section bending articulated Gera trams** with independent rail-locked bogies, flexible bellows, diamond pantographs, animated sliding doors & GVB roof line badges, **88 official Thuringia DOP20 full-color aerial orthophoto tiles**, **27,562 official Thuringia TLBG LoD2 3D buildings** incl. Gera Arcaden, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 63/63 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -114,6 +114,12 @@
 - [x] Added **Ground Surface Imagery** selector in Settings (`Official TLBG DOP20 Aerial` / `Stylized Classic RTS Terrain` / `Google Maps Satellite Live API`) persisted in IndexedDB, plus `© GDI-Th` DOP20 attribution.
 - [x] Verified M10 QA: `tsc --noEmit` exit `0`, `22` test files / `61/61` Vitest tests passed, `vite build` exit `0` (`index-*.js` `34.82 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests, `23–26 DOP20` tiles streamed live, sub-meter visual alignment confirmed across Heinrichstraße tram tracks, Gera Arcaden, pitched LoD2 roofs, courtyards, and streets with zero seams or flips; live `ortho -> stylized -> ortho` Settings switching verified).
 
+### Milestone M11 — Production 3-Section Bending Articulated Gera Tram & Animated Doors (Complete)
+- [x] Authored `docs/M11_IMPLEMENTATION_PLAN.md` and reproducible headless Blender 5.3.1 generator (`tools/generateGeraArticulatedTramGlb.py`) exporting `assets_src/trams/gera_articulated_tram.blend` and 3 modular `.glb` files (`public/assets/trams/gera_tram_end_car.glb` `50.0 kB`, `gera_tram_center_car.glb` `41.0 kB`, `gera_tram_bellows.glb` `6.4 kB`) with sloped panoramic windshields, diamond pantograph, glowing destination bars, bogies, and named sliding door leaf nodes.
+- [x] Implemented pure-TypeScript multi-car rail articulation kinematics (`src/vehicles/tramArticulation.ts` + 2 tests) sampling independent rail-locked 3D poses & terrain pitches across segment junctions for Front Car (`+7.95 m`), Front Bellows (`+3.95 m`), Center Car (`0 m`), Rear Bellows (`-3.95 m`), and Rear Car (`-7.95 m`), plus smooth electric plug-sliding door animation (`stepDoorOpenProgress`).
+- [x] Upgraded `src/vehicles/tramVisualController.ts` to instantiate all 8 Gera trams from 3 shared `AssetContainer`s with per-line GVB livery accent colors, crisp roof-mounted line badges (`1`, `2`, `3`, `3E`), night-emissive headlights/taillights/displays/windows, independent curve bending & slope hinging, and side-correct animated doors across all 3 cars.
+- [x] Verified M11 QA: `tsc --noEmit` exit `0`, `23` test files / `63/63` Vitest tests passed, `vite build` exit `0` (`index-*.js` `36.33 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors; all 3 `.glb` modules HTTP `200`; Street Detail close-up on the Heinrichstraße triangle curve visually confirmed seamless 3-section bending around a sharp junction, pleated bellows, diamond roof pantograph, orange `"1"` roof badge, visibly slid-open right-side doors across all 3 cars in Driver Mode, and Night Mode glowing lights/windows/display).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -131,6 +137,7 @@
 | **M8** | Real 3D Gera elevation topography (DEM) & Line 3 `Lusan/Brüte` peak-hour reinforcements | **Complete** |
 | **M9** | Full-map drag panning, official TLBG LoD2 3D buildings (incl. Gera Arcaden) & live Google Maps layer | **Complete** |
 | **M10** | Official Thuringia DOP20 aerial orthophoto ground layer (`2024–2025` full-color 512×512 tiles) | **Complete** |
+| **M11** | Production 3-section bending articulated Gera tram, animated doors & roof line badges | **Complete** |
 
 ---
 
