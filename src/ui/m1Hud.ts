@@ -1,5 +1,6 @@
 import type { CameraSnapshot } from '../camera/isometricCameraController';
 import type { RenderBackend } from '../core/engineConfig';
+import type { CityLandmarkPin } from '../geoImport/cityDataSchema';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 
@@ -9,6 +10,7 @@ export interface M1HudCallbacks {
   readonly onSelectZoom: (zoomIndex: number) => void;
   readonly onToggleLighting: () => void;
   readonly onResetCamera: () => void;
+  readonly onFocusLandmark?: (landmark: CityLandmarkPin) => void;
 }
 
 export class M1Hud {
@@ -16,7 +18,10 @@ export class M1Hud {
   private readonly coordsEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
   private readonly telemetryEl: HTMLElement | null;
+  private readonly attributionEl: HTMLElement | null;
+  private readonly landmarksContainer: HTMLElement | null;
   private readonly zoomButtons: readonly HTMLButtonElement[];
+  private readonly onFocusLandmark?: (landmark: CityLandmarkPin) => void;
   private readonly cleanupFns: Array<() => void> = [];
 
   public constructor(callbacks: M1HudCallbacks) {
@@ -24,6 +29,9 @@ export class M1Hud {
     this.coordsEl = document.getElementById('hud-coords');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
     this.telemetryEl = document.getElementById('hud-telemetry');
+    this.attributionEl = document.getElementById('hud-attribution');
+    this.landmarksContainer = document.getElementById('hud-landmarks');
+    this.onFocusLandmark = callbacks.onFocusLandmark;
 
     const rotateCcwBtn = document.getElementById('btn-rotate-ccw');
     const rotateCwBtn = document.getElementById('btn-rotate-cw');
@@ -44,6 +52,34 @@ export class M1Hud {
       }
     });
     this.zoomButtons = foundZoomButtons;
+  }
+
+  public setDistrictInfo(
+    attribution: string,
+    buildingCount: number,
+    roadCount: number,
+    landmarks: readonly CityLandmarkPin[],
+  ): void {
+    if (this.attributionEl) {
+      this.attributionEl.textContent = `${attribution} • ${buildingCount} buildings • ${roadCount} streets`;
+    }
+
+    if (this.landmarksContainer) {
+      this.landmarksContainer.innerHTML = '';
+      for (const landmark of landmarks) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hud-btn hud-landmark-btn';
+        btn.textContent = landmark.name.replace(' (Central Interchange)', '');
+        btn.title = `${landmark.name} (${landmark.osmRef}) — X ${landmark.x} m, Z ${landmark.z} m`;
+        const handler = (): void => {
+          this.onFocusLandmark?.(landmark);
+        };
+        btn.addEventListener('click', handler);
+        this.cleanupFns.push(() => btn.removeEventListener('click', handler));
+        this.landmarksContainer.appendChild(btn);
+      }
+    }
   }
 
   public updateCamera(snapshot: CameraSnapshot): void {
@@ -81,7 +117,7 @@ export class M1Hud {
     this.telemetryEl.textContent =
       `${backend.toUpperCase()} (GL ${metrics.webGLVersion}) • ` +
       `${metrics.fps} FPS (${metrics.frameTimeMs.toFixed(1)} ms) • ` +
-      `Draws: ${metrics.drawCalls} • Verts: ${metrics.activeVertices} • ` +
+      `Draws: ${metrics.drawCalls} • Verts: ${metrics.activeVertices.toLocaleString()} • ` +
       `${metrics.viewportWidthPx}×${metrics.viewportHeightPx}`;
   }
 

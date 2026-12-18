@@ -2,18 +2,27 @@ import './style.css';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { IsometricCameraController } from './camera/isometricCameraController';
-import { DEFAULT_CAMERA_CONFIG } from './camera/isometricCameraState';
+import { DEFAULT_CAMERA_CONFIG, type IsometricCameraConfig } from './camera/isometricCameraState';
 import { DEFAULT_RUNTIME_CONFIG, selectRenderBackend } from './core/engineConfig';
+import { validateCityDistrictDataset } from './geoImport/cityDataSchema';
+import { createGeraCityRenderer } from './rendering/geraCityRenderer';
 import { LightingController } from './rendering/lightingController';
-import { createPlaceholderGroundRig } from './rendering/placeholderGround';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { M1Hud } from './ui/m1Hud';
 
-function bootstrapM1App(): void {
+async function bootstrapM2App(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
   }
+
+  // Load and validate the verified M2 central Gera static JSON dataset
+  const response = await fetch('./data/central_gera_m2.json');
+  if (!response.ok) {
+    throw new Error(`Failed to fetch central Gera dataset (HTTP ${response.status}).`);
+  }
+  const rawJson: unknown = await response.json();
+  const dataset = validateCityDistrictDataset(rawJson);
 
   const webGpuSupported = typeof navigator !== 'undefined' && 'gpu' in navigator;
   const selectedBackend = selectRenderBackend(
@@ -36,22 +45,22 @@ function bootstrapM1App(): void {
     hud?.updateLighting(mode);
   });
 
+  const cameraConfig: IsometricCameraConfig = {
+    ...DEFAULT_CAMERA_CONFIG,
+    bounds: dataset.bounds,
+  };
+
   const cameraController = new IsometricCameraController(
     scene,
     engine,
     canvas,
-    DEFAULT_CAMERA_CONFIG,
+    cameraConfig,
     (snapshot) => {
       hud?.updateCamera(snapshot);
     },
   );
 
-  const groundRig = createPlaceholderGroundRig(
-    scene,
-    lightingController,
-    DEFAULT_RUNTIME_CONFIG.defaultTileSizeMeters,
-  );
-
+  const cityRig = createGeraCityRenderer(scene, lightingController, dataset);
   const metricsCollector = new RenderMetricsCollector(engine, scene);
 
   hud = new M1Hud({
@@ -60,8 +69,15 @@ function bootstrapM1App(): void {
     onSelectZoom: (index) => cameraController.setZoomPreset(index),
     onToggleLighting: () => lightingController.toggle(),
     onResetCamera: () => cameraController.reset(),
+    onFocusLandmark: (landmark) => cameraController.focusOnPosition(landmark.x, landmark.z),
   });
 
+  hud.setDistrictInfo(
+    dataset.attribution,
+    dataset.stats.buildingCount,
+    dataset.stats.roadCount,
+    dataset.landmarks,
+  );
   hud.updateCamera(cameraController.getSnapshot());
   hud.updateLighting(lightingController.getTargetMode());
 
@@ -105,7 +121,7 @@ function bootstrapM1App(): void {
     window.removeEventListener('keydown', handleGlobalKeyDown);
     hud?.dispose();
     metricsCollector.dispose();
-    groundRig.dispose();
+    cityRig.dispose();
     cameraController.dispose();
     lightingController.dispose();
     scene.dispose();
@@ -113,13 +129,11 @@ function bootstrapM1App(): void {
   });
 }
 
-try {
-  bootstrapM1App();
-} catch (error) {
+bootstrapM2App().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   const telemetryEl = document.getElementById('hud-telemetry');
   if (telemetryEl) {
     telemetryEl.textContent = `Initialization error: ${message}`;
   }
-  console.error('[GeraTramSimulator] M1 bootstrap failed:', error);
-}
+  console.error('[GeraTramSimulator] M2 bootstrap failed:', error);
+});

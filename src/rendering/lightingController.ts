@@ -42,10 +42,10 @@ export class LightingController {
     this.onModeChange = onModeChange;
 
     this.sunLight = new DirectionalLight('sun_moon_directional', new Vector3(-0.55, -0.78, -0.3), scene);
-    this.sunLight.position = new Vector3(100, 145, 55);
-    this.sunLight.shadowMinZ = 10;
-    this.sunLight.shadowMaxZ = 450;
-    this.sunLight.autoCalcShadowZBounds = false;
+    this.sunLight.position = new Vector3(240, 340, 130);
+    this.sunLight.shadowMinZ = 20;
+    this.sunLight.shadowMaxZ = 1200;
+    this.sunLight.autoCalcShadowZBounds = true;
 
     this.ambientLight = new HemisphericLight('sky_ground_ambient', new Vector3(0, 1, 0), scene);
 
@@ -115,7 +115,7 @@ export class LightingController {
       preset.sunDirection.z,
     ).normalize();
     this.sunLight.direction.copyFrom(dir);
-    this.sunLight.position.copyFrom(dir.scale(-180));
+    this.sunLight.position.copyFrom(dir.scale(-420));
     this.sunLight.diffuse.set(preset.sunColor.r, preset.sunColor.g, preset.sunColor.b);
     this.sunLight.specular.set(
       preset.sunColor.r * 0.35,

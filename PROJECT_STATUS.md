@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M1 — Empty browser game with isometric camera  
-**Overall M1 status:** Complete (Orthographic isometric camera, 4 fixed rotations, 3 discrete zoom presets, keyboard/mouse pan, Day/Night lighting toggle, placeholder 500 m tile grid, classic-strategy HUD, unit tests, Vite build, and live 1920×1080 WebGL 2 browser verification all passing; awaiting user approval to begin Milestone M2).
+**Active milestone:** M2 — Small, recognizable section of Gera  
+**Overall M2 status:** Complete (Exact `EPSG:25832` coordinate converter, spatial tile index, polygon triangulator, verified real OSM central Gera extract with 1,373 buildings & 1,149 streets, batched stylized Babylon.js city renderer at 23 draw calls, ODbL attribution, 25/25 unit tests, Vite build, and live browser visual verification all passing; awaiting user approval to begin Milestone M3).
 
 ---
 
@@ -12,42 +12,38 @@
 | Component | Detected Status | Notes |
 | --- | --- | --- |
 | Operating System | Windows (64-bit) | 12 logical processors; exact GPU/RAM unavailable in sandboxed WMI/CIM |
-| Disk (`C:\`) | `18.4 GB` free / `475.6 GB` total | Sufficient for Node/Vite/Babylon.js (~200–400 MB); monitor before large GIS datasets in M2/M6 |
+| Disk (`C:\`) | `18.4 GB` free / `475.6 GB` total | Sufficient for Node/Vite/Babylon.js (~200–400 MB); monitor before large M6 GIS datasets |
 | Node.js | **Installed (`v24.19.0`)** | Ready for Vite, TypeScript, Vitest, and Node pipeline tooling |
-| npm | **Installed (`11.17.0`)** | Ready for local dev dependency installation upon approval |
-| Git / Git LFS | **Installed (`2.55.0` / `3.7.1`)** | Repository initialized on `main` |
-| Blender | **Installed (`5.3.1`)** | `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` — ready for `.glb` asset authoring |
+| npm | **Installed (`11.17.0`)** | Local packages installed (`@babylonjs/core@8.56.2`, `typescript@5.9.3`, `vite@6.4.6`, `vitest@3.2.7`) |
+| Git / Git LFS | **Installed (`2.55.0` / `3.7.1`)** | Repository active on `main` |
+| Blender | **Installed (`5.3.1`)** | `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` — ready for M3 `.glb` tram authoring |
 | Desktop Browsers | **All 3 target browsers installed** | Chrome `158.0.8127.108`, Edge `159.0.4402.55`, Firefox `162.0` |
-| QGIS | Not detected in `C:\Program Files\QGIS*` | Not needed for M0/M1; evaluate in M2 when processing Gera geodata |
-| Workspace Path | `C:\Users\mathi\OneDrive\Documents\Tram Simulator` | Note: `node_modules/` inside OneDrive can cause slow sync; consider moving repo outside OneDrive or excluding `node_modules/` |
+| QGIS | Not detected in `C:\Program Files\QGIS*` | Offline Node/TypeScript GIS pipeline working cleanly for M2; evaluate QGIS in M6 if needed |
+| Workspace Path | `C:\Users\mathi\OneDrive\Documents\Tram Simulator` | Working cleanly; keep `data/raw/`, `node_modules/`, and `dist/` gitignored |
 
 ---
 
-## 2. Milestone M0 Checklist
+## 2. Completed Milestones Summary
 
-### Completed
-- [x] Created authoritative browser-only brief (`Gera_Tram_Simulator_Browser_Master_Brief.md`) without modifying the original Unity brief.
-- [x] Inspected local machine: Node.js `v24.19.0`, npm `11.17.0`, Git `2.55.0`, Git LFS `3.7.1`, Blender `5.3.1`, Chrome, Edge, and Firefox.
-- [x] Pivoted repository docs (`README.md`, `PROJECT_STATUS.md`, `DATA_SOURCES.md`, `docs/M0_IMPLEMENTATION_PLAN.md`, `docs/adr/ADR-0001-core-architecture.md`, `docs/CODING_AND_TEST_CONVENTIONS.md`) to the browser-only architecture.
-- [x] Updated `.gitignore` and `.gitattributes` for Vite, Node/TypeScript, `dist/`, Blender `.blend`/`.glb` (Git LFS), and raw geodata separation.
-- [x] Established clean directory layout (`src/`, `public/`, `assets_src/`, `data/raw/`, `data/processed/`, `tools/`, `docs/adr/`).
-- [x] Scaffolded minimal **Vite + TypeScript (strict) + Babylon.js (WebGL 2 baseline / optional WebGPU hook) + Vitest** configuration, minimal M0 canvas bootstrap, and initial unit test.
-- [x] Removed obsolete M0 Unity-only stub files (`docs/UNITY_SETUP_WINDOWS.md`, `unity/README.md`) created prior to pivot (history preserved in Git).
-- [x] Installed local npm dependencies (`@babylonjs/core@8.56.2`, `typescript@5.9.3`, `vite@6.4.6`, `vitest@3.2.7`).
-- [x] Verified `npm run typecheck` (`tsc --noEmit`) passes with exit code `0`.
-- [x] Verified `npm test` (`vitest run`) passes (`1` test file, `4/4` tests passed in `754 ms`).
-- [x] Verified `npm run build` (`tsc --noEmit && vite build`) produces clean static output in `dist/` in `4.42 s` (main bundle `931.11 kB` raw / `222.01 kB` gzip).
+### Milestone M0 — Repository & Browser Technical Foundation (Complete)
+- [x] Created browser-only master brief (`Gera_Tram_Simulator_Browser_Master_Brief.md`), `README.md`, `PROJECT_STATUS.md`, `DATA_SOURCES.md`, `docs/adr/ADR-0001-core-architecture.md`, and `docs/CODING_AND_TEST_CONVENTIONS.md`.
+- [x] Scaffolded Vite + TypeScript (strict) + Babylon.js (WebGL 2 baseline / optional WebGPU hook) + Vitest, installed dependencies, and verified typecheck, tests, and static production build.
 
-### Milestone M1 Completed & Verified
-- [x] Created concise M1 implementation plan (`docs/M1_IMPLEMENTATION_PLAN.md`).
-- [x] Implemented pure-TypeScript orthographic isometric camera state & math (`src/camera/isometricCameraState.ts`) with Vitest unit tests (`src/camera/isometricCameraState.test.ts`, 7 tests): `45°` tilt, 4 fixed yaw orientations (`0°/90°/180°/270°`), 3 discrete zoom presets (`Overview`, `District`, `Street`), screen-aligned pan basis, bounds clamping (`±250 m`), follow-target hook, and smooth exponential damping.
-- [x] Implemented Babylon.js orthographic camera controller (`src/camera/isometricCameraController.ts`) supporting `WASD`/Arrows pan, right/middle/Shift+left drag pan, `Q`/`E` 90° rotation, `1`/`2`/`3` & mouse-wheel discrete zoom, and `R` reset.
-- [x] Implemented Day/Night lighting state & controller (`src/rendering/lightingState.ts`, `src/rendering/lightingState.test.ts` [2 tests], `src/rendering/lightingController.ts`) with smooth transition, directional shadow map, ambient/fog blending, and night-emissive target registry (`N` toggle).
-- [x] Implemented clearly labeled `[Placeholder]` `500 m × 500 m` single-tile reference grid & minimal central orientation/lighting fixture (`src/rendering/placeholderGround.ts` — no Gera geography yet).
-- [x] Implemented classic-strategy HUD overlay (`src/ui/m1Hud.ts`, `index.html`, `src/style.css`) and live telemetry collector (`src/rendering/renderMetrics.ts`).
-- [x] Split `@babylonjs/core` vendor chunk in `vite.config.ts` and removed `public/README.md` so `dist/` ships only clean web assets.
-- [x] Verified `npm run typecheck` (`tsc --noEmit` exit `0`), `npm test` (`3` files, `13/13` tests passed), `npm run build` (`dist/assets/index-*.js` `20.97 kB` raw / `6.89 kB` gzip; `babylon-core` `1,487.30 kB` raw / `339.78 kB` gzip).
-- [x] Verified live production bundle at `http://127.0.0.1:4173/` in browser at `1920×1080` (`WEBGL2 (GL 2)`, `12` draw calls, `225` vertices, `0` console errors): all 4 rotations, all 3 zoom presets, keyboard pan & reset, and Night Mode transition visually confirmed.
+### Milestone M1 — Empty Browser Game with Isometric Camera (Complete)
+- [x] Implemented pure-TypeScript orthographic isometric camera state & math (`src/camera/isometricCameraState.ts`, 7 tests) and Babylon.js controller (`src/camera/isometricCameraController.ts`): `45°` tilt, 4 fixed yaw orientations (`0°/90°/180°/270°`), 3 discrete zoom presets (`Overview`, `District`, `Street`), keyboard/drag pan, bounds clamping, and follow-target hook.
+- [x] Implemented Day/Night lighting state & controller (`src/rendering/lightingState.ts`, 2 tests; `src/rendering/lightingController.ts`) with directional shadows and night-emissive material registry (`N` toggle).
+- [x] Built classic-strategy HUD overlay (`src/ui/m1Hud.ts`) and live telemetry (`src/rendering/renderMetrics.ts`), verified in live browser at `1920×1080`.
+
+### Milestone M2 — Small, Recognizable Section of Gera (Complete)
+- [x] Created concise M2 implementation plan (`docs/M2_IMPLEMENTATION_PLAN.md`).
+- [x] Implemented exact `EPSG:4326` <-> `EPSG:25832` (GRS80 Krüger-Karney UTM 32N) <-> Local Gera Meters converter (`src/world/coordinateConverter.ts`, anchored at `E=716600 m, N=5641000 m`) with 5 Vitest unit tests (`coordinateConverter.test.ts`: origin offset, sub-millimeter round-trip precision, cardinal ordering, metric distance vs. Haversine).
+- [x] Implemented configurable spatial tile index (`src/world/tileIndex.ts` + 3 tests) and zero-dependency 2D ear-clipping triangulator (`src/world/polygonTriangulator.ts` + 2 tests).
+- [x] Acquired verified real OpenStreetMap central Gera extract via `tools/fetchCentralGeraOsm.mjs` (`data/raw/osm/2026-12-18/central_gera_overpass.json`, `2.29 MB`, SHA-256 logged in `DATA_SOURCES.md`).
+- [x] Built repeatable offline processor (`tools/buildCentralGeraData.mjs`) exporting `data/processed/central_gera_m2.json` and `public/data/central_gera_m2.json` (`499.7 kB`: `1,373` buildings, `1,149` roads/paths, `61` parks/plazas/water areas, `6` verified central Gera landmarks).
+- [x] Added strict runtime schema validator (`src/geoImport/cityDataSchema.ts` + 2 tests validating the real generated dataset).
+- [x] Implemented material-batched stylized Babylon.js city renderer (`src/rendering/geraCityRenderer.ts`) with warm classic-RTS facade/window textures, night-emissive windows, pitched/flat roof caps, roads, parks, and directional shadows (**23 total WebGL 2 draw calls** for the entire district).
+- [x] Added landmark quick-focus controls (`Theater`, `Hauptbahnhof Gera`, `St. Johanniskirche Gera`, `Kultur- und Kongresszentrum Gera`, `Sorge / Markt`, `Heinrichstraße`) and visible ODbL attribution in the HUD.
+- [x] Verified `npm run typecheck` (exit `0`), `npm test` (`7` files, `25/25` tests passed), `npm run build` (`index-*.js` `27.59 kB` raw / `9.30 kB` gzip; `babylon-core` `338.46 kB` gzip), and live browser rendering (`0` console errors; caught & fixed inverted mesh winding bug on first pass, re-verified solid walls/roofs/streets/parks in Day and Night modes).
 
 ---
 
@@ -56,9 +52,9 @@
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | **M0** | Repository & browser technical foundation (Vite + TypeScript + Babylon.js + Vitest) | **Complete** |
-| **M1** | Empty browser game with orthographic isometric camera & day/night toggle | **Complete (Awaiting M2 approval)** |
-| **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | Pending M2 approval |
-| **M3** | First functional tram (`.glb`) and verified central Gera track graph | Pending |
+| **M1** | Empty browser game with orthographic isometric camera & day/night toggle | **Complete** |
+| **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | **Complete (Awaiting M3 approval)** |
+| **M3** | First functional tram (`.glb`) and verified central Gera track graph | Pending M3 approval |
 | **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | Pending |
 | **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | Pending |
 | **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | Pending |
@@ -70,4 +66,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | M0 open-source toolchain & repo setup | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | M0–M2 open-source toolchain, OpenStreetMap ODbL data & repo setup | €0.00 | €0.00 / €50.00 |

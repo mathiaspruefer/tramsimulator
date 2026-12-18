@@ -119,6 +119,19 @@ export class IsometricCameraController {
     this.emitSnapshot();
   }
 
+  public focusOnPosition(xMeters: number, zMeters: number): void {
+    this.state.followTarget = null;
+    this.state.targetX = Math.max(
+      this.config.bounds.minX,
+      Math.min(this.config.bounds.maxX, xMeters),
+    );
+    this.state.targetZ = Math.max(
+      this.config.bounds.minZ,
+      Math.min(this.config.bounds.maxZ, zMeters),
+    );
+    this.emitSnapshot();
+  }
+
   public reset(): void {
     resetCameraState(this.state, this.config);
     this.emitSnapshot();

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — M1 Isometric Camera Sandbox</title>
+    <title>Gera Tram Simulator — M2 Central Gera</title>
   </head>
   <body>
     <div id="app">
@@ -12,10 +12,16 @@
       <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
         <div class="hud-header-row">
           <span class="hud-title">Gera Tram Simulator</span>
-          <span class="hud-badge">M1 Sandbox • Placeholder 500 m Tile</span>
+          <span class="hud-badge">M2 • Central Gera (EPSG:25832)</span>
         </div>
-        <div id="hud-telemetry" class="hud-meta">Initializing WebGL 2...</div>
+        <div id="hud-telemetry" class="hud-meta">Loading central Gera dataset...</div>
+        <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
       </header>
+
+      <nav id="hud-landmarks-panel" class="hud-panel" aria-label="Central Gera Landmarks">
+        <div class="control-label">Central Gera Landmarks</div>
+        <div id="hud-landmarks" class="landmarks-row"></div>
+      </nav>
 
       <section id="hud-controls" class="hud-panel" aria-label="Camera and Lighting Controls">
         <div class="control-group">

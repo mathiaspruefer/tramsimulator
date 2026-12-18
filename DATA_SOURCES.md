@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M0 (2026-12-18):** No external datasets have been downloaded, imported, or encoded yet. All entries below are **candidate sources** awaiting license and accuracy verification before Milestone M2/M3 acquisition.
+> **Status as of M2 (2026-12-18):** One verified OpenStreetMap central Gera extract (`[DS-001]`) has been acquired for Milestone M2 and logged below with full SHA-256 checksum and ODbL 1.0 attribution. Official Thuringia geodata and authoritative GVB tram route/stop verification remain pending for M3–M6.
 
 ---
 
@@ -27,12 +27,12 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Planned usage:** M2 central Gera vertical slice streets & building footprints; M6 full-city base vectors where compatible; cross-reference for tram tracks.
 - **Expected CRS:** WGS 84 (`EPSG:4326`), transformed offline to ETRS89 / UTM Zone 32N (`EPSG:25832`) and local Gera meters.
 - **Expected License:** Open Database License (ODbL 1.0) — €0 license fee; requires visible attribution (`© OpenStreetMap contributors`) and careful evaluation of Produced Work vs. Derivative Database obligations for public static web hosting.
-- **Verification Status:** `Pending verification` (not yet acquired).
+- **Verification Status:** `Acquired for M2 vertical slice` (see `[DS-001]` below; full-city M6 extract pending).
 - **Verification Checklist:**
-  - [ ] Confirm download date, extract source, and bounding polygon.
-  - [ ] Confirm ODbL attribution placement (in-game Credits/HUD footer, `README.md`, `DATA_SOURCES.md`).
-  - [ ] Keep ODbL-derived geometry cleanly separated from incompatible datasets if any exist.
-  - [ ] Verify positional completeness in central Gera (Heinrichstraße, Gera Hauptbahnhof, Theater).
+  - [x] Confirmed download date (`2026-12-18`), Overpass endpoint, SHA-256 checksum, and central Gera bounding box (`50.8755, 12.0710` to `50.8860, 12.0890`).
+  - [x] Added ODbL attribution (`© OpenStreetMap contributors (ODbL 1.0)`) to in-game HUD, `public/data/central_gera_m2.json`, and `DATA_SOURCES.md`.
+  - [x] Kept OSM-derived geometry in its own dedicated dataset (`central_gera_m2.json`), cleanly separated from any non-ODbL sources.
+  - [x] Verified real positions of Heinrichstraße, Gera Hauptbahnhof, Theater Gera, St. Johanniskirche Gera, Kultur- und Kongresszentrum Gera, and Sorge/Markt inside the extracted dataset.
 
 ### 2.2 Thuringia Official Geodata (Geoportal Thüringen / TLBG)
 - **Dataset name / Provider:** Official Thuringia open geodata portals (candidate datasets: Gera municipal boundary / Verwaltungsgebiete, Digital Elevation Model DGM, 3D building data LoD1/LoD2, ALKIS footprints, digital orthophotos DOP as reference).
@@ -72,9 +72,21 @@ This document tracks every external geographic, elevation, imagery, and public t
 
 ## 3. Acquired Datasets Log
 
-*No datasets have been acquired yet in Milestone M0.*
+### [DS-001] OpenStreetMap Central Gera Vector Extract (Milestone M2)
+- **Provider:** OpenStreetMap contributors (via `https://overpass-api.de/api/interpreter`)
+- **Retrieval Method:** Repeatable Overpass script `tools/fetchCentralGeraOsm.mjs` (`BBOX: S=50.8755, W=12.0710, N=50.8860, E=12.0890`)
+- **Download Date & Version:** `2026-12-18` (live OSM snapshot at retrieval time)
+- **Local Raw Path (gitignored):** `data/raw/osm/2026-12-18/central_gera_overpass.json` (`2,290,653` bytes, SHA-256: `93b06fede8b04ee618ae563b4d2111f733ad73e259b0644188d7beb3e89f8af0`)
+- **Local Processed / Static Web Path:** `data/processed/central_gera_m2.json` -> `public/data/central_gera_m2.json` (`499.7 kB` compact JSON)
+- **Source CRS -> Target CRS:** `EPSG:4326` (WGS 84) -> `EPSG:25832` (ETRS89 / UTM Zone 32N) -> Local Gera Meters anchored at `E=716600 m, N=5641000 m`
+- **Coverage & Known Gaps:** Central Gera (`~1.4 km × ~1.3 km` around Heinrichstraße, Gera Hauptbahnhof, Theater Gera, St. Johanniskirche, Kultur- und Kongresszentrum, Sorge/Markt). `1,373` buildings (`20` exact OSM `height`, `830` derived from OSM `building:levels`, `523` documented fallback height estimates), `1,149` roads/paths, `61` parks/plazas/water polygons. Terrain elevation is flat (`y=0`) until official DGM integration in later milestones. Tram rail ways (`59` OSM ways present in raw file) are intentionally NOT encoded as gameplay tracks in M2 pending authoritative GVB verification in M3.
+- **License:** Open Database License (ODbL 1.0) — `https://opendatacommons.org/licenses/odbl/1-0/`
+- **Attribution Text:** `© OpenStreetMap contributors (ODbL 1.0)`
+- **Permitted Use (Free / Hobby / Commercial Browser Game):** Yes, €0 license fee, subject to ODbL 1.0 attribution and share-alike obligations for derivative databases.
+- **Public Static Web Redistribution & Modification Allowed:** Yes, under ODbL 1.0 with visible attribution and clear provenance.
+- **Modifications Made:** Reprojected via `tools/buildCentralGeraData.mjs` from `EPSG:4326` to `EPSG:25832` and shifted to local Gera meter origin; normalized polygon rings to CCW; removed degenerate rings (`< 4 m²`); classified building/road/area styles; computed heights from `height` / `building:levels` or documented defaults; exported compact JSON.
 
-When acquiring any dataset in M2+, record it using this template:
+When acquiring any additional dataset in M3+, record it using this template:
 
 ```markdown
 ### [DS-001] <Dataset Name>
