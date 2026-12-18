@@ -70,6 +70,10 @@ def create_materials():
         ),
         "bellows": make_mat("tram_bellows_rubber", (0.15, 0.15, 0.16, 1.0), 0.05, 0.84),
         "door_frame": make_mat("tram_door_frame", (0.22, 0.24, 0.28, 1.0), 0.22, 0.42),
+        "door_vestibule": make_mat(
+            "tram_door_vestibule_night", (0.9, 0.82, 0.6, 1.0), 0.0, 0.45, (1.0, 0.88, 0.54, 1.0), 0.85
+        ),
+        "door_step": make_mat("tram_door_step", (0.96, 0.76, 0.12, 1.0), 0.1, 0.52),
         "car_body": make_mat("sedan_paint", (0.95, 0.95, 0.95, 1.0), 0.25, 0.3),
         "car_glass": make_mat("sedan_glass", (0.16, 0.22, 0.28, 1.0), 0.2, 0.12),
         "car_tire": make_mat("sedan_tire", (0.1, 0.1, 0.11, 1.0), 0.05, 0.85),
@@ -136,19 +140,39 @@ def add_pantograph(col, mats, y_center, roof_z=3.26, prefix="panto"):
     add_box(col, f"{prefix}_head_b", (1.42, 0.09, 0.06), (0.0, y_center + 0.34, 4.78), mats["steel"])
 
 
-def add_sliding_door(col, name, side_sign, half_w, y_center, mats, height=2.16):
-    x_outer = side_sign * (half_w + 0.025)
-    parts = [
-        add_box(col, f"{name}_fr", (0.06, 1.32, height), (x_outer, y_center, 0.45 + height * 0.5), mats["door_frame"]),
-        add_box(col, f"{name}_gl", (0.075, 1.08, height * 0.62), (x_outer, y_center, 0.72 + height * 0.52), mats["windows"]),
-        add_box(col, f"{name}_lv", (0.072, 1.28, 0.34), (x_outer, y_center, 0.94), mats["livery"]),
-    ]
-    bpy.ops.object.select_all(action="DESELECT")
-    for p in parts:
-        p.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.join()
-    bpy.context.active_object.name = name
+DOOR_PRESERVE_NAMES = (
+    "door_leaf_right_f",
+    "door_leaf_right_r",
+    "door_leaf_left_f",
+    "door_leaf_left_r",
+)
+
+
+def add_biparting_doors(col, half_w, y_center, mats, height=2.16):
+    # 1. Exposed lit doorway vestibule + dark rubber frame + yellow boarding sill
+    #    (protrudes cleanly past the 2.43/2.24 hull so opening the doors unmistakably reveals the bright cabin!)
+    add_box(col, f"door_jamb_{y_center}", (half_w * 2 + 0.048, 1.54, height + 0.08), (0.0, y_center, 0.44 + height * 0.5), mats["door_frame"])
+    add_box(col, f"door_vest_{y_center}", (half_w * 2 + 0.058, 1.38, height - 0.04), (0.0, y_center, 0.46 + height * 0.5), mats["door_vestibule"])
+    add_box(col, f"door_sill_{y_center}", (half_w * 2 + 0.072, 1.38, 0.14), (0.0, y_center, 0.50), mats["door_step"])
+
+    # 2. Bi-parting twin plug-sliding door leaves on BOTH right (+X) and left (-X) sides
+    leaf_w = 0.72
+    for side_name, side_sign in (("right", 1.0), ("left", -1.0)):
+        x_outer = side_sign * (half_w + 0.068)
+        for half_tag, dy in (("f", 0.365), ("r", -0.365)):
+            leaf_name = f"door_leaf_{side_name}_{half_tag}"
+            yc = y_center + dy
+            parts = [
+                add_box(col, f"{leaf_name}_fr", (0.06, leaf_w, height), (x_outer, yc, 0.45 + height * 0.5), mats["door_frame"]),
+                add_box(col, f"{leaf_name}_gl", (0.076, leaf_w - 0.14, height * 0.62), (x_outer, yc, 0.72 + height * 0.52), mats["windows"]),
+                add_box(col, f"{leaf_name}_lv", (0.072, leaf_w - 0.04, 0.36), (x_outer, yc, 0.96), mats["livery"]),
+            ]
+            bpy.ops.object.select_all(action="DESELECT")
+            for p in parts:
+                p.select_set(True)
+            bpy.context.view_layer.objects.active = parts[0]
+            bpy.ops.object.join()
+            bpy.context.active_object.name = leaf_name
 
 
 # =============================================================================
@@ -185,9 +209,8 @@ def build_tina_end(mats):
     add_box(col, "te_hvac", (1.58, 3.2, 0.24), (0.0, -0.8, 3.36), mats["roof"])
     add_bogie(col, mats, 0.6, "te_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.20, 1.05, mats)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.20, 1.05, mats)
-    join_by_material(col, "tina_end", ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.20, 1.05, mats)
+    join_by_material(col, "tina_end", DOOR_PRESERVE_NAMES)
     return col
 
 
@@ -213,9 +236,8 @@ def build_tina_mid(mats, with_panto=False):
         add_box(col, "tm_hvac", (1.62, 4.2, 0.24), (0.0, 0.0, 3.36), mats["roof"])
     add_bogie(col, mats, 0.0, "tm_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.20, 0.0, mats)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.20, 0.0, mats)
-    join_by_material(col, name.lower(), ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.20, 0.0, mats)
+    join_by_material(col, name.lower(), DOOR_PRESERVE_NAMES)
     return col
 
 
@@ -248,9 +270,8 @@ def build_ngt8g_end(mats):
     add_box(col, "ne_hvac", (1.48, 2.6, 0.26), (0.0, -1.0, 3.36), mats["roof"])
     add_bogie(col, mats, 0.4, "ne_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.20, 0.95, mats)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.20, 0.95, mats)
-    join_by_material(col, "ngt8g_end", ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.20, 0.95, mats)
+    join_by_material(col, "ngt8g_end", DOOR_PRESERVE_NAMES)
     return col
 
 
@@ -271,9 +292,8 @@ def build_ngt8g_center(mats):
     add_pantograph(col, mats, 0.0, 3.26, "ngt_panto")
     add_bogie(col, mats, 0.0, "nc_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.20, 0.0, mats)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.20, 0.0, mats)
-    join_by_material(col, "ngt8g_ctr", ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.20, 0.0, mats)
+    join_by_material(col, "ngt8g_ctr", DOOR_PRESERVE_NAMES)
     return col
 
 
@@ -309,9 +329,8 @@ def build_tatra_end(mats, with_panto=True):
         add_pantograph(col, mats, 1.6, 3.28, "tatra_panto")
     add_bogie(col, mats, 0.2, "ta_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.10, 0.95, mats)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.10, 0.95, mats)
-    join_by_material(col, name.lower(), ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.10, 0.95, mats)
+    join_by_material(col, name.lower(), DOOR_PRESERVE_NAMES)
     return col
 
 
@@ -330,9 +349,8 @@ def build_tatra_lowfloor_mid(mats):
     add_box(col, "tl_hvac", (1.36, 3.4, 0.24), (0.0, 0.0, 3.36), mats["roof"])
     add_bogie(col, mats, 0.0, "tl_bog")
 
-    add_sliding_door(col, "door_leaf_right", 1.0, 1.10, 0.0, mats, height=2.28)
-    add_sliding_door(col, "door_leaf_left", -1.0, 1.10, 0.0, mats, height=2.28)
-    join_by_material(col, "tatra_lowmid", ("door_leaf_right", "door_leaf_left"))
+    add_biparting_doors(col, 1.10, 0.0, mats, height=2.28)
+    join_by_material(col, "tatra_lowmid", DOOR_PRESERVE_NAMES)
     return col
 
 

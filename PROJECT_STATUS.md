@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M15 — €0 Multi-Style PBR Gera Architectural Facades, Ground-Floor Shopfronts, Blender Hero Landmarks & Working Night Street/Vehicle Lighting  
-**Overall project status:** **All Milestones M0–M15 Complete & Verified** (100% €0 offline-capable browser-native 3D Gera Tram Simulator featuring **7 multi-style PBR Gera architectural facades** [Normal/Bump maps, Specular glass reflections, true Ground-Floor shopfronts, district-aware Gründerzeit/Plattenbau/Klinker styles & vivid lived-in night windows], **5 detailed Blender 5.3.1 hero landmark `.glb` models** [*Heinrichstraße 4-canopy tram hub*, *Gera Arcaden glass barrel-vault atrium & rotunda*, *St. Johanniskirche 72 m spire*, *Theater Gera cupola*, *Gera Hauptbahnhof clock gable & train-shed*], **working 3D street lamps**, **working directional front/rear tram & road car light beams**, **4 real-life GVB Gera tram models** up to 43.9 m with live Driver Mode switching, sculpted 4.7 m Blender road sedans, **118 official Thuringia DOP20 aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real 125 m DEM hills, full-map drag panning, real GVB Lines 1, 2, 3 & Peak 3E, 8 trams, IndexedDB saves, 66/66 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M16 — Widening V-Shaped Light Cones, Bi-Parting Plug-Sliding Doors, German BOStrab Tram Signaling (`F0`–`F4`) & Realistic Interactive Driver Console (*Fahrerpult*)  
+**Overall project status:** **All Milestones M0–M16 Complete & Verified** (100% €0 offline-capable browser-native 3D Gera Tram Simulator featuring an **interactive German Tram Driver Console (*Fahrerpult*)** [draggable Master Controller Lever, analog Speedometer + red limit arc, Traction/Brake gauge, BOStrab signal repeater, IBIS screen, 5 pilot lamps & tactile switchboard], **3D trackside & cab German BOStrab tram signaling** [`F0`–`F4`, `A` Anforderung priority & SPAD emergency brake], **bi-parting plug-sliding doors with lit doorway vestibules** across all 4 real Gera tram models up to 43.9 m, **narrow-to-wide V-shaped headlight/taillight cones**, **7 multi-style PBR Gera architectural facades** with vivid lived-in night windows, **5 detailed Blender 5.3.1 hero landmarks**, **working 3D street lamps**, **118 DOP20 aerial orthophotos**, **27,562 TLBG LoD2 3D buildings**, real 125 m DEM hills, real GVB Lines 1, 2, 3 & Peak 3E, 8 trams, IndexedDB saves, 68/68 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -151,6 +151,13 @@
 - [x] Added GPU-instanced **working 3D street lamps** (`src/rendering/streetLampRenderer.ts`: steel poles, arms, glowing lantern heads, overhead halos, ground pools, `14.5 m` canopy clearance) and **working directional front headlight beams & rear red taillight halos** on all 8 trams (`tramVisualController.ts`, auto-swapping on reverse) and all 48 moving sedans (`roadTrafficRenderer.ts`).
 - [x] Verified M15 QA: `24` test files / `66/66` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 Day & Night browser QA (`0` console/page/network errors, `0` `tile.googleapis.com` calls, all 5 hero landmark `.glb`s HTTP `200`, `23–26 FPS`, `54–167` draws; caught & fixed `+44°` Heinrichstraße/Arcaden alignment and `useEmissiveAsIllumination = true` night-window radiance, re-verified crisp lived-in night facades, aligned canopies & atrium, working street lamps, and lit trams/sedans).
 
+### Milestone M16 — Widening Light Cones, Bi-Parting Tram Doors, German BOStrab Signaling & Realistic Driver Console (*Fahrerpult*) (Complete)
+- [x] Replaced radial headlight/taillight beam textures with **true narrow-to-wide V-shaped fan cones** (`src/vehicles/tramVisualController.ts`, `src/rendering/roadTrafficRenderer.ts`) starting narrow at twin lamp emitters and flaring smoothly forward down the rails & roads.
+- [x] Upgraded `tools/generateGeraFleetModelsGlb.py` and re-exported all 8 tram `.glb` modules with **bi-parting double-leaf plug-sliding doors** (`door_leaf_right_f/r`, `door_leaf_left_f/r`) + exposed **warm-lit interior doorway vestibules & safety-yellow boarding sills** across all 4 Gera tram models, driven by bi-directional pop-out + parting slide animation in `src/vehicles/tramVisualController.ts`.
+- [x] Implemented authentic **German BOStrab tram signaling** (`src/track/tramSignalSystem.ts` + 2 tests in `tramSignalSystem.test.ts`): `F0` (Halt `—`), `F1` (Fahrt straight `|`), `F2` (Links `\`), `F3` (Rechts `/`), and `F4` (Halt erwarten `•`), junction traffic-light phases with `A` (*Anforderung*) tram priority requests, automatic AI stopping at `F0`, Driver Mode SPAD emergency-brake protection (*Zwangsbremsung*), and GPU-instanced **3D trackside BOStrab signal masts** (`src/rendering/tramSignalRenderer.ts`, 7 draw calls across all of Gera).
+- [x] Built an authentic interactive **German Tram Driver Console (*Fahrerpult*)** (`index.html`, `src/style.css`, `src/ui/m1Hud.ts`, `src/gameModes/gameModeController.ts`, `src/main.ts`): draggable notched Master Controller Lever (*Sollwertgeber*), SVG analog Speedometer (`0–70 km/h`) with dynamic red speed-limit arc, Traction/Brake kN gauge, live BOStrab cab signal repeater + `A` lamp, IBIS transit screen with live Tram Model selector, 5 backlit cockpit pilot lamps (`FAHRT`, `TÜREN`, `HALT`, `BREMSE`, `LICHT`), and tactile switchboard (`Dir`, `Doors`, `+PWR`, `-BRK`, `Bell`, red mushroom `NOT-AUS`).
+- [x] Verified M16 QA: `25` test files / `68/68` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live WebGL 2 Night & Driver Mode browser QA (`0` console/page/network errors, `22–25 FPS`, `163` draws; visually verified draggable lever, animated speedometer/kN needles, bi-parting doors exposing lit cabin vestibules, widening tram headlight cones, and synchronized 3D trackside + cab BOStrab `F1 |` / `F0 —` signals).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -173,6 +180,7 @@
 | **M13** | 512×512 category-specific architectural facades, tiled roofs & flicker-free static shadows | **Complete** |
 | **M14** | 4 real-life Gera tram models (up to 43.9 m), Driver Mode model switcher & Blender road sedans | **Complete** |
 | **M15** | €0 multi-style PBR Gera facades, ground-floor shopfronts, 5 Blender hero landmarks & working night lights | **Complete** |
+| **M16** | Widening light cones, bi-parting doors, German BOStrab signals (`F0`–`F4`) & interactive Driver Console | **Complete** |
 
 ---
 
@@ -180,4 +188,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M15 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M16 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |

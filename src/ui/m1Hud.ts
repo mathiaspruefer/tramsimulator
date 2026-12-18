@@ -8,6 +8,7 @@ import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
 import type { GroundImageryMode, QualityPreset, UserSettingsV1 } from '../saveLoad/saveGameSchema';
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
+import type { CabSignalLookahead } from '../track/tramSignalSystem';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
 import {
   type ServiceDayType,
@@ -49,11 +50,15 @@ export interface TramHudStatus {
   readonly cameraGroundElevationNhn: number;
   readonly throttleActive: boolean;
   readonly brakeActive: boolean;
+  readonly leverValue: number;
   readonly emergencyBrakeActive: boolean;
   readonly direction: 'forward' | 'backward';
   readonly doorState: TramDoorState;
   readonly activeDoorSide: 'right' | 'left' | 'both' | null;
   readonly signalState: TramSignalState;
+  readonly aheadSignal: CabSignalLookahead;
+  readonly spadWarningActive: boolean;
+  readonly isNightMode: boolean;
   readonly passengerCount: number;
   readonly passengerCapacity: number;
   readonly simTimeFormatted: string;
@@ -87,6 +92,7 @@ export interface M1HudCallbacks {
   readonly onSetServiceDayType: (dayType: ServiceDayType) => void;
   readonly onDriverThrottleToggle: () => void;
   readonly onDriverBrakeToggle: () => void;
+  readonly onDriverLeverChange: (leverValue: number) => void;
   readonly onDriverEmergencyBrake: () => void;
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
@@ -113,6 +119,16 @@ function formatSignalLabel(signal: TramSignalState): string {
     case 'terminus_stop':
       return 'TERMINUS';
   }
+}
+
+function describeSvgArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const toRad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const sx = cx + r * Math.cos(toRad(startDeg));
+  const sy = cy + r * Math.sin(toRad(startDeg));
+  const ex = cx + r * Math.cos(toRad(endDeg));
+  const ey = cy + r * Math.sin(toRad(endDeg));
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${r} ${r} 0 ${largeArc} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`;
 }
 
 function formatDelayLabel(delaySeconds: number): string {
@@ -163,6 +179,24 @@ export class M1Hud {
   private readonly drvDoorsBtn: HTMLButtonElement | null;
   private readonly drvDirBtn: HTMLButtonElement | null;
   private readonly drvBellBtn: HTMLButtonElement | null;
+
+  // M16 Realistic Driver Console (Fahrerpult) instruments
+  private readonly drvLeverTrackEl: HTMLElement | null;
+  private readonly drvLeverHandleEl: HTMLElement | null;
+  private readonly drvLeverFillEl: HTMLElement | null;
+  private readonly drvLeverReadoutEl: HTMLElement | null;
+  private readonly drvSpeedNeedleEl: SVGGElement | null;
+  private readonly drvGaugeLimitArcEl: SVGPathElement | null;
+  private readonly drvPowerNeedleEl: SVGGElement | null;
+  private readonly drvBostrabBoxEl: HTMLElement | null;
+  private readonly drvBostrabDistEl: HTMLElement | null;
+  private readonly drvBostrabReqEl: HTMLElement | null;
+  private readonly bostrabAspectEls: ReadonlyMap<string, SVGElement>;
+  private readonly lampFahrtEl: HTMLElement | null;
+  private readonly lampDoorsEl: HTMLElement | null;
+  private readonly lampHaltEl: HTMLElement | null;
+  private readonly lampBrakeEl: HTMLElement | null;
+  private readonly lampLightEl: HTMLElement | null;
 
   private readonly timetableModalEl: HTMLElement | null;
   private readonly timetableBodyEl: HTMLElement | null;
@@ -227,6 +261,34 @@ export class M1Hud {
     this.drvDirBtn = document.getElementById('btn-drv-dir') as HTMLButtonElement | null;
     this.drvBellBtn = document.getElementById('btn-drv-bell') as HTMLButtonElement | null;
 
+    this.drvLeverTrackEl = document.getElementById('drv-lever-track');
+    this.drvLeverHandleEl = document.getElementById('drv-lever-handle');
+    this.drvLeverFillEl = document.getElementById('drv-lever-fill');
+    this.drvLeverReadoutEl = document.getElementById('drv-lever-readout');
+    this.drvSpeedNeedleEl = document.getElementById('drv-speed-needle') as SVGGElement | null;
+    this.drvGaugeLimitArcEl = document.getElementById('drv-gauge-limit-arc') as SVGPathElement | null;
+    this.drvPowerNeedleEl = document.getElementById('drv-power-needle') as SVGGElement | null;
+    this.drvBostrabBoxEl = document.getElementById('drv-bostrab-box');
+    this.drvBostrabDistEl = document.getElementById('drv-bostrab-dist');
+    this.drvBostrabReqEl = document.getElementById('drv-bostrab-req');
+    const bostrabMap = new Map<string, SVGElement>();
+    for (const [asp, id] of [
+      ['F0', 'bostrab-bar-f0'],
+      ['F1', 'bostrab-bar-f1'],
+      ['F2', 'bostrab-bar-f2'],
+      ['F3', 'bostrab-bar-f3'],
+      ['F4', 'bostrab-dot-f4'],
+    ] as const) {
+      const el = document.getElementById(id) as SVGElement | null;
+      if (el) bostrabMap.set(asp, el);
+    }
+    this.bostrabAspectEls = bostrabMap;
+    this.lampFahrtEl = document.getElementById('lamp-fahrt');
+    this.lampDoorsEl = document.getElementById('lamp-doors');
+    this.lampHaltEl = document.getElementById('lamp-halt');
+    this.lampBrakeEl = document.getElementById('lamp-brake');
+    this.lampLightEl = document.getElementById('lamp-light');
+
     this.timetableModalEl = document.getElementById('modal-timetable');
     this.timetableBodyEl = document.getElementById('timetable-body');
     this.demandReadoutEl = document.getElementById('tt-demand-readout');
@@ -257,6 +319,45 @@ export class M1Hud {
     this.bindClick(this.drvEBrakeBtn, callbacks.onDriverEmergencyBrake);
     this.bindClick(this.drvDoorsBtn, callbacks.onDriverToggleDoors);
     this.bindClick(this.drvDirBtn, callbacks.onDriverToggleDirection);
+    this.bindClick(document.getElementById('btn-drv-coast'), () => callbacks.onDriverLeverChange(0));
+
+    // Interactive Master Controller Lever pointer drag & click
+    if (this.drvLeverTrackEl) {
+      let draggingLever = false;
+      const updateLeverFromPointer = (clientY: number): void => {
+        const rect = this.drvLeverTrackEl!.getBoundingClientRect();
+        const norm = (clientY - rect.top) / Math.max(1, rect.height);
+        let value = 1 - Math.max(0, Math.min(1, norm)) * 2;
+        if (Math.abs(value) < 0.09) value = 0;
+        callbacks.onDriverLeverChange(value);
+      };
+      const onDown = (e: PointerEvent): void => {
+        draggingLever = true;
+        this.drvLeverTrackEl!.setPointerCapture(e.pointerId);
+        updateLeverFromPointer(e.clientY);
+      };
+      const onMove = (e: PointerEvent): void => {
+        if (!draggingLever) return;
+        updateLeverFromPointer(e.clientY);
+      };
+      const onUp = (e: PointerEvent): void => {
+        if (!draggingLever) return;
+        draggingLever = false;
+        if (this.drvLeverTrackEl!.hasPointerCapture(e.pointerId)) {
+          this.drvLeverTrackEl!.releasePointerCapture(e.pointerId);
+        }
+      };
+      this.drvLeverTrackEl.addEventListener('pointerdown', onDown);
+      this.drvLeverTrackEl.addEventListener('pointermove', onMove);
+      this.drvLeverTrackEl.addEventListener('pointerup', onUp);
+      this.drvLeverTrackEl.addEventListener('pointercancel', onUp);
+      this.cleanupFns.push(() => {
+        this.drvLeverTrackEl?.removeEventListener('pointerdown', onDown);
+        this.drvLeverTrackEl?.removeEventListener('pointermove', onMove);
+        this.drvLeverTrackEl?.removeEventListener('pointerup', onUp);
+        this.drvLeverTrackEl?.removeEventListener('pointercancel', onUp);
+      });
+    }
     this.bindClick(this.drvBellBtn, () => {
       callbacks.onDriverBell();
       this.flashBellButton();
@@ -622,25 +723,85 @@ export class M1Hud {
       }
     }
 
-    // Driver Mode Cab HUD
-    if (this.drvHeaderEl) this.drvHeaderEl.textContent = `${status.selectedTramName} • ${status.trip.routeName}`;
+    // Driver Mode Realistic Cockpit Console (Fahrerpult)
+    if (this.drvHeaderEl) this.drvHeaderEl.textContent = `${status.selectedTramName} • L${status.lineNumber}`;
     if (this.drvModelSelectEl && this.drvModelSelectEl.value !== status.selectedModelId) {
       this.drvModelSelectEl.value = status.selectedModelId;
     }
-    if (this.drvSpeedEl) this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)} km/h`;
-    if (this.drvLimitEl) this.drvLimitEl.textContent = `Limit ${Math.round(status.speedLimitKmh)} km/h`;
+    if (this.drvSpeedEl) this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)}`;
+    if (this.drvLimitEl) this.drvLimitEl.textContent = `MAX ${Math.round(status.speedLimitKmh)}`;
+
+    if (this.drvSpeedNeedleEl) {
+      const clampedKmh = Math.max(0, Math.min(70, status.speedKmh));
+      const angle = -130 + (clampedKmh / 70) * 260;
+      this.drvSpeedNeedleEl.setAttribute('transform', `rotate(${angle.toFixed(1)} 70 70)`);
+    }
+    if (this.drvGaugeLimitArcEl) {
+      const limitClamped = Math.max(10, Math.min(68, status.speedLimitKmh));
+      const limitStartDeg = -130 + (limitClamped / 70) * 260;
+      this.drvGaugeLimitArcEl.setAttribute('d', describeSvgArc(70, 70, 56, limitStartDeg, 130));
+    }
+
+    const effectiveLever = status.emergencyBrakeActive ? -1 : status.leverValue;
+    if (this.drvLeverHandleEl && this.drvLeverFillEl && this.drvLeverReadoutEl) {
+      const topPct = 50 - effectiveLever * 44;
+      this.drvLeverHandleEl.style.top = `${topPct.toFixed(1)}%`;
+      if (effectiveLever > 0.02) {
+        const hPct = effectiveLever * 44;
+        this.drvLeverFillEl.style.top = `${(50 - hPct).toFixed(1)}%`;
+        this.drvLeverFillEl.style.height = `${hPct.toFixed(1)}%`;
+        this.drvLeverFillEl.style.backgroundColor = '#3ad17c';
+        this.drvLeverReadoutEl.textContent = `+${Math.round(effectiveLever * 100)}%`;
+      } else if (effectiveLever < -0.02) {
+        const hPct = -effectiveLever * 44;
+        this.drvLeverFillEl.style.top = '50%';
+        this.drvLeverFillEl.style.height = `${hPct.toFixed(1)}%`;
+        this.drvLeverFillEl.style.backgroundColor = status.emergencyBrakeActive ? '#ff3b2f' : '#e87846';
+        this.drvLeverReadoutEl.textContent = status.emergencyBrakeActive
+          ? 'E-BRK'
+          : `${Math.round(effectiveLever * 100)}%`;
+      } else {
+        this.drvLeverFillEl.style.top = '50%';
+        this.drvLeverFillEl.style.height = '0%';
+        this.drvLeverReadoutEl.textContent = '0%';
+      }
+      this.drvLeverTrackEl?.setAttribute('aria-valuenow', String(Math.round(effectiveLever * 100)));
+    }
+    if (this.drvPowerNeedleEl) {
+      const pwrAngle = effectiveLever * 76;
+      this.drvPowerNeedleEl.setAttribute('transform', `rotate(${pwrAngle.toFixed(1)} 50 54)`);
+    }
+
+    // BOStrab Cab Signal Repeater (F0 / F1 / F2 / F3 / F4 + Anforderung A + SPAD alert)
+    const activeAspect = status.spadWarningActive ? 'F0' : status.aheadSignal.aspect;
+    for (const [asp, el] of this.bostrabAspectEls.entries()) {
+      el.setAttribute('opacity', asp === activeAspect ? '1' : '0.07');
+    }
+    this.drvBostrabBoxEl?.classList.toggle('is-halt', activeAspect === 'F0' || status.spadWarningActive);
+    if (this.drvSignalEl) {
+      this.drvSignalEl.textContent = status.spadWarningActive
+        ? 'F0 SPAD!'
+        : status.aheadSignal.signalId
+          ? status.aheadSignal.label
+          : formatSignalLabel(status.signalState);
+      this.drvSignalEl.dataset.state = status.signalState;
+    }
+    if (this.drvBostrabDistEl) {
+      this.drvBostrabDistEl.textContent =
+        status.aheadSignal.distanceMeters !== null
+          ? `${Math.round(status.aheadSignal.distanceMeters)} m`
+          : 'FREE';
+    }
+    this.drvBostrabReqEl?.classList.toggle('is-lit', status.aheadSignal.requestActive);
+
     if (this.drvNextStopEl) {
       const atText = status.trip.isAtPlatform
-        ? `AT PLATFORM: ${status.trip.atStopName}`
+        ? `PLATFORM: ${status.trip.atStopName}`
         : `${status.trip.nextStopName} (${Math.round(status.trip.distanceToNextStopMeters)} m)`;
       this.drvNextStopEl.textContent = atText;
     }
-    if (this.drvSignalEl) {
-      this.drvSignalEl.textContent = formatSignalLabel(status.signalState);
-      this.drvSignalEl.dataset.state = status.signalState;
-    }
     if (this.drvDoorsEl) {
-      const side = status.activeDoorSide ? ` (${status.activeDoorSide.toUpperCase()})` : '';
+      const side = status.activeDoorSide ? ` (${status.activeDoorSide[0]!.toUpperCase()})` : '';
       this.drvDoorsEl.textContent = `${status.doorState.toUpperCase()}${side}`;
     }
     if (this.drvPassengersEl) {
@@ -649,12 +810,29 @@ export class M1Hud {
     if (this.drvDelayEl) this.drvDelayEl.textContent = formatDelayLabel(status.trip.delaySeconds);
     if (this.drvDirEl) this.drvDirEl.textContent = status.direction === 'forward' ? 'FWD' : 'REV';
     if (this.drvElevationEl) {
-      this.drvElevationEl.textContent = `${status.elevationMetersNhn.toFixed(1)} m NHN`;
+      this.drvElevationEl.textContent = `${status.elevationMetersNhn.toFixed(1)} m`;
     }
     if (this.drvGradeEl) {
       const sign = status.gradePercent > 0.05 ? '+' : '';
       this.drvGradeEl.textContent = `${sign}${status.gradePercent.toFixed(1)}%`;
     }
+
+    const tractionReady =
+      status.doorState === 'closed' &&
+      !status.emergencyBrakeActive &&
+      activeAspect !== 'F0';
+    this.lampFahrtEl?.classList.toggle('is-green', tractionReady);
+    this.lampDoorsEl?.classList.toggle('is-amber', status.doorState !== 'closed');
+    this.lampDoorsEl?.classList.toggle('is-green', status.doorState === 'closed');
+    this.lampHaltEl?.classList.toggle(
+      'is-red',
+      activeAspect === 'F0' || status.emergencyBrakeActive || status.spadWarningActive,
+    );
+    this.lampBrakeEl?.classList.toggle(
+      'is-amber',
+      status.brakeActive || status.emergencyBrakeActive || effectiveLever < -0.05,
+    );
+    this.lampLightEl?.classList.toggle('is-blue', status.isNightMode);
 
     this.drvThrottleBtn?.classList.toggle('is-active', status.throttleActive);
     this.drvBrakeBtn?.classList.toggle('is-active', status.brakeActive);

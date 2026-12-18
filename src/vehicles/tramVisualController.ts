@@ -53,6 +53,7 @@ interface DoorNodeBinding {
   readonly node: AbstractMesh;
   readonly basePos: Vector3;
   readonly sideSign: 1 | -1;
+  readonly slideSign: 1 | -1;
 }
 
 interface MountedSection {
@@ -93,6 +94,12 @@ function registerContainerNightEmissives(
           dayEmissiveColor: new Color3(0.92, 0.62, 0.12),
           nightEmissiveColor: new Color3(1.0, 0.78, 0.22),
         });
+      } else if (mat.name.includes('tram_door_vestibule_night')) {
+        lighting.registerNightEmissive({
+          material: mat,
+          dayEmissiveColor: new Color3(0.52, 0.46, 0.34),
+          nightEmissiveColor: new Color3(1.0, 0.88, 0.56),
+        });
       }
     }
   }
@@ -132,26 +139,34 @@ export async function createTramVisualPool(
   contactShadowMat.disableLighting = true;
   contactShadowMat.alpha = 0.34;
 
-  // Shared working twin-headlight beam & rear red taillight glow textures/materials
+  // Shared working twin-headlight V-shaped widening beam & rear red taillight fan textures/materials
+  // CreateGround: v=0 (canvas y=256) is NEAR bumper/lamp emitter; v=1 (canvas y=0) is FAR ahead!
   const headlightBeamTex = new DynamicTexture('tram_headlight_beam_tex', { width: 128, height: 256 }, scene, false);
   headlightBeamTex.hasAlpha = true;
   {
     const ctx = headlightBeamTex.getContext() as unknown as CanvasRenderingContext2D;
     ctx.clearRect(0, 0, 128, 256);
-    for (const cx of [40, 88]) {
-      const grad = ctx.createRadialGradient(cx, 248, 3, cx, 130, 126);
-      grad.addColorStop(0, 'rgba(255, 252, 232, 0.96)');
-      grad.addColorStop(0.32, 'rgba(255, 240, 195, 0.54)');
-      grad.addColorStop(0.75, 'rgba(255, 224, 155, 0.14)');
-      grad.addColorStop(1, 'rgba(255, 220, 150, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(cx - 10, 256);
-      ctx.lineTo(cx + 10, 256);
-      ctx.lineTo(cx + 42, 4);
-      ctx.lineTo(cx - 42, 4);
-      ctx.closePath();
-      ctx.fill();
+    // Twin narrow pinpoints at exact lamp spacing (y=254) widening smoothly into soft overlapping cones ahead (y=6)
+    for (const cx of [46, 82]) {
+      for (let layer = 0; layer < 8; layer++) {
+        const spread = 0.45 + (layer / 7) * 0.65;
+        const nearW = 2.8 * spread;
+        const farW = 46 * spread;
+        const grad = ctx.createLinearGradient(0, 256, 0, 4);
+        const peakAlpha = layer < 3 ? 0.24 : 0.12;
+        grad.addColorStop(0, `rgba(255, 252, 232, ${peakAlpha})`);
+        grad.addColorStop(0.28, `rgba(255, 244, 205, ${peakAlpha * 0.78})`);
+        grad.addColorStop(0.68, `rgba(255, 232, 175, ${peakAlpha * 0.42})`);
+        grad.addColorStop(1, 'rgba(255, 224, 155, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx - nearW, 256);
+        ctx.lineTo(cx + nearW, 256);
+        ctx.lineTo(cx + farW, 4);
+        ctx.lineTo(cx - farW, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     headlightBeamTex.update(false);
   }
@@ -173,13 +188,26 @@ export async function createTramVisualPool(
   {
     const ctx = taillightGlowTex.getContext() as unknown as CanvasRenderingContext2D;
     ctx.clearRect(0, 0, 128, 128);
-    for (const cx of [36, 92]) {
-      const grad = ctx.createRadialGradient(cx, 114, 3, cx, 78, 56);
-      grad.addColorStop(0, 'rgba(255, 45, 32, 0.96)');
-      grad.addColorStop(0.45, 'rgba(255, 28, 20, 0.44)');
-      grad.addColorStop(1, 'rgba(255, 20, 15, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 128, 128);
+    // Narrow red emitters at rear bumper (y=128 -> v=0) widening smoothly behind the tram (y=4 -> v=1)
+    for (const cx of [44, 84]) {
+      for (let layer = 0; layer < 6; layer++) {
+        const spread = 0.45 + (layer / 5) * 0.65;
+        const nearW = 3.2 * spread;
+        const farW = 36 * spread;
+        const grad = ctx.createLinearGradient(0, 128, 0, 4);
+        const peakAlpha = layer < 2 ? 0.34 : 0.16;
+        grad.addColorStop(0, `rgba(255, 42, 30, ${peakAlpha})`);
+        grad.addColorStop(0.45, `rgba(255, 26, 20, ${peakAlpha * 0.6})`);
+        grad.addColorStop(1, 'rgba(255, 18, 14, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx - nearW, 128);
+        ctx.lineTo(cx + nearW, 128);
+        ctx.lineTo(cx + farW, 4);
+        ctx.lineTo(cx - farW, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     taillightGlowTex.update(false);
   }
@@ -317,12 +345,16 @@ export async function createTramVisualPool(
             rn.parent = secRoot;
             for (const childMesh of rn.getChildMeshes(false)) {
               const lower = childMesh.name.toLowerCase();
-              if (lower.includes('door_leaf_right')) {
+              const parentLower = (childMesh.parent?.name ?? '').toLowerCase();
+              const tag = `${parentLower} ${lower}`;
+              if (tag.includes('door_leaf_right')) {
                 const targetList = mod.flipOrientation ? leftDoors : rightDoors;
-                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: 1 });
-              } else if (lower.includes('door_leaf_left')) {
+                const slideSign: 1 | -1 = tag.includes('_f') ? -1 : 1;
+                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: 1, slideSign });
+              } else if (tag.includes('door_leaf_left')) {
                 const targetList = mod.flipOrientation ? rightDoors : leftDoors;
-                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: -1 });
+                const slideSign: 1 | -1 = tag.includes('_f') ? -1 : 1;
+                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: -1, slideSign });
               }
 
               if (
@@ -454,11 +486,11 @@ export async function createTramVisualPool(
       };
 
       const applyDoorSlide = (doors: readonly DoorNodeBinding[], openRatio: number): void => {
-        const popOut = 0.08 * Math.sin(Math.min(1, openRatio * 2) * (Math.PI / 2));
-        const slideZ = 0.92 * openRatio;
+        const popOut = 0.16 * Math.sin(Math.min(1, openRatio * 2.2) * (Math.PI / 2));
+        const slideZ = 0.72 * openRatio;
         for (const d of doors) {
           d.node.position.x = d.basePos.x + d.sideSign * popOut;
-          d.node.position.z = d.basePos.z + slideZ;
+          d.node.position.z = d.basePos.z + d.slideSign * slideZ;
         }
       };
 

@@ -11,6 +11,7 @@ import {
   setActiveGameMode,
   setManualServiceBrake,
   setManualThrottle,
+  setMasterControllerLever,
   toggleEmergencyBrake,
   toggleGameMode,
   tryToggleDriverDirection,
@@ -26,6 +27,7 @@ import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
 import { createStreetLampRenderer } from './rendering/streetLampRenderer';
 import { type LineHighlightFilter, createTrackNetworkRenderer } from './rendering/trackRenderer';
+import { createTramSignalRenderer } from './rendering/tramSignalRenderer';
 import { DEFAULT_SAVE_SLOT_ID, IndexedDbSaveStore } from './saveLoad/indexedDbStore';
 import { type SaveGameSnapshotV1, type UserSettingsV1 } from './saveLoad/saveGameSchema';
 import {
@@ -189,6 +191,7 @@ async function bootstrapApp(): Promise<void> {
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
   const fleet = new FleetManager(trackGraph, startTimeSec, undefined, elevationGrid, serviceDayType);
+  const tramSignalRig = createTramSignalRenderer(scene, fleet.signals.getAllSignals(), elevationGrid);
   const modeState = createInitialGameModeState('network');
   const bellAudio = new TramBellAudio();
   bellAudio.setEnabled(userSettings.audioEnabled);
@@ -270,11 +273,15 @@ async function bootstrapApp(): Promise<void> {
       ),
       throttleActive: modeState.manualThrottle > 0,
       brakeActive: modeState.manualServiceBrake > 0,
+      leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
       emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
       direction: selected.tram.direction,
       doorState: selected.tram.doorState,
       activeDoorSide: selected.tram.activeDoorSide,
       signalState: selected.tram.signalState,
+      aheadSignal: selected.aheadSignal,
+      spadWarningActive: selected.spadWarningActive,
+      isNightMode: lightingController.getTargetMode() === 'night',
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
       simTimeFormatted: formatTimeOfDay(simClock.timeOfDaySeconds),
@@ -492,6 +499,10 @@ async function bootstrapApp(): Promise<void> {
       setManualServiceBrake(modeState, modeState.manualServiceBrake > 0 ? 0 : 1);
       pushTramHud();
     },
+    onDriverLeverChange: (leverValue) => {
+      setMasterControllerLever(modeState, leverValue);
+      pushTramHud();
+    },
     onDriverEmergencyBrake: () => {
       toggleEmergencyBrake(modeState, fleet.getSelectedUnit().tram);
       pushTramHud();
@@ -654,6 +665,7 @@ async function bootstrapApp(): Promise<void> {
     const manualInput =
       modeState.activeMode === 'driver' ? getManualDriveInput(modeState) : undefined;
     fleet.step(simClock.timeOfDaySeconds, simDtSeconds, manualInput, serviceDayType);
+    tramSignalRig.syncSignals(fleet.signals.getAllSignals());
     trafficSim.step(simDtSeconds);
 
     if (userSettings.autoDayNight) {
@@ -740,6 +752,7 @@ async function bootstrapApp(): Promise<void> {
     googleMapsService.dispose();
     visualPool.dispose();
     heroLandmarksRig.dispose();
+    tramSignalRig.dispose();
     streetLampRig.dispose();
     catenaryRig.dispose();
     trackRig.dispose();

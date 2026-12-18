@@ -591,3 +591,537 @@ body,
     display: none;
   }
 }
+
+/* ============================================================================
+   M16 Realistic German Tram Driver Console (Fahrerpult)
+   ============================================================================ */
+.driver-console-desk {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  width: min(1090px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: 118px 156px 218px minmax(250px, 1fr) 210px;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, rgba(31, 35, 41, 0.97) 0%, rgba(19, 22, 27, 0.98) 100%);
+  border: 2px solid #4c5460;
+  border-top: 3px solid #75808f;
+  border-radius: 12px 12px 8px 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.driver-console-desk[hidden] {
+  display: none;
+}
+
+.desk-module {
+  background: rgba(14, 17, 21, 0.72);
+  border: 1px solid rgba(130, 145, 165, 0.25);
+  border-radius: 7px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.desk-mod-title {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #9ba7b8;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+/* 1. Master Controller Lever (Sollwertgeber) */
+.lever-assembly {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  height: 112px;
+}
+
+.lever-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 8.5px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.ls-pwr { color: #54d98c; }
+.ls-zero { color: #f2d282; }
+.ls-brk { color: #f06d62; }
+
+.lever-track {
+  position: relative;
+  width: 34px;
+  height: 112px;
+  background: linear-gradient(90deg, #0a0c0f 0%, #161a20 50%, #0a0c0f 100%);
+  border: 1px solid #485260;
+  border-radius: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.lever-zero-notch {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 2px;
+  background: rgba(242, 210, 130, 0.55);
+  transform: translateY(-50%);
+}
+
+.lever-fill {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: 50%;
+  height: 0;
+  border-radius: 2px;
+  transition: background-color 80ms linear;
+  pointer-events: none;
+}
+
+.lever-handle {
+  position: absolute;
+  left: -9px;
+  right: -9px;
+  top: 50%;
+  height: 20px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #646f7e 0%, #2d333c 55%, #1d2128 100%);
+  border: 1px solid #9aa6b8;
+  border-radius: 5px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lever-grip-line {
+  width: 72%;
+  height: 3px;
+  border-radius: 2px;
+  background: #e5b75a;
+}
+
+.lever-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.lever-readout {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e9eff7;
+}
+
+.desk-mini-btn {
+  border: 1px solid #586374;
+  background: #252b34;
+  color: #f2d282;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.desk-mini-btn:hover {
+  background: #353d4a;
+}
+
+/* 2. Analog Speedometer */
+.svg-gauge-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 0 auto;
+}
+
+.analog-gauge {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gauge-digital-inset {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  background: #080b0f;
+  border: 1px solid #353d4a;
+  border-radius: 4px;
+  padding: 1px 6px;
+  text-align: center;
+  min-width: 58px;
+}
+
+.gauge-speed-num {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #6df2b0;
+  line-height: 1.1;
+}
+
+.gauge-limit-sub {
+  display: block;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #f08a7e;
+  line-height: 1.1;
+}
+
+/* 3. Traction Gauge + BOStrab Signal Repeater */
+.signal-and-power-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mini-power-gauge {
+  width: 92px;
+  text-align: center;
+}
+
+.power-svg {
+  width: 92px;
+  height: 60px;
+  display: block;
+}
+
+.power-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #8f9cad;
+  margin-top: -2px;
+}
+
+.bostrab-repeater {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #0b0d11;
+  border: 1px solid #363e4a;
+  border-radius: 6px;
+  padding: 5px 6px;
+}
+
+.bostrab-repeater.is-halt {
+  border-color: #f0483c;
+  box-shadow: 0 0 12px rgba(240, 72, 60, 0.35);
+}
+
+.bostrab-svg {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.bostrab-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bostrab-code {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f5f7fa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bostrab-dist {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #9ba8ba;
+  font-variant-numeric: tabular-nums;
+}
+
+.bostrab-req-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 15px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 900;
+  background: #1a1e24;
+  color: #4f5866;
+  border: 1px solid #2e343e;
+}
+
+.bostrab-req-badge.is-lit {
+  background: #f5a623;
+  color: #15120a;
+  border-color: #ffd37a;
+  box-shadow: 0 0 8px rgba(245, 166, 35, 0.75);
+}
+
+.grade-strip {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #9ba7b8;
+  border-top: 1px solid rgba(130, 145, 165, 0.2);
+  padding-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-strip strong {
+  color: #e4ebf5;
+}
+
+/* 4. IBIS Display + Backlit Cockpit Indicator Lamps */
+.ibis-screen {
+  background: #171208;
+  border: 1.5px solid #6b5324;
+  border-radius: 5px;
+  padding: 6px 8px;
+  color: #ffcf6e;
+  box-shadow: inset 0 0 14px rgba(255, 180, 50, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ibis-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ibis-line {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe39e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ibis-model-select {
+  background: #241c0d;
+  color: #ffd780;
+  border: 1px solid #8a6b31;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  max-width: 162px;
+}
+
+.ibis-stop-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border-top: 1px solid rgba(255, 200, 90, 0.2);
+  padding-top: 4px;
+}
+
+.ibis-key {
+  font-size: 9px;
+  font-weight: 800;
+  color: #b58d42;
+}
+
+.ibis-stop-val {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff2cc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ibis-stats-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  color: #bfa060;
+  font-variant-numeric: tabular-nums;
+}
+
+.ibis-stats-row strong {
+  color: #ffe4a6;
+}
+
+.pilot-lamps-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.pilot-lamp {
+  text-align: center;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 5px 2px;
+  border-radius: 4px;
+  background: #171b21;
+  color: #4b5563;
+  border: 1px solid #2c333d;
+  user-select: none;
+  transition: all 120ms ease;
+}
+
+.pilot-lamp.is-green {
+  background: #184e30;
+  color: #7cffb2;
+  border-color: #46e08a;
+  box-shadow: 0 0 10px rgba(70, 224, 138, 0.45);
+}
+
+.pilot-lamp.is-amber {
+  background: #593b0a;
+  color: #ffd76a;
+  border-color: #f5b324;
+  box-shadow: 0 0 10px rgba(245, 179, 36, 0.5);
+}
+
+.pilot-lamp.is-red {
+  background: #611714;
+  color: #ff9c94;
+  border-color: #ff4b3e;
+  box-shadow: 0 0 12px rgba(255, 75, 62, 0.65);
+}
+
+.pilot-lamp.is-blue {
+  background: #17365e;
+  color: #9ed4ff;
+  border-color: #5cb2ff;
+  box-shadow: 0 0 10px rgba(92, 178, 255, 0.45);
+}
+
+/* 5. Cockpit Switchboard */
+.switchboard-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.cockpit-key-btn,
+.cockpit-door-btn,
+.cockpit-mini-btn {
+  appearance: none;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 6px 5px;
+  cursor: pointer;
+  border: 1px solid #525d6d;
+  background: linear-gradient(180deg, #2b323d 0%, #1d222a 100%);
+  color: #e6edf7;
+  transition: all 100ms ease;
+}
+
+.cockpit-key-btn:hover,
+.cockpit-door-btn:hover,
+.cockpit-mini-btn:hover {
+  border-color: #9ba8ba;
+  background: #353e4c;
+}
+
+.cockpit-door-btn.is-active {
+  background: linear-gradient(180deg, #8c5d12 0%, #613d08 100%);
+  border-color: #f5ba42;
+  color: #fff3d1;
+  box-shadow: 0 0 10px rgba(245, 186, 66, 0.45);
+}
+
+.cockpit-mini-btn.is-active {
+  background: #24573b;
+  border-color: #5ce096;
+  color: #ffffff;
+}
+
+.switchboard-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cockpit-bell-btn {
+  appearance: none;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 7px 6px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #a8832c 0%, #735717 100%);
+  border: 1.5px solid #ecc668;
+  color: #fff9e6;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.cockpit-bell-btn:hover,
+.cockpit-bell-btn.is-active {
+  background: linear-gradient(180deg, #c99e36 0%, #8f6b1c 100%);
+}
+
+.cockpit-ebrake-btn {
+  appearance: none;
+  border-radius: 18px;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 7px 6px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #a82820 0%, #6e1510 100%);
+  border: 2px solid #f06054;
+  color: #ffecea;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+}
+
+.cockpit-ebrake-btn.is-danger-active {
+  background: linear-gradient(180deg, #f03629 0%, #a8150c 100%);
+  border-color: #ffb0a8;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(255, 65, 50, 0.85);
+}
+
+@media (max-width: 1120px) {
+  .driver-console-desk {
+    grid-template-columns: 96px 128px 184px 1fr 178px;
+    gap: 6px;
+    padding: 8px 10px;
+    bottom: 78px;
+  }
+  .svg-gauge-wrap {
+    width: 112px;
+    height: 112px;
+  }
+}

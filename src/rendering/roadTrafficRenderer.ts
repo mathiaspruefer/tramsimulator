@@ -78,26 +78,33 @@ export class RoadTrafficRenderer {
     this.fallbackMesh.isPickable = false;
     this.fallbackMesh.isVisible = false;
 
-    // 2 ThinInstance draw calls for working front headlight beams & rear red taillight glows on all 48 street cars
+    // 2 ThinInstance draw calls for working V-shaped widening front headlight beams & rear red taillight cones on all 48 street cars
+    // CreateGround: v=0 (canvas y=256) = -Z (near front bumper); v=1 (canvas y=0) = +Z (far down road ahead!)
     this.headlightBeamTex = new DynamicTexture('car_hl_beam_tex', { width: 128, height: 256 }, scene, false);
     this.headlightBeamTex.hasAlpha = true;
     {
       const ctx = this.headlightBeamTex.getContext() as unknown as CanvasRenderingContext2D;
       ctx.clearRect(0, 0, 128, 256);
-      for (const cx of [42, 86]) {
-        const grad = ctx.createRadialGradient(cx, 248, 2, cx, 130, 124);
-        grad.addColorStop(0, 'rgba(255, 250, 224, 0.96)');
-        grad.addColorStop(0.35, 'rgba(255, 236, 185, 0.5)');
-        grad.addColorStop(0.78, 'rgba(255, 218, 145, 0.12)');
-        grad.addColorStop(1, 'rgba(255, 215, 140, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(cx - 8, 256);
-        ctx.lineTo(cx + 8, 256);
-        ctx.lineTo(cx + 38, 6);
-        ctx.lineTo(cx - 38, 6);
-        ctx.closePath();
-        ctx.fill();
+      for (const cx of [48, 80]) {
+        for (let layer = 0; layer < 8; layer++) {
+          const spread = 0.42 + (layer / 7) * 0.68;
+          const nearW = 2.0 * spread;
+          const farW = 54 * spread;
+          const grad = ctx.createLinearGradient(0, 256, 0, 4);
+          const peakAlpha = layer < 3 ? 0.24 : 0.13;
+          grad.addColorStop(0, `rgba(255, 250, 224, ${peakAlpha})`);
+          grad.addColorStop(0.35, `rgba(255, 240, 195, ${peakAlpha * 0.82})`);
+          grad.addColorStop(0.75, `rgba(255, 226, 160, ${peakAlpha * 0.48})`);
+          grad.addColorStop(1, 'rgba(255, 215, 140, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(cx - nearW, 256);
+          ctx.lineTo(cx + nearW, 256);
+          ctx.lineTo(cx + farW, 4);
+          ctx.lineTo(cx - farW, 4);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       this.headlightBeamTex.update(false);
     }
@@ -116,25 +123,38 @@ export class RoadTrafficRenderer {
 
     this.headlightBeamMesh = CreateGround(
       'gera_ambient_car_headlight_beams',
-      { width: 3.4, height: 11.2, subdivisions: 1 },
+      { width: 4.8, height: 12.0, subdivisions: 1 },
       scene,
     );
     this.headlightBeamMesh.material = this.headlightBeamMat;
     this.headlightBeamMesh.isPickable = false;
     this.headlightBeamMesh.isVisible = false;
 
+    // Rear taillight glow: rearGlowLocalOffset sits at -Z, so +Z (v=1 -> canvas y=0) is NEAR rear bumper and -Z (v=0 -> canvas y=128) is FAR behind!
     this.taillightGlowTex = new DynamicTexture('car_tl_glow_tex', { width: 128, height: 128 }, scene, false);
     this.taillightGlowTex.hasAlpha = true;
     {
       const ctx = this.taillightGlowTex.getContext() as unknown as CanvasRenderingContext2D;
       ctx.clearRect(0, 0, 128, 128);
-      for (const cx of [38, 90]) {
-        const grad = ctx.createRadialGradient(cx, 16, 2, cx, 50, 56);
-        grad.addColorStop(0, 'rgba(255, 38, 28, 0.96)');
-        grad.addColorStop(0.45, 'rgba(255, 24, 18, 0.42)');
-        grad.addColorStop(1, 'rgba(255, 16, 12, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 128, 128);
+      for (const cx of [44, 84]) {
+        for (let layer = 0; layer < 6; layer++) {
+          const spread = 0.45 + (layer / 5) * 0.65;
+          const nearW = 2.8 * spread;
+          const farW = 34 * spread;
+          const grad = ctx.createLinearGradient(0, 0, 0, 124);
+          const peakAlpha = layer < 2 ? 0.34 : 0.16;
+          grad.addColorStop(0, `rgba(255, 38, 28, ${peakAlpha})`);
+          grad.addColorStop(0.45, `rgba(255, 24, 18, ${peakAlpha * 0.58})`);
+          grad.addColorStop(1, 'rgba(255, 16, 12, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(cx - nearW, 0);
+          ctx.lineTo(cx + nearW, 0);
+          ctx.lineTo(cx + farW, 124);
+          ctx.lineTo(cx - farW, 124);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       this.taillightGlowTex.update(false);
     }

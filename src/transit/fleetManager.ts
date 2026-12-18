@@ -2,6 +2,11 @@ import type { SavedTramStateV1 } from '../saveLoad/saveGameSchema';
 import { BlockReservationService } from '../track/blockReservation';
 import type { PrototypeRouteSpec, TrackGraph, TrackPose } from '../track/trackGraph';
 import {
+  type CabSignalLookahead,
+  type TramApproachQuery,
+  TramSignalController,
+} from '../track/tramSignalSystem';
+import {
   type ServiceDayType,
   getPassengerDemandMultiplier,
   isPeakReinforcementWindow,
@@ -49,6 +54,8 @@ export interface FleetTramUnit {
   currentPitchRad: number;
   currentGradePercent: number;
   blockedByTramId: string | null;
+  aheadSignal: CabSignalLookahead;
+  spadWarningActive: boolean;
 }
 
 export interface FleetSpawnSpec {
@@ -98,6 +105,7 @@ export class FleetManager {
   public readonly graph: TrackGraph;
   public readonly elevationGrid: ElevationGrid;
   public readonly reservations: BlockReservationService;
+  public readonly signals: TramSignalController;
   public readonly units: FleetTramUnit[] = [];
   private readonly unitById = new Map<string, FleetTramUnit>();
   public selectedTramId: string;
@@ -112,6 +120,7 @@ export class FleetManager {
     this.graph = graph;
     this.elevationGrid = elevationGrid;
     this.reservations = new BlockReservationService();
+    this.signals = new TramSignalController(graph);
     const initialPeakActive = isPeakReinforcementWindow(startTimeOfDaySeconds, initialDayType);
 
     for (const spec of specs) {
@@ -189,6 +198,14 @@ export class FleetManager {
         currentPitchRad: slope.pitchRad,
         currentGradePercent: Math.round(slope.gradeRatio * 1000) / 10,
         blockedByTramId: null,
+        aheadSignal: {
+          signalId: null,
+          aspect: 'F1',
+          distanceMeters: null,
+          requestActive: false,
+          label: 'F1 FREE',
+        },
+        spadWarningActive: false,
       };
 
       this.units.push(unit);
@@ -331,6 +348,26 @@ export class FleetManager {
     const demandMultiplier = getPassengerDemandMultiplier(simTimeOfDaySeconds, serviceDayType);
     const peakActive = isPeakReinforcementWindow(simTimeOfDaySeconds, serviceDayType);
 
+    // Update German BOStrab trackside signal aspects from block locks, traffic-light phases & approaching trams
+    const approachQueries: TramApproachQuery[] = [];
+    for (const u of this.units) {
+      if (!u.inService) continue;
+      const nIdx = u.tram.routeSegmentIndex + 1;
+      const nSegId =
+        nIdx < u.tram.routeSegmentIds.length
+          ? u.tram.routeSegmentIds[nIdx] ?? null
+          : u.tram.loopRoute
+            ? u.tram.routeSegmentIds[0] ?? null
+            : null;
+      approachQueries.push({
+        tramId: u.id,
+        segmentId: u.tram.segmentId,
+        distanceAlongSegMeters: u.tram.distanceAlongSegmentMeters,
+        nextSegmentId: nSegId,
+      });
+    }
+    this.signals.step(simTimeOfDaySeconds, this.reservations, approachQueries);
+
     for (const unit of this.units) {
       const currSeg = this.graph.getSegment(unit.tram.segmentId);
       if (!currSeg) continue;
@@ -395,6 +432,30 @@ export class FleetManager {
 
       this.reservations.releaseUnusedForTram(unit.tram.id, keepBlocks, keepSwitches);
 
+      // Evaluate BOStrab trackside signal ahead of this tram
+      const prevDistAlong = unit.tram.distanceAlongSegmentMeters;
+      const prevSegId = unit.tram.segmentId;
+      unit.aheadSignal = this.signals.queryAheadSignal(
+        unit.tram.segmentId,
+        unit.tram.distanceAlongSegmentMeters,
+        nextSegId ?? null,
+      );
+      if (!unit.tram.emergencyBrakeActive) {
+        unit.spadWarningActive = false;
+      }
+      if (
+        !isManualSelected &&
+        unit.tram.direction === 'forward' &&
+        unit.aheadSignal.aspect === 'F0' &&
+        unit.aheadSignal.distanceMeters !== null &&
+        unit.aheadSignal.distanceMeters <= 75
+      ) {
+        blockedAheadMeters =
+          blockedAheadMeters !== null
+            ? Math.min(blockedAheadMeters, unit.aheadSignal.distanceMeters)
+            : unit.aheadSignal.distanceMeters;
+      }
+
       updatePrototypeTrip(
         unit.trip,
         unit.tram,
@@ -420,6 +481,24 @@ export class FleetManager {
         blockedAheadMeters,
         signedGradeRatio,
       );
+
+      // Driver Mode SPAD protection (Zwangsbremsung): crossing an active F0 Halt signal at speed latches E-brake!
+      if (isManualSelected && unit.tram.direction === 'forward' && unit.tram.speedMps > 1.2) {
+        const sigOnPrev = this.signals.getSignalOnSegment(prevSegId);
+        if (sigOnPrev && sigOnPrev.aspect === 'F0') {
+          const crossedSameSeg =
+            unit.tram.segmentId === prevSegId &&
+            prevDistAlong < sigOnPrev.post.distanceAlongSegMeters &&
+            unit.tram.distanceAlongSegmentMeters >= sigOnPrev.post.distanceAlongSegMeters;
+          const crossedIntoNextSeg =
+            unit.tram.segmentId !== prevSegId &&
+            prevDistAlong < sigOnPrev.post.distanceAlongSegMeters;
+          if (crossedSameSeg || crossedIntoNextSeg) {
+            unit.tram.emergencyBrakeActive = true;
+            unit.spadWarningActive = true;
+          }
+        }
+      }
       unit.articulatedPose = sampleArticulatedTramPose(
         unit.tram,
         this.graph,

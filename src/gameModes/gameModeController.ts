@@ -96,6 +96,24 @@ export function setManualServiceBrake(modeState: GameModeState, value: number): 
   }
 }
 
+/**
+ * Sets the physical Master Controller Lever (Sollwertgeber) continuously from
+ * -1.0 (full service brake) through 0.0 (coast neutral detent) to +1.0 (full traction).
+ */
+export function setMasterControllerLever(modeState: GameModeState, leverValue: number): void {
+  const clamped = Math.max(-1, Math.min(1, leverValue));
+  if (Math.abs(clamped) < 0.08) {
+    modeState.manualThrottle = 0;
+    modeState.manualServiceBrake = 0;
+  } else if (clamped > 0) {
+    modeState.manualThrottle = clamped;
+    modeState.manualServiceBrake = 0;
+  } else {
+    modeState.manualThrottle = 0;
+    modeState.manualServiceBrake = -clamped;
+  }
+}
+
 export function toggleEmergencyBrake(modeState: GameModeState, tram: TramVehicleState): boolean {
   if (modeState.manualEmergencyBrake || tram.emergencyBrakeActive) {
     // Allow releasing emergency brake only once fully stopped
