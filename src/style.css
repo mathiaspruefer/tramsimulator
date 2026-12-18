@@ -1,0 +1,55 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #1c1917;
+  color: #f5f5f4;
+}
+
+#render-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+#hud-overlay {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(28, 25, 23, 0.86);
+  border: 1px solid rgba(214, 180, 128, 0.35);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  max-width: 360px;
+}
+
+.hud-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f5deb3;
+}
+
+.hud-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #d6d3d1;
+}
