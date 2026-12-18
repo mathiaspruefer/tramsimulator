@@ -187,8 +187,8 @@ export class RoadTrafficRenderer {
     const t = Math.max(0, Math.min(1, blend));
     if (Math.abs(t - this.nightBlend) < 0.002) return;
     this.nightBlend = t;
-    this.headlightBeamMat.alpha = 0.06 + t * 0.76;
-    this.taillightGlowMat.alpha = 0.1 + t * 0.72;
+    this.headlightBeamMat.alpha = 0.03 + t * 0.4;
+    this.taillightGlowMat.alpha = 0.05 + t * 0.38;
   }
 
   public syncCars(cars: readonly TrafficCarAgent[]): void {

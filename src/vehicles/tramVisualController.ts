@@ -547,8 +547,8 @@ export async function createTramVisualPool(
       const t = Math.max(0, Math.min(1, blend));
       if (Math.abs(t - currentNightBlend) < 0.002) return;
       currentNightBlend = t;
-      headlightBeamMat.alpha = 0.12 + t * 0.82;
-      taillightGlowMat.alpha = 0.22 + t * 0.78;
+      headlightBeamMat.alpha = 0.05 + t * 0.44;
+      taillightGlowMat.alpha = 0.08 + t * 0.42;
       frontLensMat.emissiveColor.set(0.85 + 0.15 * t, 0.84 + 0.14 * t, 0.72 + 0.2 * t);
       rearLensMat.emissiveColor.set(0.82 + 0.18 * t, 0.1 + 0.08 * t, 0.06 + 0.06 * t);
     },
