@@ -1,5 +1,6 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -559,20 +560,36 @@ export class CityTileStreamer {
     this.treeCanopyMesh.isVisible = false;
     this.staticMeshes.push(this.treeCanopyMesh);
 
-    // 6. Night streetlamp warm ground glow pools (1 ThinInstance draw call, visible at Night!)
+    // 6. Night streetlamp soft feathered radial ground glow pools (1 ThinInstance draw call, visible at Night!)
+    const lampPoolTex = new DynamicTexture('gera_arterial_lamp_pool_tex', 128, scene, false);
+    lampPoolTex.hasAlpha = true;
+    {
+      const lctx = lampPoolTex.getContext() as unknown as CanvasRenderingContext2D;
+      lctx.clearRect(0, 0, 128, 128);
+      const grad = lctx.createRadialGradient(64, 64, 3, 64, 64, 60);
+      grad.addColorStop(0, 'rgba(255, 214, 132, 0.72)');
+      grad.addColorStop(0.45, 'rgba(255, 174, 72, 0.28)');
+      grad.addColorStop(1, 'rgba(255, 165, 65, 0)');
+      lctx.fillStyle = grad;
+      lctx.fillRect(0, 0, 128, 128);
+      lampPoolTex.update(true);
+    }
+    this.sharedTextures.push(lampPoolTex);
+
     this.streetlampPoolMesh = CreateDisc(
       'gera_night_streetlamp_pools',
-      { radius: 7.5, tessellation: 14 },
+      { radius: 8.5, tessellation: 16 },
       scene,
     );
-    this.streetlampPoolMat = makeSimpleMat('gera_streetlamp_pool_mat', new Color3(0.05, 0.04, 0.02), 0);
+    this.streetlampPoolMat = makeSimpleMat('gera_streetlamp_pool_mat', Color3.Black(), 0);
+    this.streetlampPoolMat.diffuseTexture = lampPoolTex;
+    this.streetlampPoolMat.emissiveTexture = lampPoolTex;
+    this.streetlampPoolMat.emissiveColor = new Color3(1, 1, 1);
     this.streetlampPoolMat.disableLighting = true;
-    this.streetlampPoolMat.alpha = 0.24;
-    lighting.registerNightEmissive({
-      material: this.streetlampPoolMat,
-      dayEmissiveColor: Color3.Black(),
-      nightEmissiveColor: new Color3(0.95, 0.74, 0.34),
-    });
+    this.streetlampPoolMat.useAlphaFromDiffuseTexture = true;
+    this.streetlampPoolMat.alphaMode = Constants.ALPHA_ADD;
+    this.streetlampPoolMat.alpha = 0.42;
+    this.streetlampPoolMat.disableDepthWrite = true;
     this.streetlampPoolMesh.material = this.streetlampPoolMat;
     this.streetlampPoolMesh.isPickable = false;
     this.streetlampPoolMesh.isVisible = false;

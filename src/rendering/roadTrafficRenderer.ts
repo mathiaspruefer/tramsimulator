@@ -106,7 +106,7 @@ export class RoadTrafficRenderer {
           ctx.fill();
         }
       }
-      this.headlightBeamTex.update(false);
+      this.headlightBeamTex.update(true);
     }
     this.headlightBeamMat = new StandardMaterial('car_hl_beam_mat', scene);
     this.headlightBeamMat.diffuseTexture = this.headlightBeamTex;
@@ -156,7 +156,7 @@ export class RoadTrafficRenderer {
           ctx.fill();
         }
       }
-      this.taillightGlowTex.update(false);
+      this.taillightGlowTex.update(true);
     }
     this.taillightGlowMat = new StandardMaterial('car_tl_glow_mat', scene);
     this.taillightGlowMat.diffuseTexture = this.taillightGlowTex;

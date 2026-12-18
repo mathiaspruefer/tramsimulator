@@ -168,7 +168,7 @@ export async function createTramVisualPool(
         ctx.fill();
       }
     }
-    headlightBeamTex.update(false);
+    headlightBeamTex.update(true);
   }
   const headlightBeamMat = new StandardMaterial('tram_headlight_beam_mat', scene);
   headlightBeamMat.diffuseTexture = headlightBeamTex;
@@ -209,7 +209,7 @@ export async function createTramVisualPool(
         ctx.fill();
       }
     }
-    taillightGlowTex.update(false);
+    taillightGlowTex.update(true);
   }
   const taillightGlowMat = new StandardMaterial('tram_taillight_glow_mat', scene);
   taillightGlowMat.diffuseTexture = taillightGlowTex;
