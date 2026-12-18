@@ -27,6 +27,8 @@ export interface TileManifestEntry {
   readonly waterwayCount: number;
   readonly lod2Url?: string;
   readonly lod2BuildingCount?: number;
+  readonly orthoUrl?: string;
+  readonly orthoCoverage?: number;
   readonly lod1Blocks: readonly Lod1BlockSummary[];
 }
 
@@ -60,6 +62,12 @@ export interface GeraTileManifest {
     readonly totalLod2Buildings: number;
     readonly totalLod2Triangles: number;
     readonly totalLod2Bytes: number;
+  };
+  readonly orthoStats?: {
+    readonly source: string;
+    readonly orthoTileCount: number;
+    readonly resolutionPx: number;
+    readonly totalOrthoBytes: number;
   };
   readonly districts: readonly GeraDistrictPin[];
   readonly municipalBoundary: readonly (readonly number[])[];

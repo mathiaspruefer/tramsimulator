@@ -133,13 +133,32 @@ async function bootstrapApp(): Promise<void> {
   );
 
   const googleMapsService = new GoogleMapsTileService((snap) => {
-    hud?.setGoogleMapsStatus(snap.message, snap.attributionText);
+    if (userSettings.groundImageryMode === 'google_live') {
+      hud?.setGroundLayerStatus(snap.message, snap.attributionText);
+    }
     tileStreamer?.refreshSatelliteOverlays();
   });
 
   const getEffectiveGoogleMapsKey = (): string =>
     userSettings.googleMapsApiKeyOverride.trim() ||
     (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+
+  const applyGroundImageryMode = (): void => {
+    tileStreamer?.setGroundImageryMode(userSettings.groundImageryMode);
+    if (userSettings.groundImageryMode === 'google_live') {
+      void googleMapsService.configure(true, getEffectiveGoogleMapsKey());
+    } else if (userSettings.groundImageryMode === 'ortho') {
+      void googleMapsService.configure(false, '');
+      const orthoCount = tileManifest.orthoStats?.orthoTileCount ?? 0;
+      hud?.setGroundLayerStatus(
+        `Official TLBG DOP20 Aerial active (${orthoCount} tiles, © GDI-Th CC BY 4.0).`,
+        'DOP20 Aerial © GDI-Th',
+      );
+    } else {
+      void googleMapsService.configure(false, '');
+      hud?.setGroundLayerStatus('Stylized classic RTS terrain active.', '');
+    }
+  };
 
   const trafficSim = new RoadTrafficSimulation(userSettings.qualityPreset === 'balanced' ? 24 : 48);
   tileStreamer = new CityTileStreamer(
@@ -154,6 +173,7 @@ async function bootstrapApp(): Promise<void> {
   if (userSettings.qualityPreset === 'balanced') {
     tileStreamer.setQualityPreset('balanced', 0, 0);
   }
+  tileStreamer.setGroundImageryMode(userSettings.groundImageryMode);
   const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
 
@@ -255,6 +275,7 @@ async function bootstrapApp(): Promise<void> {
         loadedLod3Count: 0,
         loadedLod2Count: 0,
         loadedLod2MeshCount: 0,
+        loadedOrthoCount: 0,
         pendingFetchCount: 0,
         totalManifestTiles: 0,
         totalDisposedCount: 0,
@@ -475,31 +496,25 @@ async function bootstrapApp(): Promise<void> {
       const camSnap = cameraController.getSnapshot();
       tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
       if (
-        partial.googleMapsOverlayEnabled !== undefined ||
+        partial.groundImageryMode !== undefined ||
         partial.googleMapsApiKeyOverride !== undefined
       ) {
-        void googleMapsService.configure(
-          userSettings.googleMapsOverlayEnabled,
-          getEffectiveGoogleMapsKey(),
-        );
+        applyGroundImageryMode();
       }
       void saveStore.saveSettings(userSettings);
-      hud?.showToast(`Settings saved (${userSettings.qualityPreset.toUpperCase()} quality)`);
+      hud?.showToast(`Settings saved (${userSettings.groundImageryMode.toUpperCase()} ground)`);
     },
   });
 
   hud.syncSettingsInputs(userSettings);
   hud.setCityInfo(
-    `© GDI-Th TLBG LoD2 (CC BY 4.0) • ${tileManifest.attribution} • Elevation: Mapzen/Tilezen`,
+    `© GDI-Th TLBG LoD2 & DOP20 (CC BY 4.0) • ${tileManifest.attribution} • Elevation: Mapzen/Tilezen`,
     tileManifest.lod2Stats?.totalLod2Buildings ?? tileManifest.stats.totalBuildings,
     tileManifest.stats.totalRoads,
     tileManifest.stats.tileCount,
     tileManifest.districts,
   );
-  void googleMapsService.configure(
-    userSettings.googleMapsOverlayEnabled,
-    getEffectiveGoogleMapsKey(),
-  );
+  applyGroundImageryMode();
   hud.updateCamera(cameraController.getSnapshot());
   hud.updateLighting(lightingController.getTargetMode());
   pushTramHud();

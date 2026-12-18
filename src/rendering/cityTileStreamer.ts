@@ -1,4 +1,5 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -7,7 +8,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { QualityPreset } from '../saveLoad/saveGameSchema';
+import type { GroundImageryMode, QualityPreset } from '../saveLoad/saveGameSchema';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -48,6 +49,7 @@ export interface TileStreamingStats {
   readonly loadedLod3Count: number;
   readonly loadedLod2Count: number;
   readonly loadedLod2MeshCount: number;
+  readonly loadedOrthoCount: number;
   readonly pendingFetchCount: number;
   readonly totalManifestTiles: number;
   readonly totalDisposedCount: number;
@@ -196,19 +198,21 @@ class TileMeshBatchBuilder {
   }
 }
 
-interface SatellitePatchVisual {
+interface GroundPatchVisual {
   readonly mesh: Mesh;
   readonly material: StandardMaterial;
-  readonly texture: DynamicTexture;
+  readonly texture: Texture | DynamicTexture;
 }
 
 interface LoadedTileVisual {
   readonly key: string;
   readonly data: CityTileData;
   readonly lod2Data: Lod2TileData | null;
+  readonly orthoUrl: string | null;
   lod: 2 | 3;
   meshes: Mesh[];
-  satellitePatch: SatellitePatchVisual | null;
+  orthoPatch: GroundPatchVisual | null;
+  satellitePatch: GroundPatchVisual | null;
   hasTrafficRegistered: boolean;
 }
 
@@ -441,6 +445,7 @@ export class CityTileStreamer {
   private readonly streetlampPoolMat: StandardMaterial;
 
   private activeConfig: TileStreamingConfig;
+  private groundImageryMode: GroundImageryMode = 'ortho';
   private lastCenterKey = '';
   private totalDisposedCount = 0;
   private isDisposed = false;
@@ -607,19 +612,46 @@ export class CityTileStreamer {
     this.updateAroundCamera(camX, camZ, true);
   }
 
+  public setGroundImageryMode(mode: GroundImageryMode): void {
+    if (this.groundImageryMode === mode) {
+      this.refreshSatelliteOverlays();
+      return;
+    }
+    this.groundImageryMode = mode;
+    for (const tile of this.loadedTiles.values()) {
+      // Rebuild flat OSM road/park layers & ortho/satellite patches for the new ground mode
+      for (const m of tile.meshes) {
+        m.dispose(false, false);
+      }
+      const useOrtho = this.shouldShowOrthoForTile(tile);
+      tile.meshes = this.buildTileMeshes(tile.data, tile.lod, tile.lod2Data, useOrtho);
+
+      if (useOrtho && !tile.orthoPatch) {
+        tile.orthoPatch = this.createOrthoPatch(tile);
+      } else if (!useOrtho && tile.orthoPatch) {
+        this.disposeGroundPatch(tile.orthoPatch);
+        tile.orthoPatch = null;
+      }
+    }
+    this.refreshSatelliteOverlays();
+  }
+
   public getStats(): TileStreamingStats {
     let loadedLod3Count = 0;
     let loadedLod2Count = 0;
     let loadedLod2MeshCount = 0;
+    let loadedOrthoCount = 0;
     for (const tile of this.loadedTiles.values()) {
       if (tile.lod === 3) loadedLod3Count++;
       else loadedLod2Count++;
       if (tile.lod2Data) loadedLod2MeshCount++;
+      if (tile.orthoPatch) loadedOrthoCount++;
     }
     return {
       loadedLod3Count,
       loadedLod2Count,
       loadedLod2MeshCount,
+      loadedOrthoCount,
       pendingFetchCount: this.inFlightFetches.size,
       totalManifestTiles: this.manifest.tiles.length,
       totalDisposedCount: this.totalDisposedCount,
@@ -628,10 +660,11 @@ export class CityTileStreamer {
 
   /**
    * Re-syncs optional live Google Maps Satellite terrain patches across all loaded LOD 3 tiles
-   * when the user toggles the overlay or configures an API key.
+   * when the user selects Google Live mode or configures an API key.
    */
   public refreshSatelliteOverlays(): void {
-    const active = Boolean(this.googleMapsService?.isActive());
+    const active =
+      this.groundImageryMode === 'google_live' && Boolean(this.googleMapsService?.isActive());
     this.areaMats.park.alpha = active ? 0.28 : 1.0;
     this.areaMats.plaza.alpha = active ? 0.24 : 1.0;
 
@@ -641,7 +674,8 @@ export class CityTileStreamer {
           void this.attachSatellitePatch(tile);
         }
       } else if (tile.satellitePatch) {
-        this.disposeSatellitePatch(tile);
+        this.disposeGroundPatch(tile.satellitePatch);
+        tile.satellitePatch = null;
       }
     }
   }
@@ -734,24 +768,35 @@ export class CityTileStreamer {
       if (!desired || desired === 1) return;
 
       const targetLod: 2 | 3 = desired === 3 ? 3 : 2;
-      const meshes = this.buildTileMeshes(tileData, targetLod, lod2Data);
+      const orthoUrl = meta.orthoUrl ?? null;
+      const useOrtho = this.groundImageryMode === 'ortho' && orthoUrl !== null;
+      const meshes = this.buildTileMeshes(tileData, targetLod, lod2Data, useOrtho);
 
       const visual: LoadedTileVisual = {
         key,
         data: tileData,
         lod2Data,
+        orthoUrl,
         lod: targetLod,
         meshes,
+        orthoPatch: null,
         satellitePatch: null,
         hasTrafficRegistered: false,
       };
+      if (useOrtho) {
+        visual.orthoPatch = this.createOrthoPatch(visual);
+      }
       if (targetLod === 3) {
         this.trafficSim.addTileRoads(key, extractTrafficRoadsFromTile(tileData));
         visual.hasTrafficRegistered = true;
       }
 
       this.loadedTiles.set(key, visual);
-      if (targetLod === 3 && this.googleMapsService?.isActive()) {
+      if (
+        targetLod === 3 &&
+        this.groundImageryMode === 'google_live' &&
+        this.googleMapsService?.isActive()
+      ) {
         void this.attachSatellitePatch(visual);
       }
       this.rebuildLod1Silhouettes();
@@ -763,11 +808,16 @@ export class CityTileStreamer {
     }
   }
 
+  private shouldShowOrthoForTile(tile: LoadedTileVisual): boolean {
+    return this.groundImageryMode === 'ortho' && tile.orthoUrl !== null;
+  }
+
   private rebuildTileAtLod(tile: LoadedTileVisual, nextLod: 2 | 3): void {
     for (const m of tile.meshes) {
       m.dispose(false, false);
     }
-    tile.meshes = this.buildTileMeshes(tile.data, nextLod, tile.lod2Data);
+    const useOrtho = this.shouldShowOrthoForTile(tile);
+    tile.meshes = this.buildTileMeshes(tile.data, nextLod, tile.lod2Data, useOrtho);
     tile.lod = nextLod;
 
     if (nextLod === 3 && !tile.hasTrafficRegistered) {
@@ -778,10 +828,15 @@ export class CityTileStreamer {
       tile.hasTrafficRegistered = false;
     }
 
-    if (nextLod === 3 && this.googleMapsService?.isActive()) {
+    if (
+      nextLod === 3 &&
+      this.groundImageryMode === 'google_live' &&
+      this.googleMapsService?.isActive()
+    ) {
       if (!tile.satellitePatch) void this.attachSatellitePatch(tile);
     } else if (tile.satellitePatch) {
-      this.disposeSatellitePatch(tile);
+      this.disposeGroundPatch(tile.satellitePatch);
+      tile.satellitePatch = null;
     }
     this.rebuildInstancedEnvironmentProps();
   }
@@ -793,8 +848,13 @@ export class CityTileStreamer {
     if (existing.hasTrafficRegistered) {
       this.trafficSim.removeTileRoads(key);
     }
+    if (existing.orthoPatch) {
+      this.disposeGroundPatch(existing.orthoPatch);
+      existing.orthoPatch = null;
+    }
     if (existing.satellitePatch) {
-      this.disposeSatellitePatch(existing);
+      this.disposeGroundPatch(existing.satellitePatch);
+      existing.satellitePatch = null;
     }
     for (const mesh of existing.meshes) {
       mesh.dispose(false, false);
@@ -803,17 +863,86 @@ export class CityTileStreamer {
     this.totalDisposedCount++;
   }
 
-  private disposeSatellitePatch(tile: LoadedTileVisual): void {
-    const patch = tile.satellitePatch;
-    if (!patch) return;
+  private disposeGroundPatch(patch: GroundPatchVisual): void {
     patch.mesh.dispose(false, false);
     patch.material.dispose(false, false);
     patch.texture.dispose();
-    tile.satellitePatch = null;
+  }
+
+  private buildContouredPatchMesh(name: string, tx: number, tz: number, yOffset: number): Mesh {
+    const size = this.manifest.tileSizeMeters;
+    const minX = tx * size;
+    const minZ = tz * size;
+    const sub = 4; // Exact 125 m sub-grid matching Gera's DEM mesh triangles
+    const step = size / sub;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let r = 0; r <= sub; r++) {
+      const z = minZ + r * step;
+      for (let c = 0; c <= sub; c++) {
+        const x = minX + c * step;
+        const y = this.elevationGrid.sampleLocalY(x, z) + yOffset;
+        positions.push(x, y, z);
+        normals.push(0, 1, 0);
+        uvs.push(c / sub, r / sub);
+      }
+    }
+    const stride = sub + 1;
+    for (let r = 0; r < sub; r++) {
+      for (let c = 0; c < sub; c++) {
+        const i00 = r * stride + c;
+        const i10 = r * stride + (c + 1);
+        const i11 = (r + 1) * stride + (c + 1);
+        const i01 = (r + 1) * stride + c;
+        indices.push(i00, i10, i11, i00, i11, i01);
+      }
+    }
+
+    const mesh = new Mesh(name, this.scene);
+    const vData = new VertexData();
+    vData.positions = positions;
+    vData.normals = normals;
+    vData.uvs = uvs;
+    vData.indices = indices;
+    vData.applyToMesh(mesh);
+    mesh.receiveShadows = true;
+    mesh.isPickable = false;
+    mesh.freezeWorldMatrix();
+    return mesh;
+  }
+
+  /**
+   * Drapes an official Thuringia TLBG DOP20 aerial orthophoto (512x512 JPEG, © GDI-Th)
+   * directly onto the exact 4x4 contoured DEM terrain mesh of this 500 m tile.
+   */
+  private createOrthoPatch(tile: LoadedTileVisual): GroundPatchVisual | null {
+    if (!tile.orthoUrl) return null;
+    const tex = new Texture(tile.orthoUrl, this.scene, false, true);
+    tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+    tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    tex.anisotropicFilteringLevel = 4;
+
+    const mat = new StandardMaterial(`gera_ortho_mat_${tile.key}`, this.scene);
+    mat.diffuseTexture = tex;
+    mat.diffuseColor = Color3.White();
+    mat.specularColor = new Color3(0.03, 0.03, 0.03);
+
+    const mesh = this.buildContouredPatchMesh(`gera_ortho_patch_${tile.key}`, tile.data.tx, tile.data.tz, 0.045);
+    mesh.material = mat;
+    return { mesh, material: mat, texture: tex };
   }
 
   private async attachSatellitePatch(tile: LoadedTileVisual): Promise<void> {
-    if (!this.googleMapsService?.isActive() || this.isDisposed) return;
+    if (
+      this.groundImageryMode !== 'google_live' ||
+      !this.googleMapsService?.isActive() ||
+      this.isDisposed
+    ) {
+      return;
+    }
 
     const size = this.manifest.tileSizeMeters;
     const minX = tile.data.tx * size;
@@ -835,7 +964,14 @@ export class CityTileStreamer {
       17,
     );
 
-    if (!ok || this.isDisposed || !this.loadedTiles.has(tile.key) || tile.lod !== 3 || !this.googleMapsService.isActive()) {
+    if (
+      !ok ||
+      this.isDisposed ||
+      !this.loadedTiles.has(tile.key) ||
+      tile.lod !== 3 ||
+      this.groundImageryMode !== 'google_live' ||
+      !this.googleMapsService.isActive()
+    ) {
       tex.dispose();
       return;
     }
@@ -843,54 +979,14 @@ export class CityTileStreamer {
     tex.update();
     tex.anisotropicFilteringLevel = 4;
 
-    // Build exact 4x4 sub-grid patch matching the 125 m DEM terrain triangles (zero clipping!)
-    const sub = 4;
-    const step = size / sub;
-    const positions: number[] = [];
-    const normals: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
-
-    for (let r = 0; r <= sub; r++) {
-      const z = minZ + r * step;
-      for (let c = 0; c <= sub; c++) {
-        const x = minX + c * step;
-        const y = this.elevationGrid.sampleLocalY(x, z) + 0.05;
-        positions.push(x, y, z);
-        normals.push(0, 1, 0);
-        // Canvas Y=0 is North (maxZ), Babylon V=1 is top of DynamicTexture (canvas Y=0)
-        uvs.push(c / sub, r / sub);
-      }
-    }
-    const stride = sub + 1;
-    for (let r = 0; r < sub; r++) {
-      for (let c = 0; c < sub; c++) {
-        const i00 = r * stride + c;
-        const i10 = r * stride + (c + 1);
-        const i11 = (r + 1) * stride + (c + 1);
-        const i01 = (r + 1) * stride + c;
-        indices.push(i00, i10, i11, i00, i11, i01);
-      }
-    }
-
-    const mesh = new Mesh(`gera_gmaps_patch_${tile.key}`, this.scene);
-    const vData = new VertexData();
-    vData.positions = positions;
-    vData.normals = normals;
-    vData.uvs = uvs;
-    vData.indices = indices;
-    vData.applyToMesh(mesh);
-
+    const mesh = this.buildContouredPatchMesh(`gera_gmaps_patch_${tile.key}`, tile.data.tx, tile.data.tz, 0.055);
     const mat = new StandardMaterial(`gera_gmaps_mat_${tile.key}`, this.scene);
     mat.diffuseTexture = tex;
     mat.specularColor = new Color3(0.03, 0.03, 0.03);
     mesh.material = mat;
-    mesh.receiveShadows = true;
-    mesh.isPickable = false;
-    mesh.freezeWorldMatrix();
 
     if (tile.satellitePatch) {
-      this.disposeSatellitePatch(tile);
+      this.disposeGroundPatch(tile.satellitePatch);
     }
     tile.satellitePatch = { mesh, material: mat, texture: tex };
   }
@@ -1027,52 +1123,59 @@ export class CityTileStreamer {
     }
   }
 
-  private buildTileMeshes(tile: CityTileData, lod: 2 | 3, lod2Data: Lod2TileData | null): Mesh[] {
+  private buildTileMeshes(
+    tile: CityTileData,
+    lod: 2 | 3,
+    lod2Data: Lod2TileData | null,
+    hasOrthoGround = false,
+  ): Mesh[] {
     const meshes: Mesh[] = [];
 
-    // 1. Areas (parks, water polygons, plazas) + White Elster river ribbons
-    const areaBatches: Record<AreaCategory, TileMeshBatchBuilder> = {
-      park: new TileMeshBatchBuilder(),
-      water: new TileMeshBatchBuilder(),
-      plaza: new TileMeshBatchBuilder(),
-    };
-    for (const a of tile.areas) {
-      const y = a.c === 'park' ? 0.08 : a.c === 'water' ? 0.1 : 0.11;
-      areaBatches[a.c].addUpwardPolygon(a.ring, y, 0.05, this.elevationGrid);
-    }
-    for (const w of tile.waterways) {
-      areaBatches.water.addRibbon(w.points, w.widthMeters, 0.11, this.elevationGrid, 28);
-    }
-    for (const cat of ['park', 'water', 'plaza'] as const) {
-      const mesh = areaBatches[cat].buildMesh(`t_${tile.key}_area_${cat}`, this.scene, this.areaMats[cat]);
-      if (mesh) {
-        mesh.receiveShadows = lod === 3;
-        meshes.push(mesh);
+    // 1. Areas & 2. Roads — Omit flat procedural ground fills on tiles draped with official
+    //    2024–2025 DOP20 aerial orthophotos so authentic streets, courtyards, lawns & riverbanks shine through.
+    if (!hasOrthoGround) {
+      const areaBatches: Record<AreaCategory, TileMeshBatchBuilder> = {
+        park: new TileMeshBatchBuilder(),
+        water: new TileMeshBatchBuilder(),
+        plaza: new TileMeshBatchBuilder(),
+      };
+      for (const a of tile.areas) {
+        const y = a.c === 'park' ? 0.08 : a.c === 'water' ? 0.1 : 0.11;
+        areaBatches[a.c].addUpwardPolygon(a.ring, y, 0.05, this.elevationGrid);
       }
-    }
+      for (const w of tile.waterways) {
+        areaBatches.water.addRibbon(w.points, w.widthMeters, 0.11, this.elevationGrid, 28);
+      }
+      for (const cat of ['park', 'water', 'plaza'] as const) {
+        const mesh = areaBatches[cat].buildMesh(`t_${tile.key}_area_${cat}`, this.scene, this.areaMats[cat]);
+        if (mesh) {
+          mesh.receiveShadows = lod === 3;
+          meshes.push(mesh);
+        }
+      }
 
-    // 2. Roads
-    const roadBatches: Record<RoadCategory, TileMeshBatchBuilder> = {
-      footway: new TileMeshBatchBuilder(),
-      pedestrian: new TileMeshBatchBuilder(),
-      local: new TileMeshBatchBuilder(),
-      arterial: new TileMeshBatchBuilder(),
-    };
-    const roadHeights: Record<RoadCategory, number> = {
-      footway: 0.13,
-      pedestrian: 0.15,
-      local: 0.17,
-      arterial: 0.2,
-    };
-    for (const r of tile.roads) {
-      if (lod === 2 && r.c === 'footway') continue; // Skip tiny footpaths in medium LOD 2
-      roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c], this.elevationGrid, 26);
-    }
-    for (const cat of ['footway', 'pedestrian', 'local', 'arterial'] as const) {
-      const mesh = roadBatches[cat].buildMesh(`t_${tile.key}_road_${cat}`, this.scene, this.roadMats[cat]);
-      if (mesh) {
-        mesh.receiveShadows = lod === 3;
-        meshes.push(mesh);
+      const roadBatches: Record<RoadCategory, TileMeshBatchBuilder> = {
+        footway: new TileMeshBatchBuilder(),
+        pedestrian: new TileMeshBatchBuilder(),
+        local: new TileMeshBatchBuilder(),
+        arterial: new TileMeshBatchBuilder(),
+      };
+      const roadHeights: Record<RoadCategory, number> = {
+        footway: 0.13,
+        pedestrian: 0.15,
+        local: 0.17,
+        arterial: 0.2,
+      };
+      for (const r of tile.roads) {
+        if (lod === 2 && r.c === 'footway') continue; // Skip tiny footpaths in medium LOD 2
+        roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c], this.elevationGrid, 26);
+      }
+      for (const cat of ['footway', 'pedestrian', 'local', 'arterial'] as const) {
+        const mesh = roadBatches[cat].buildMesh(`t_${tile.key}_road_${cat}`, this.scene, this.roadMats[cat]);
+        if (mesh) {
+          mesh.receiveShadows = lod === 3;
+          meshes.push(mesh);
+        }
       }
     }
 

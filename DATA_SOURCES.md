@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M9 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 + Peak Line 3 `Lusan/Brüte` (`[DS-003]`), official Gera municipal boundary + full urban Gera 500 m tile dataset (`[DS-004]`), real 3D Gera elevation topography (`[DS-005]`), and **official Thuringia TLBG LoD2 3D CityGML building models (`[DS-006]`, `27,562` buildings including Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, `© GDI-Th` CC BY 4.0)** are logged below. Optional runtime Google Maps Map Tiles API (`satellite`, `© Google`) is supported via local `.env.local` or IndexedDB settings with zero stored imagery or committed secrets.
+> **Status as of M10 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 + Peak Line 3 `Lusan/Brüte` (`[DS-003]`), official Gera municipal boundary + full urban Gera 500 m tile dataset (`[DS-004]`), real 3D Gera elevation topography (`[DS-005]`), official Thuringia TLBG LoD2 3D CityGML building models (`[DS-006]`), and **official Thuringia DOP20 Aerial Orthophotos (`[DS-007]`, 88 full-color `512×512` 2024–2025/2008 JPEG tiles, `© GDI-Th` CC BY 4.0)** are logged below.
 
 ---
 
@@ -138,6 +138,13 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Coverage & Highlights:** `27,562` authentic 3D LoD2 buildings (`235,577` wall faces, `59,951` pitched/gable/hipped/flat roof faces, `662,470` triangles) covering Central Gera (**Gera Arcaden**, Hauptbahnhof, Theater Gera, St. Johanniskirche, Markt), Untermhaus, Debschwitz, Zwötzen, Lusan, Zeulsdorf, Tinz, and Bieblach-Ost. Outer rural tiles beyond the 9 LoD2 blocks seamlessly retain OSM buildings (`[DS-004]`).
 - **License & Attribution:** Creative Commons Attribution 4.0 International (**CC BY 4.0**) — required attribution `© GDI-Th / TLBG Thüringen (CC BY 4.0)` displayed continuously in the HUD and Credits modal.
 - **Modifications Made:** Parsed CityGML XML directly from ZIP streams via `tools/buildGeraLod2Tiles.mjs` (zero external dependencies), classified ALKIS `<bldg:function>` and `<bldg:roofType>` codes into wall/roof materials, triangulated arbitrary 3D planar roof & wall faces, quantized coordinates to decimeters relative to tile origins, and partitioned into Gera's `500 m` streaming grid.
+
+### [DS-007] Official Thuringia TLBG DOP20 Aerial Orthophotos — Gera (Milestone M10)
+- **Provider:** Thüringer Landesamt für Bodenmanagement und Geoinformation (TLBG) / Geoportal Thüringen (GDI-Th).
+- **Source Files (local gitignored `external sources/`):** 4 multi-download archives (`Mehrfachdownload_cEtgeK_KIzY1y.zip`, `Mehrfachdownload_Lc86Sb_EwTLU7.zip`, `Mehrfachdownload_oxoqpy_X0Bcfz.zip`, `Mehrfachdownload_Q8Kp3Q_LGPe3X.zip`, `2.35 GB` total) containing 16 unique full-color blocks (`15 × 1 km²` 2024–2025 `dop20rgbi` + `1 × 4 km²` 2008 `dop20rgb`, `0.20 m/px`, `EPSG:25832`; older 1988/1997 grayscale `dop20pan` tiles intentionally excluded for visual consistency).
+- **Local Processed / Static Web Paths:** `88` georeferenced `512 × 512` RGB JPEG tiles under `public/data/ortho/ortho_<tx>_<tz>.jpg` (`7.77 MB` total, avg `90.4 kB/tile`, linked via `orthoUrl` in `public/data/gera_tile_manifest.json`), summary in `data/processed/gera_ortho_summary_m10.json`.
+- **License & Attribution:** Creative Commons Attribution 4.0 International (**CC BY 4.0**) — required attribution `© GDI-Th, Freistaat Thüringen (CC BY 4.0)` displayed in the HUD and Credits modal.
+- **Modifications Made:** Decoded via headless Blender 5.3.1 + NumPy (`tools/buildGeraOrthoTiles.py`) using `alpha_mode='CHANNEL_PACKED'` (preventing NIR band-4 premultiplication), anti-aliased `5×5` block-downsampled, re-tiled cleanly onto Gera's `500 m × 500 m` `EPSG:25832` grid anchored at `(716600, 5641000)`, and compressed to web-ready `512 × 512` sRGB JPEGs.
 - **Modifications Made:** Deduplicated ways across strips via `tools/buildGeraCityTiles.mjs`, reprojected to local Gera meters, partitioned into `500 m × 500 m` tiles, generated coarse `LOD 1` silhouette blocks, and snapped district navigation pins to verified tram termini.
 
 When acquiring any additional dataset in M7+, record it using this template:

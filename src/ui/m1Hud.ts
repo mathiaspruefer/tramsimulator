@@ -6,7 +6,7 @@ import type { TileStreamingStats } from '../rendering/cityTileStreamer';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
-import type { QualityPreset, UserSettingsV1 } from '../saveLoad/saveGameSchema';
+import type { GroundImageryMode, QualityPreset, UserSettingsV1 } from '../saveLoad/saveGameSchema';
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
 import {
@@ -167,9 +167,9 @@ export class M1Hud {
   private readonly settingsModalEl: HTMLElement | null;
   private readonly saveStatusEl: HTMLElement | null;
   private readonly qualitySelectEl: HTMLSelectElement | null;
+  private readonly groundModeSelectEl: HTMLSelectElement | null;
   private readonly audioCheckboxEl: HTMLInputElement | null;
   private readonly autoDayNightCheckboxEl: HTMLInputElement | null;
-  private readonly gmapsEnabledCheckboxEl: HTMLInputElement | null;
   private readonly gmapsKeyInputEl: HTMLInputElement | null;
   private readonly gmapsStatusEl: HTMLElement | null;
   private baseAttributionText = '';
@@ -228,9 +228,9 @@ export class M1Hud {
     this.settingsModalEl = document.getElementById('modal-settings');
     this.saveStatusEl = document.getElementById('save-status-text');
     this.qualitySelectEl = document.getElementById('sel-quality-preset') as HTMLSelectElement | null;
+    this.groundModeSelectEl = document.getElementById('sel-ground-mode') as HTMLSelectElement | null;
     this.audioCheckboxEl = document.getElementById('chk-audio-enabled') as HTMLInputElement | null;
     this.autoDayNightCheckboxEl = document.getElementById('chk-auto-daynight') as HTMLInputElement | null;
-    this.gmapsEnabledCheckboxEl = document.getElementById('chk-gmaps-enabled') as HTMLInputElement | null;
     this.gmapsKeyInputEl = document.getElementById('inp-gmaps-key') as HTMLInputElement | null;
     this.gmapsStatusEl = document.getElementById('gmaps-status-text');
 
@@ -291,14 +291,14 @@ export class M1Hud {
       this.autoDayNightCheckboxEl.addEventListener('change', h);
       this.cleanupFns.push(() => this.autoDayNightCheckboxEl?.removeEventListener('change', h));
     }
-    if (this.gmapsEnabledCheckboxEl) {
+    if (this.groundModeSelectEl) {
       const h = (): void => {
         callbacks.onChangeSettings({
-          googleMapsOverlayEnabled: this.gmapsEnabledCheckboxEl!.checked,
+          groundImageryMode: this.groundModeSelectEl!.value as GroundImageryMode,
         });
       };
-      this.gmapsEnabledCheckboxEl.addEventListener('change', h);
-      this.cleanupFns.push(() => this.gmapsEnabledCheckboxEl?.removeEventListener('change', h));
+      this.groundModeSelectEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.groundModeSelectEl?.removeEventListener('change', h));
     }
     if (this.gmapsKeyInputEl) {
       const h = (): void => {
@@ -405,19 +405,17 @@ export class M1Hud {
 
   public syncSettingsInputs(settings: UserSettingsV1): void {
     if (this.qualitySelectEl) this.qualitySelectEl.value = settings.qualityPreset;
+    if (this.groundModeSelectEl) this.groundModeSelectEl.value = settings.groundImageryMode;
     if (this.audioCheckboxEl) this.audioCheckboxEl.checked = settings.audioEnabled;
     if (this.autoDayNightCheckboxEl) this.autoDayNightCheckboxEl.checked = settings.autoDayNight;
-    if (this.gmapsEnabledCheckboxEl) {
-      this.gmapsEnabledCheckboxEl.checked = settings.googleMapsOverlayEnabled;
-    }
     if (this.gmapsKeyInputEl) {
       this.gmapsKeyInputEl.value = settings.googleMapsApiKeyOverride;
     }
   }
 
-  public setGoogleMapsStatus(message: string, attributionSuffix: string): void {
+  public setGroundLayerStatus(message: string, attributionSuffix: string): void {
     if (this.gmapsStatusEl) {
-      this.gmapsStatusEl.textContent = `Google Maps layer: ${message}`;
+      this.gmapsStatusEl.textContent = `Ground layer: ${message}`;
     }
     if (this.attributionEl && this.baseAttributionText) {
       this.attributionEl.textContent = attributionSuffix
@@ -476,7 +474,7 @@ export class M1Hud {
         `Sim ${status.simTimeFormatted} (${status.simSpeed}× • ${peakBadge}) • ` +
         `Active Trams: ${status.activeTramsCount}/${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
         `Elev: ${status.cameraGroundElevationNhn.toFixed(1)} m NHN • ` +
-        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (${ts.loadedLod2MeshCount} LoD2-3D • disp ${ts.totalDisposedCount}) • ` +
+        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (${ts.loadedLod2MeshCount} LoD2-3D • ${ts.loadedOrthoCount} DOP20 • disp ${ts.totalDisposedCount}) • ` +
         `Cars: ${status.activeTrafficCars}`;
     }
 

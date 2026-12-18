@@ -52,10 +52,11 @@ describe('saveGameSchema (IndexedDB Local Save & Settings Validation)', () => {
     expect(validateUserSettings({ qualityPreset: 'balanced', audioEnabled: false })).toEqual({
       schemaVersion: 1,
       qualityPreset: 'balanced',
+      groundImageryMode: 'ortho',
       audioEnabled: false,
       autoDayNight: false,
       preferWebGpu: false,
-      googleMapsOverlayEnabled: true,
+      googleMapsOverlayEnabled: false,
       googleMapsApiKeyOverride: '',
     });
   });

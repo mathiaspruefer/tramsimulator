@@ -215,18 +215,23 @@
               <input id="chk-auto-daynight" type="checkbox" />
             </label>
             <label class="setting-row">
-              <span>Google Maps Satellite Ground Overlay (Live API)</span>
-              <input id="chk-gmaps-enabled" type="checkbox" checked />
+              <span>Ground Surface Imagery</span>
+              <select id="sel-ground-mode" class="hud-select">
+                <option value="ortho">Official TLBG DOP20 Aerial (2024–2025, Free)</option>
+                <option value="stylized">Stylized Classic RTS Terrain</option>
+                <option value="google_live">Google Maps Satellite (Live API Key)</option>
+              </select>
             </label>
             <label class="setting-row">
-              <span>Google Maps API Key (Local IndexedDB / .env.local)</span>
+              <span>Google Maps API Key (Optional, Local IndexedDB / .env.local)</span>
               <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optional API key (never committed)" autocomplete="off" />
             </label>
-            <div id="gmaps-status-text" class="fleet-card">Google Maps layer: Checking status...</div>
+            <div id="gmaps-status-text" class="fleet-card">Ground layer: Official TLBG DOP20 Aerial active.</div>
           </div>
 
           <div class="section-heading">Data Attribution &amp; Open-Source Credits</div>
           <div class="credits-box">
+            <p><strong>Aerial Orthophotos (DOP20):</strong> Official Thuringia Digital Orthophotos (2024–2025 RGBI + 2008 RGB, 20 cm source), © GDI-Th, Freistaat Thüringen (CC BY 4.0).</p>
             <p><strong>3D City Buildings (LoD2):</strong> Official Thuringia 3D Building Models LoD2 (2026-02-19, 27,562 buildings incl. Gera Arcaden, Hauptbahnhof, Theater &amp; St. Johanniskirche), © GDI-Th / TLBG Thüringen (CC BY 4.0).</p>
             <p><strong>Map &amp; City Data:</strong> © OpenStreetMap contributors, licensed under the Open Database License (ODbL 1.0).</p>
             <p><strong>Elevation / Topography:</strong> Mapzen / Tilezen Terrain Tiles (AWS Open Data Registry — EU-DEM &amp; SRTM mosaic, 125 m contoured Gera grid).</p>

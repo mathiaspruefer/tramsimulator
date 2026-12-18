@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M9 — Full-Map Drag Panning, Official TLBG LoD2 3D Buildings (incl. Gera Arcaden) & Optional Live Google Maps Satellite Layer  
-**Overall project status:** **All Milestones M0–M9 Complete & Verified** (Browser-native 3D Gera Tram Simulator with **27,562 official Thuringia TLBG LoD2 3D buildings** [`© GDI-Th`, CC BY 4.0] incl. Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full-map left/right/middle-click drag panning, optional live Google Maps Map Tiles API satellite overlay with graceful offline fallback, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams, IndexedDB saves, 61/61 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M10 — Official Thuringia DOP20 Aerial Orthophoto Ground Layer (`2024–2025` full color)  
+**Overall project status:** **All Milestones M0–M10 Complete & Verified** (Browser-native 3D Gera Tram Simulator fusing **88 official Thuringia DOP20 full-color aerial orthophoto tiles** [`2024–2025` 20 cm source, `© GDI-Th` CC BY 4.0], **27,562 official Thuringia TLBG LoD2 3D buildings** incl. Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full-map left/right/middle drag panning, optional live Google Maps API toggle, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams, IndexedDB saves, 61/61 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -107,6 +107,13 @@
 - [x] Implemented `src/rendering/googleMapsTileService.ts` (+ 2 tests) supporting optional runtime Google Maps Map Tiles API (`satellite`, `© Google`) via gitignored `.env.local` or local IndexedDB Settings override, with draped `4×4` terrain patches and graceful fallback when `Map Tiles API` is disabled on the key.
 - [x] Verified M9 QA: `tsc --noEmit` exit `0`, `22` test files / `61/61` Vitest tests passed, `vite build` exit `0` (`index-*.js` `34.24 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page errors, `25/25` `/data/lod2/*.json` HTTP 200, `30 LoD2-3D` streamed tiles, **Gera Arcaden** complex & authentic pitched/gabled/hipped LoD2 roofs visually confirmed, plain left-click drag smoothly disengaging `Follow (F)` and panning across the map without snap-back, Settings showing Google Maps key status & `© GDI-Th` Credits).
 
+### Milestone M10 — Official Thuringia DOP20 Aerial Orthophoto Ground Layer (Complete)
+- [x] Authored `docs/M10_IMPLEMENTATION_PLAN.md` and logged `[DS-007]` in `DATA_SOURCES.md`.
+- [x] Built repeatable headless Blender 5.3.1 + NumPy slicer (`tools/buildGeraOrthoTiles.py`) processing all 4 `external sources/Mehrfachdownload_*.zip` archives (16 unique full-color `2024–2025` RGBI + `2008` RGB DOP20 blocks; excluding 1988/1997 grayscale `pan` tiles) with NIR-safe channel decoding (`alpha_mode='CHANNEL_PACKED'`) and `5×5` anti-aliased downsampling into **`88` georeferenced `512 × 512` JPEG tiles** (`public/data/ortho/`, `7.77 MB` total, avg `90.4 kB/tile`, including Gera Arcaden `-1_-1`).
+- [x] Upgraded `src/rendering/cityTileStreamer.ts` to drape official DOP20 JPEGs directly onto `4×4` contoured DEM terrain patches at both LOD 3 and LOD 2, suppressing redundant flat OSM ground/road fills on ortho-covered tiles while preserving 3D TLBG LoD2 buildings, 1,000 mm dual steel rails, stop platforms, park trees, ambient traffic, and 8 live trams.
+- [x] Added **Ground Surface Imagery** selector in Settings (`Official TLBG DOP20 Aerial` / `Stylized Classic RTS Terrain` / `Google Maps Satellite Live API`) persisted in IndexedDB, plus `© GDI-Th` DOP20 attribution.
+- [x] Verified M10 QA: `tsc --noEmit` exit `0`, `22` test files / `61/61` Vitest tests passed, `vite build` exit `0` (`index-*.js` `34.82 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests, `23–26 DOP20` tiles streamed live, sub-meter visual alignment confirmed across Heinrichstraße tram tracks, Gera Arcaden, pitched LoD2 roofs, courtyards, and streets with zero seams or flips; live `ortho -> stylized -> ortho` Settings switching verified).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -123,6 +130,7 @@
 | **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | **Complete** |
 | **M8** | Real 3D Gera elevation topography (DEM) & Line 3 `Lusan/Brüte` peak-hour reinforcements | **Complete** |
 | **M9** | Full-map drag panning, official TLBG LoD2 3D buildings (incl. Gera Arcaden) & live Google Maps layer | **Complete** |
+| **M10** | Official Thuringia DOP20 aerial orthophoto ground layer (`2024–2025` full-color 512×512 tiles) | **Complete** |
 
 ---
 
@@ -130,4 +138,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M9 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 CC BY 4.0) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M10 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |

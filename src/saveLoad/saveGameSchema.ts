@@ -6,10 +6,12 @@ import type { ServiceDayType } from '../transit/serviceCalendar';
 import type { TrackDirection } from '../track/trackGraph';
 
 export type QualityPreset = 'high' | 'balanced';
+export type GroundImageryMode = 'ortho' | 'stylized' | 'google_live';
 
 export interface UserSettingsV1 {
   readonly schemaVersion: 1;
   readonly qualityPreset: QualityPreset;
+  readonly groundImageryMode: GroundImageryMode;
   readonly audioEnabled: boolean;
   readonly autoDayNight: boolean;
   readonly preferWebGpu: boolean;
@@ -51,10 +53,11 @@ export interface SaveGameSnapshotV1 {
 export const DEFAULT_USER_SETTINGS: UserSettingsV1 = {
   schemaVersion: 1,
   qualityPreset: 'high',
+  groundImageryMode: 'ortho',
   audioEnabled: true,
   autoDayNight: false,
   preferWebGpu: false,
-  googleMapsOverlayEnabled: true,
+  googleMapsOverlayEnabled: false,
   googleMapsApiKeyOverride: '',
 };
 
@@ -63,14 +66,19 @@ export function validateUserSettings(raw: unknown): UserSettingsV1 {
     return { ...DEFAULT_USER_SETTINGS };
   }
   const obj = raw as Record<string, unknown>;
+  const mode: GroundImageryMode =
+    obj.groundImageryMode === 'stylized' || obj.groundImageryMode === 'google_live'
+      ? obj.groundImageryMode
+      : 'ortho';
   return {
     schemaVersion: 1,
     qualityPreset: obj.qualityPreset === 'balanced' ? 'balanced' : 'high',
+    groundImageryMode: mode,
     audioEnabled: typeof obj.audioEnabled === 'boolean' ? obj.audioEnabled : true,
     autoDayNight: typeof obj.autoDayNight === 'boolean' ? obj.autoDayNight : false,
     preferWebGpu: typeof obj.preferWebGpu === 'boolean' ? obj.preferWebGpu : false,
     googleMapsOverlayEnabled:
-      typeof obj.googleMapsOverlayEnabled === 'boolean' ? obj.googleMapsOverlayEnabled : true,
+      typeof obj.googleMapsOverlayEnabled === 'boolean' ? obj.googleMapsOverlayEnabled : false,
     googleMapsApiKeyOverride:
       typeof obj.googleMapsApiKeyOverride === 'string' ? obj.googleMapsApiKeyOverride : '',
   };
