@@ -535,10 +535,9 @@ export class GooglePhotorealistic3dPatch {
       m.isVisible = visible;
       mat.alpha = this.nightBlend * (i === 0 ? 0.58 : 0.68);
     }
-    if (this.nightWindowMesh && this.nightWindowMat && this.nightWindowTex) {
+    if (this.nightWindowMesh && this.nightWindowMat) {
       this.nightWindowMesh.isVisible = visible;
-      this.nightWindowTex.level = this.nightBlend * 0.95;
-      this.nightWindowMat.alpha = this.nightBlend;
+      this.nightWindowMat.alpha = this.nightBlend * 0.92;
     }
   }
 
@@ -552,7 +551,7 @@ export class GooglePhotorealistic3dPatch {
       const cx = GOOGLE_3D_PATCH_CENTER_LOCAL.x;
       const cz = GOOGLE_3D_PATCH_CENTER_LOCAL.z;
       const MAX_WIN_RADIUS = 560;
-      const WALL_PUSH_OUT_METERS = 0.44;
+      const WALL_PUSH_OUT_METERS = 1.15;
 
       const results = await Promise.all(
         GOOGLE_3D_SUPPRESSED_TILE_KEYS.map(async (key) => {
@@ -635,19 +634,19 @@ export class GooglePhotorealistic3dPatch {
       if (vCursor === 0 || this.isDisposed) return;
 
       const tex = createGoogle3dNightWindowTexture(this.scene);
-      tex.level = this.nightBlend * 0.95;
       const mat = new StandardMaterial('g3d_night_windows_mat', this.scene);
+      mat.diffuseTexture = tex;
       mat.emissiveTexture = tex;
       mat.diffuseColor = Color3.Black();
       mat.specularColor = Color3.Black();
-      // IMPORTANT: StandardMaterial ADDS emissiveColor to emissiveTexture, so keep emissiveColor Black
-      // so black wall pixels add 0 light in ALPHA_ADD and ONLY painted windows illuminate!
-      mat.emissiveColor = Color3.Black();
+      mat.emissiveColor = new Color3(1.0, 0.95, 0.82);
       mat.disableLighting = true;
+      mat.useAlphaFromDiffuseTexture = true;
       mat.alphaMode = Constants.ALPHA_ADD;
-      mat.alpha = this.nightBlend;
+      mat.alpha = this.nightBlend * 0.92;
+      mat.backFaceCulling = false;
       mat.disableDepthWrite = true;
-      mat.zOffset = -2;
+      mat.zOffset = -4;
 
       const mesh = new Mesh('g3d_night_building_windows', this.scene);
       const vData = new VertexData();

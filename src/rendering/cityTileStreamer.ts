@@ -486,8 +486,9 @@ export class CityTileStreamer {
       const texPair = this.archTextures.walls[cat];
       m.diffuseTexture = texPair.diffuse;
       if (nightGlow && texPair.nightEmissive) {
+        texPair.nightEmissive.level = 0;
         m.emissiveTexture = texPair.nightEmissive;
-        lighting.registerNightEmissive({ material: m, nightEmissiveColor: nightGlow });
+        m.emissiveColor = Color3.Black();
       }
       return m;
     };
@@ -569,6 +570,15 @@ export class CityTileStreamer {
 
   public setNightStreetlampsVisible(isNight: boolean): void {
     this.streetlampPoolMesh.isVisible = isNight && this.streetlampPoolMesh.thinInstanceCount > 0;
+  }
+
+  public setNightBlend(nightBlend: number): void {
+    const level = Math.max(0, Math.min(1, nightBlend)) * 1.15;
+    for (const pair of Object.values(this.archTextures.walls)) {
+      if (pair.nightEmissive) {
+        pair.nightEmissive.level = level;
+      }
+    }
   }
 
   /**

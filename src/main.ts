@@ -746,6 +746,7 @@ async function bootstrapApp(): Promise<void> {
     trafficRenderer.syncCars(trafficSim.cars);
     lightingController.update(realDtSeconds);
     const nightBlend = lightingController.getNightBlend();
+    tileStreamer?.setNightBlend(nightBlend);
     google3dPatch.setNightBlend(nightBlend);
     streetLampRig.setNightBlend(nightBlend);
     visualPool.setNightBlend(nightBlend);

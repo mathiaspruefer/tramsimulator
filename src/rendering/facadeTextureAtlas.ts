@@ -462,17 +462,19 @@ export function createArchitecturalTexturePack(scene: Scene): ArchitecturalTextu
 }
 
 /**
- * High-contrast pure-black-background emissive window atlas for additive (`ALPHA_ADD`)
- * night-window illumination over Google Photorealistic 3D Tiles buildings.
- * Black pixels add zero light; lit window panes glow warmly with varied color temperatures.
+ * True-alpha emissive night-window atlas for additive (`ALPHA_ADD` + `useAlphaFromDiffuseTexture`)
+ * illumination over Google Photorealistic 3D Tiles buildings.
+ * Background & mullions are 100% transparent (alpha = 0); ~62% of rooms glow warmly
+ * with realistic residential/commercial color temperatures so buildings feel lived-in at night.
  */
 export function createGoogle3dNightWindowTexture(scene: Scene): DynamicTexture {
   const size = 512;
   const tex = new DynamicTexture('gera_g3d_night_windows', size, scene, true);
+  tex.hasAlpha = true;
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
 
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, size, size);
+  // Transparent background (alpha = 0 -> zero light added to unlit wall areas)
+  ctx.clearRect(0, 0, size, size);
 
   const cols = 4;
   const rows = 4;
@@ -484,52 +486,56 @@ export function createGoogle3dNightWindowTexture(scene: Scene): DynamicTexture {
     for (let c = 0; c < cols; c++) {
       const x0 = c * cw;
       const idx = r * cols + c;
-      if (hash01(idx * 7.3 + 2.9) < 0.28) continue; // ~72% lit warm windows
+      const roll = hash01(idx * 7.3 + 2.9);
+      if (roll < 0.36) continue; // ~64% healthy lived-in lit-window density
 
       const wx = x0 + 26;
       const wy = y0 + 24;
       const ww = cw - 52;
       const wh = ch - 46;
 
-      // Soft warm glow halo around each lit window pane
+      // Soft warm light spill halo around each lit window frame
       const glow = ctx.createRadialGradient(
         wx + ww * 0.5,
         wy + wh * 0.5,
-        6,
+        8,
         wx + ww * 0.5,
         wy + wh * 0.5,
-        ww * 0.9,
+        ww * 0.85,
       );
-      const tone = idx % 4;
-      const coreHex =
-        tone === 0
-          ? '#ffebad'
-          : tone === 1
-            ? '#ffc966'
-            : tone === 2
-              ? '#ffd985'
-              : '#fff3d1';
-      glow.addColorStop(0, 'rgba(255, 212, 125, 0.42)');
-      glow.addColorStop(1, 'rgba(255, 180, 80, 0)');
+      glow.addColorStop(0, 'rgba(255, 210, 120, 0.36)');
+      glow.addColorStop(1, 'rgba(255, 180, 75, 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(x0 + 4, y0 + 4, cw - 8, ch - 8);
 
-      // Crisp bright interior pane
+      // Realistic varied interior lighting (warm tungsten, amber, cozy cream, occasional cool desk/TV room)
+      const tone = idx % 6;
+      const coreHex =
+        tone === 0
+          ? '#ffe7a0'
+          : tone === 1
+            ? '#ffc45e'
+            : tone === 2
+              ? '#ffd67a'
+              : tone === 3
+                ? '#fff1c7'
+                : tone === 4
+                  ? '#ffce6e'
+                  : '#d4e8ff';
       ctx.fillStyle = coreHex;
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Subtle vertical interior shading
+      // Subtle interior warmth gradient (brighter ceiling lamp / slightly softer lower sill)
       const shade = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      shade.addColorStop(0, 'rgba(255, 255, 240, 0.25)');
-      shade.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
-      shade.addColorStop(1, 'rgba(25, 14, 4, 0.28)');
+      shade.addColorStop(0, 'rgba(255, 255, 245, 0.28)');
+      shade.addColorStop(0.65, 'rgba(255, 220, 150, 0.05)');
+      shade.addColorStop(1, 'rgba(180, 110, 30, 0.22)');
       ctx.fillStyle = shade;
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Dark window casement mullions
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
-      ctx.fillRect(wx, wy + wh * 0.36, ww, 3);
+      // Cut transparent casement mullions cleanly through the lit pane
+      ctx.clearRect(wx + ww * 0.5 - 2, wy, 4, wh);
+      ctx.clearRect(wx, wy + wh * 0.36, ww, 3);
     }
   }
 
