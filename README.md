@@ -1,21 +1,25 @@
 # Gera Tram Simulator
 
-A Windows PC 3D tram simulation and public transport network management game recreating the municipal area of **Gera, Thuringia, Germany** in a classic isometric real-time strategy aesthetic (inspired by *Desperados 1* and *Commandos* using 100% original assets).
+A browser-native 3D tram simulation and public transport network management game recreating the municipal area of **Gera, Thuringia, Germany** in a classic isometric real-time strategy aesthetic (inspired by *Desperados 1* and *Commandos* using 100% original assets).
 
-> **Current Milestone:** `M0 — Repository and technical foundation` (In Progress — blocked on Unity 6 LTS installation for Unity project creation and Windows development build). See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current state.
+> **Authoritative Master Brief:** [Gera_Tram_Simulator_Browser_Master_Brief.md](Gera_Tram_Simulator_Browser_Master_Brief.md)  
+> **Current Milestone:** `M0 — Repository & browser technical foundation` (In Progress — awaiting approval to run `npm install` and verify TypeScript/Vitest/Vite build). See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current state.
 
 ---
 
-## Core Technical Stack
+## Core Browser-Native Stack
 
-- **Engine:** Unity 6 LTS (Universal Render Pipeline — URP)
-- **Target Platform:** Windows 10/11 64-bit PC
-- **Language:** C# (modular Unity Assembly Definitions)
-- **Input:** Unity Input System (keyboard & mouse, configurable bindings)
-- **UI Text:** TextMeshPro (built-in via `com.unity.ugui` in Unity 6)
-- **Camera:** Orthographic isometric camera (~45° tilt, 4 fixed yaw orientations at 0°/90°/180°/270°, 3 discrete zoom presets)
-- **Coordinate System:** ETRS89 / UTM Zone 32N (`EPSG:25832`) mapped to a local Unity origin in meters near Gera
-- **3D Authoring:** Blender (original assets only)
+- **Target Platform:** Modern desktop web browsers (Chrome, Edge, Firefox) — **1920 × 1080** initially, responsive later (no installer, no native desktop executable, no Unity, no Godot)
+- **3D Engine:** **Babylon.js**
+- **Rendering Baseline:** **WebGL 2** (with **WebGPU** as an optional progressive enhancement)
+- **Language:** **TypeScript** (strict mode)
+- **Build & Dev Server:** **Vite** (outputs static bundle to `dist/`)
+- **Testing:** **Vitest** (headless unit tests for pure TypeScript domain logic)
+- **3D Authoring & Runtime Format:** **Blender** exporting binary **`.glb` (glTF 2.0)** assets
+- **Geographic Processing:** **QGIS** + scriptable pipeline (`EPSG:25832` -> local Gera meters)
+- **Save Games & Settings:** Local browser storage via **IndexedDB** (no account, no dedicated backend)
+- **Hosting:** Free static web hosting (**Cloudflare Pages** or **GitHub Pages**)
+- **Budget Ceiling:** Maximum **€50** total additional expenditure (target **€0**)
 
 ---
 
@@ -23,61 +27,75 @@ A Windows PC 3D tram simulation and public transport network management game rec
 
 ```text
 .
-├── Gera_Tram_Simulator_Antigravity_Master_Brief.md   # Authoritative project master brief
+├── Gera_Tram_Simulator_Browser_Master_Brief.md       # Authoritative browser-only master brief
+├── Gera_Tram_Simulator_Antigravity_Master_Brief.md   # Superseded original Unity brief (kept untouched for reference)
 ├── README.md                                         # Project overview and quick start
 ├── PROJECT_STATUS.md                                 # Milestone progress, verified/unverified items, blockers
 ├── DATA_SOURCES.md                                   # Geodata & transit data provenance and licensing registry
-├── .gitignore                                        # Unity, Windows, IDE, and raw-geodata ignore rules
-├── .gitattributes                                    # Line endings, Unity YAML merge, and Git LFS rules
-├── docs/
-│   ├── M0_IMPLEMENTATION_PLAN.md                     # Milestone M0 plan, assumptions, and risk register
-│   ├── UNITY_SETUP_WINDOWS.md                        # Step-by-step Unity 6 LTS + URP + Windows build setup
-│   ├── CODING_AND_TEST_CONVENTIONS.md                # C#, Assembly Definitions, testing, and Git conventions
-│   └── adr/
-│       └── ADR-0001-core-architecture.md             # Core architecture decisions (URP, CRS, tiles, tracks, modes)
+├── package.json                                      # Vite + TypeScript + Babylon.js + Vitest project manifest
+├── tsconfig.json                                     # Strict TypeScript configuration
+├── vite.config.ts                                    # Vite static web build configuration
+├── vitest.config.ts                                  # Vitest unit test configuration
+├── index.html                                        # Browser entry point
+├── src/                                              # Modular TypeScript runtime source
+│   ├── main.ts                                       # M0 minimal browser entry point
+│   ├── style.css                                     # Minimal viewport & HUD styling
+│   ├── core/                                         # M0 foundation types, engine config & smoke tests
+│   └── ...                                           # Domain modules added per milestone (world, camera, track, transit, etc.)
+├── public/                                           # Static web-served assets (compiled .glb, tile manifests)
+├── assets_src/                                       # Original Blender .blend sources & raw textures (Git LFS)
 ├── data/
-│   ├── raw/                                          # Untouched downloaded source datasets (not committed by default)
+│   ├── raw/                                          # Untouched downloaded source datasets (gitignored)
 │   └── processed/                                    # Normalized, clipped, documented project data exports
-├── tools/                                            # Offline geodata import, conversion, and validation utilities
-└── unity/                                            # Parent directory for the Unity 6 LTS URP project (GeraTramSimulator/)
+├── tools/                                            # Offline geodata import, conversion, and validation scripts
+└── docs/
+    ├── M0_IMPLEMENTATION_PLAN.md                     # Milestone M0 plan, assumptions, and risk register
+    ├── CODING_AND_TEST_CONVENTIONS.md                # TypeScript, module boundaries, Blender .glb, test & Git rules
+    └── adr/
+        └── ADR-0001-core-architecture.md             # Browser-only architecture decision record
 ```
 
 ---
 
-## Planned Architecture Modules
+## Planned TypeScript Architecture (`src/`)
 
-Inside the Unity project (`unity/GeraTramSimulator/Assets/_Project/`), runtime and editor code will be separated into clear Assembly Definitions matching the master brief:
+Runtime code is organized into decoupled modules matching the browser master brief (introduced incrementally per milestone):
 
 | Module | Responsibility |
 | --- | --- |
-| `World` | Projected-to-local coordinate transforms, city tile index, terrain, streaming |
-| `GeoImport` | Import and validation of processed geographic datasets |
-| `Rendering` | Generated meshes, stylized materials, LOD, day/night lighting |
-| `Camera` | Isometric orthographic camera (4 rotations, 3 zoom presets, pan, follow) |
-| `Track` | Directed track graph, segments, nodes, switches, signals, block reservations |
-| `Transit` | Lines (Gera 1, 2, 3), route patterns, stops, trips, timetables |
-| `Vehicles` | Distance-along-segment tram physics, vehicle configs, door & passenger states |
-| `Traffic` | Optional road vehicles and pedestrians (later milestones) |
-| `Simulation` | Deterministic simulation clock, pause, time scales (1x/2x/5x/10x) |
-| `GameModes` | Unified Driver Mode and Network Management Mode controllers |
-| `UI` | HUD, route map, timetable, vehicle panels, settings |
-| `Audio` | Tram traction, bells, doors, city ambience, UI audio |
-| `SaveLoad` | Save games and user configuration |
-| `Tools` | Unity Editor utilities, importers, validators, debug visualizers |
+| `world` | `EPSG:25832` -> local meter coordinate conversion, spatial tile index, progressive loading |
+| `geoImport` | Loaders and schema validators for processed Gera tile JSON/GeoJSON/binary files |
+| `rendering` | Babylon.js engine/scene setup, `.glb` loading, instancing/thin instances, LOD, day/night |
+| `camera` | Orthographic isometric camera (~45° tilt, 4 rotations, 3 zoom presets, pan, follow) |
+| `track` | Directed track graph, segments, nodes, switches, signals, block reservations |
+| `transit` | Real Gera tram lines 1, 2, 3, route patterns, stops, trips, timetables |
+| `vehicles` | Distance-along-segment tram kinematics, doors, passengers, operating modes |
+| `traffic` | Optional lightweight road vehicles and pedestrians (later milestones) |
+| `simulation` | Deterministic simulation clock (`0x`, `1x`, `2x`, `5x`, `10x`) and fixed-step updates |
+| `gameModes` | Shared live simulation controllers for Driver Mode and Network Management Mode |
+| `ui` | Crisp HTML/CSS/TypeScript classic strategy HUD, driver controls, network overview |
+| `audio` | Web Audio / Babylon.js tram sounds, bells, doors, city ambience |
+| `saveLoad` | IndexedDB persistence adapter and settings storage |
 
 ---
 
-## Getting Started (Current Setup)
+## Local Development Commands (After `npm install`)
 
-1. Review [docs/UNITY_SETUP_WINDOWS.md](docs/UNITY_SETUP_WINDOWS.md) to install **Unity Hub** and **Unity 6 LTS** with Windows Build Support.
-2. **Important OneDrive Notice:** Before generating the Unity project and its `Library/` cache, move or clone this repository outside of OneDrive (for example `C:\Dev\gera-tram-simulator`) and ensure at least 20–30 GB of free disk space on the target drive.
-3. Follow [docs/M0_IMPLEMENTATION_PLAN.md](docs/M0_IMPLEMENTATION_PLAN.md) to complete the remaining Unity-dependent M0 tasks (URP project creation, assembly scaffolding, minimal orthographic test scene, and Windows development build).
+```powershell
+npm install          # Install Vite, TypeScript, Babylon.js, and Vitest (ask approval first)
+npm run dev          # Launch local Vite dev server for browser preview
+npm run typecheck    # Run strict TypeScript check (tsc --noEmit)
+npm test             # Run Vitest automated unit tests
+npm run build        # Build static production bundle into dist/
+npm run preview      # Preview production dist/ bundle locally
+```
 
 ---
 
 ## Governance & Data Integrity Rules
 
-- **No invented geography:** Do not fabricate Gera streets, building footprints, stops, tram lines, or official timetables. Any temporary prototype data must be explicitly labeled as a placeholder.
-- **License compliance:** Every external dataset or asset must be recorded in [DATA_SOURCES.md](DATA_SOURCES.md) before use. Do not scrape Google Maps or extract Google 3D meshes.
-- **Original art only:** No copyrighted assets, textures, maps, or UI elements from *Desperados*, *Commandos*, or other games.
-- **Milestone discipline:** Complete and verify each milestone (`M0` through `M7`) before starting the next.
+- **No invented geography:** Never fabricate Gera streets, buildings, stops, tram lines, or official GVB timetables. Clearly label any temporary prototype fixtures as placeholders.
+- **License compliance:** Record every external dataset in [DATA_SOURCES.md](DATA_SOURCES.md) before use. Never scrape Google Maps or extract Google 3D Tiles.
+- **Original art only:** No copyrighted assets from *Desperados*, *Commandos*, or other games.
+- **Budget discipline:** Stay strictly within the **€50** total additional-cost cap (target **€0**).
+- **Milestone discipline:** Verify and report each milestone (`M0`–`M7`) before advancing.

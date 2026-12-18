@@ -1,110 +1,111 @@
-# ADR-0001: Core Technical Architecture for Gera Tram Simulator
+# ADR-0001: Browser-Native Core Architecture for Gera Tram Simulator
 
-- **Status:** Accepted (Milestone M0 Foundation)
+- **Status:** Accepted (Milestone M0 — Browser-Only Pivot)
 - **Date:** 2026-12-18
 - **Decision Makers:** Project Lead / Lead Engineering Agent
-- **Source Reference:** `Gera_Tram_Simulator_Antigravity_Master_Brief.md`
+- **Source Reference:** `Gera_Tram_Simulator_Browser_Master_Brief.md`
+- **Supersedes:** Earlier Unity 6 LTS + URP desktop ADR draft (removed from active scope per user decision for a browser-only hobby project with a €50 ceiling)
 
 ---
 
 ## Context
 
-**Gera Tram Simulator** is a Windows 64-bit 3D tram driving and public transport management game covering the entire municipal area of Gera, Thuringia, Germany, featuring real tram lines 1, 2, and 3, an orthographic classic isometric strategy aesthetic, and seamless switching between **Driver Mode** and **Network Management Mode**.
+**Gera Tram Simulator** is a zero-install, browser-only 3D tram driving and public transport network management game recreating the entire municipal area of Gera, Thuringia, Germany (lines 1, 2, and 3) in a classic isometric strategy aesthetic (*Desperados 1* / *Commandos* inspired, 100% original assets), built as a hobby project with a strict **€50 additional-cost budget ceiling**.
 
-We need a foundational architecture before writing gameplay or geodata code so that the M1 vertical slice scales cleanly to the full municipality (M2), full track network (M3), real lines (M4), fleet simulation (M5), visual production (M6), and polish (M7) without rewrites.
-
----
-
-## Decision 1: Unity 6 LTS + Universal Render Pipeline (URP) + Orthographic Camera
-
-### Decision
-Use **Unity 6 LTS** (latest supported 6000.x LTS) with the **Universal Render Pipeline (URP)**, **C#**, **Unity Input System**, and **TextMeshPro**, rendering the world through a primary **orthographic 3D camera** tilted approximately 45° downward with four fixed yaw orientations (`0°`, `90°`, `180°`, `270°`) and three discrete zoom presets.
-
-### Rationale
-- **URP fit:** Our visual target is stylized, authored materials, readable silhouettes, warm palettes, and clear day/night lighting (streetlights, building windows, tram headlights) rather than photorealistic path tracing. URP provides predictable frame times on mainstream Windows PCs, strong shader graph/custom material support, GPU instancing, and straightforward multi-light day/night control.
-- **True 3D + Orthographic camera:** True 3D geometry allows instant rotation across four 90° viewpoints and dynamic lighting/shadows while preserving the crisp, distortion-free readability of classic isometric strategy titles (*Desperados 1*, *Commandos*) using 100% original assets.
-- **Portability & maintainability:** Local version-controlled JSON/GeoJSON/binary files plus Unity `ScriptableObject` definitions avoid introducing an unnecessary database server in early milestones.
-
-### Consequences
-- Camera orientation must remain strictly a presentation concern—world coordinates, track geometry, and vehicle logic must never depend on camera yaw.
-- Shadow cascades and near/far clip planes must be tuned carefully for orthographic projection to prevent shadow acne and depth-precision clipping across zoom levels.
+Players must be able to open a URL in Chrome, Edge, or Firefox and play immediately without installing desktop software, creating an account, or requiring a paid game backend.
 
 ---
 
-## Decision 2: Projected Coordinate System (`EPSG:25832`) to Local Unity Meters
+## Decision 1: Browser-Native Stack (Babylon.js + TypeScript + Vite + Blender `.glb`)
 
 ### Decision
-Standardize all source geodata ingestion on **ETRS89 / UTM Zone 32N (`EPSG:25832`)** (meters Easting/Northing, official standard for Thuringia/Gera), and transform coordinates to a **local Unity world space in meters** anchored at a single documented reference origin near central Gera:
+Build directly for the browser from day one using:
+- **Babylon.js (`@babylonjs/core`)** for 3D rendering, orthographic camera, lighting, instancing, and glTF/GLB loading.
+- **TypeScript (strict mode)** for all simulation, track graph, transit, vehicle, and UI logic.
+- **Vite** for fast local development and tree-shaken static production builds (`dist/`).
+- **Blender** exporting binary **`.glb` (glTF 2.0)** files for buildings, landmarks, trams, tracks, stops, and scenery.
+- **HTML/CSS/TypeScript HUD overlay** layered cleanly over the `<canvas>` for crisp strategy-game text and panels at **1920 × 1080** initially (responsive scaling in M7).
+- **WebGL 2** as the mandatory baseline rendering target, with **WebGPU** structured behind an optional initialization flag for progressive enhancement.
 
-- `Unity X = (Easting_25832 - OriginEasting_25832)` (East positive, meters)
-- `Unity Z = (Northing_25832 - OriginNorthing_25832)` (North positive, meters)
-- `Unity Y = (Elevation_Meters - OriginElevation_Meters)` (Up positive, meters; `0.0` baseline until terrain elevation is integrated)
-
-Raw WGS 84 latitude/longitude (`EPSG:4326`) must **never** be mapped directly to Unity X/Z coordinates.
+Explicitly excluded: **Unity**, **Godot**, **UPBGE**, and native desktop executables.
 
 ### Rationale
-- UTM Zone 32N (`EPSG:25832`) is already the native CRS for official Thuringia (TLBG / Geoportal Thüringen) datasets and preserves metric distances and angles with negligible distortion across Gera's municipal footprint.
-- Shifting by a fixed local origin near Gera keeps Unity `float` coordinates small (roughly within `±15,000 m`), avoiding single-precision floating-point jitter in rendering, physics, and spline evaluation.
-- Keeping coordinate storage in `double` inside transformation/import utilities guarantees sub-millimeter round-trip accuracy.
+- Eliminates engine export wrappers, desktop installers, and C#/WebAssembly web-export limitations while keeping total toolchain cost at **€0**.
+- Babylon.js provides mature first-class Blender-to-glTF/GLB support, orthographic cameras, thin instances/mesh instancing, LOD, and WebGL 2 + WebGPU backends.
+- TypeScript allows pure, strongly typed simulation modules that execute headlessly in **Vitest** with zero browser or GPU overhead.
+- Vite produces portable static bundles deployable for free on **Cloudflare Pages** or **GitHub Pages**.
 
 ### Consequences
-- The exact `OriginEasting_25832`, `OriginNorthing_25832`, and `OriginElevation_Meters` constants must be chosen once from verified Gera reference coordinates at the start of M1, locked in configuration, and covered by automated unit tests (origin offset, Euclidean distance checks, and round-trip precision).
+- All rendering, memory, and bundle-size budgets must be engineered for browser constraints from M0 onward (strict tree-shaking, explicit GPU resource `dispose()`, compact `.glb` assets, and shared materials/atlases).
 
 ---
 
-## Decision 3: Configurable Spatial Tile System & Streaming
+## Decision 2: Projected Coordinates (`EPSG:25832`) to Local Gera Meters
 
 ### Decision
-Partition the municipal area of Gera into a deterministic spatial tile grid indexed from the shared local Unity coordinate origin, using **`500 m × 500 m` as the initial tunable default** (never hard-coded in consumers).
+Standardize geographic ingestion on **ETRS89 / UTM Zone 32N (`EPSG:25832`)** (meters Easting/Northing) and convert into a local world coordinate system anchored at a single verified reference origin near central Gera:
+- `+X` = `(Easting_25832 - OriginEasting_25832)` (East positive, meters)
+- `+Z` = `(Northing_25832 - OriginNorthing_25832)` (North positive, meters)
+- `+Y` = `(Elevation_Meters - OriginElevation_Meters)` (Up positive, meters; `0` baseline until terrain elevation is integrated)
+
+Raw WGS 84 latitude/longitude (`EPSG:4326`) must **never** be used directly as 3D X/Z coordinates.
 
 ### Rationale
-- Representing the entire municipality of Gera in project data while streaming/activating detailed meshes, vegetation, and street furniture only around the active camera keeps memory, draw calls, and build iteration times manageable.
-- A shared city-wide coordinate reference ensures seamless alignment across tile edges with **zero artificial gameplay boundaries** between tiles.
-- Combining tile activation with building/vegetation LODs and a simplified distant city layer keeps city-overview zoom readable without loading street-level detail everywhere.
+- `EPSG:25832` is Thuringia's official metric CRS and avoids geographic distortion across Gera.
+- Localizing around a Gera origin keeps WebGL 32-bit float vertex positions tightly bounded (roughly `±15,000 m`), eliminating shader/z-buffer jitter.
+- Keeping coordinate math in IEEE-754 `number` (64-bit float in TypeScript) preserves sub-millimeter precision across round-trip conversions.
 
 ### Consequences
-- City geometry, roads, and landmarks are indexed by tile bounds, while **track graphs, transit routes, and tram simulation run continuously across the entire city** independent of tile load state.
-- Off-screen or distant trams must execute in a lightweight data-only simulation state and bind/unbind visual `GameObject` representations dynamically as tiles/views enter range.
+- The exact local Gera origin constants will be locked from verified central Gera coordinates at the start of M2 and verified with Vitest round-trip and distance tests.
+- Coordinate handedness between `EPSG:25832` (+X East, +Z North), Babylon.js scene coordinate space, and Blender glTF/GLB exports must be explicitly verified and tested in M2/M3 so buildings and tracks are never mirrored.
+
+---
+
+## Decision 3: Progressive Spatial Tile Streaming, 3-Level LOD & Instancing
+
+### Decision
+Partition Gera's municipal footprint into a configurable spatial tile grid (**`500 m × 500 m` starting default**, tunable via configuration) indexed by a lightweight static JSON tile manifest.
+
+### Rationale
+- A browser tab cannot hold every building, street, and tree across Gera in GPU memory simultaneously.
+- Progressive fetching of nearby tile assets combined with clean `dispose()` of distant tiles bounds both VRAM and JS heap usage while preserving zero gameplay boundaries across tiles.
+- Combining 3 detail levels (distant silhouettes, medium buildings, close detail) with Babylon.js thin instances/instancing and reused Blender modular kits keeps WebGL 2 draw calls low at 1920 × 1080.
+
+### Consequences
+- Off-screen trams continue running in pure TypeScript simulation state across the entire city and bind/unbind Babylon.js meshes only when inside loaded visual tiles.
 
 ---
 
 ## Decision 4: Directed Track Graph Separated from Transit Services
 
 ### Decision
-Model physical rail infrastructure separately from transit operations:
-1. **Track Network (`Track`):** Directed graph of `TrackNode` (junctions, switches, endpoints) and `TrackSegment` (stable unique ID, start/end nodes, centerline spline/polyline geometry, length in meters, permitted directions, max speed, track count/type, block/reservation ID, optional stop/signal references).
-2. **Transit Services (`Transit`):** `Line` (Gera 1, 2, 3), `RoutePattern` (ordered sequence of directed track segment references and stops), `Stop` (track reference + distance along segment + platform side), `Trip` (scheduled instance), and `Timetable` (planned times + service calendar).
-3. **Vehicles (`Vehicles`):** Positioned primarily by `(CurrentSegmentId, DistanceAlongSegmentMeters, TravelDirection)` rather than free 3D world coordinates.
+Model physical rail infrastructure separately from public transport operations:
+1. **`track` (Infrastructure):** Directed graph of `TrackNode` and `TrackSegment` (stable ID, start/end nodes, centerline polyline/spline in meters, length, permitted directions, max speed, track type, block/reservation ID, stop/signal references).
+2. **`transit` (Services):** `Line` (Gera 1, 2, 3), `RoutePattern`, `Stop`, `Trip`, `Timetable`, and `ServiceCalendar`.
+3. **`vehicles` (Rolling Stock):** Positioned by `(segmentId, distanceAlongSegmentMeters, direction)` with deterministic elapsed-time kinematics (`m/s`, `m/s²`), safe stopping distances, door states, and passenger counts.
 
 ### Rationale
-- Real tram lines share physical track corridors (e.g., central Gera junctions); separating infrastructure from services allows lines 1, 2, and 3 (and future route variants or diversions) to share tracks cleanly.
-- Distance-along-segment positioning eliminates rail drift and guarantees deterministic stopping distances, switch traversal, and curve following.
-- A block reservation system (`Track` reservations + explicit switch states + simple documented deadlock-prevention policy) provides safe collision prevention that scales incrementally without over-engineering full railway interlocking in early milestones.
-
-### Consequences
-- Rendering splines and vehicle world transforms are derived purely from the track graph + segment distance; the graph remains the single source of truth for connectivity and routing.
-- Graph connectivity, switch validity, segment lengths, and reservation invariants can be tested headless in fast C# EditMode unit tests.
+- Lines 1, 2, and 3 share physical rail corridors in central Gera; separating infrastructure from services prevents duplicated tracks and simplifies switch/block conflict handling.
+- Distance-along-segment positioning prevents trams from drifting off rails regardless of browser frame rate.
 
 ---
 
-## Decision 5: Shared Deterministic Simulation Core for Both Game Modes
+## Decision 5: Shared In-Browser Simulation, IndexedDB Persistence & Static Hosting
 
 ### Decision
-Implement **Driver Mode** and **Network Management Mode** as distinct interaction/UI/camera layers operating on the **exact same live simulation state** (`Simulation`, `Track`, `Transit`, `Vehicles`).
+- Run **Driver Mode** and **Network Management Mode** against the **same live TypeScript simulation engine** stepped by a deterministic simulation clock (`0×`, `1×`, `2×`, `5×`, `10×`).
+- Store save games and user settings locally in **IndexedDB** (versioned schema, zero backend, no mandatory account).
+- Deliver the entire application and processed city tiles as static files hosted on free static web hosting (**Cloudflare Pages** or **GitHub Pages**).
 
 ### Rationale
-- Players must switch seamlessly between manually driving a single tram and managing the full Gera fleet without reloading scenes or desynchronizing schedules.
-- Running movement and scheduling on elapsed simulation time (`SimDeltaTime` scaled by `0x` pause, `1x`, `2x`, `5x`, `10x`) ensures frame-rate independence and consistent physics/stopping distances.
-- Manual trams obey the same track connectivity, speed limits, door interlocks, and block reservations as AI-controlled trams, preventing divergent edge cases.
-
-### Consequences
-- Core simulation modules (`World` math, `Track`, `Transit`, `Vehicles` physics/state, `Simulation` clock) should minimize direct `MonoBehaviour` coupling so they can step deterministically in fixed ticks and run in headless unit tests.
-- Switching a tram between Automatic and Manual modes must pass through explicit safety checks (e.g., valid mode transition state) handled by `GameModes`.
+- Guarantees seamless mode switching without page reloads or state divergence.
+- Keeps recurring hosting and operational costs at **€0**, respecting the strict **€50** hobby budget ceiling.
 
 ---
 
-## Alternatives Considered & Deferred
+## Alternatives Considered & Rejected
 
-- **External Database Server (PostgreSQL/PostGIS at runtime):** Deferred. Unnecessary runtime complexity for a single-player desktop game; offline GIS tools can export portable GeoJSON/binary files into `data/processed/`.
-- **Google Photorealistic 3D Tiles:** Explicitly rejected per Master Brief §4.2 due to licensing/EEA restrictions, aesthetic mismatch with stylized classic isometric direction, and online dependency.
-- **Full Rigid-Body Wheel/Rail Physics:** Rejected for tram movement in favor of track-graph distance-along-segment kinematics, which is deterministic, drift-free, and dramatically cheaper for simultaneous fleet simulation.
+- **Unity 6 LTS / Windows Standalone:** Rejected after user pivot to browser-only zero-install delivery and €0–€50 hobby constraints.
+- **Godot 4 Web Export:** Rejected due to WebGL 2 compatibility limitations and lack of C# web export support, plus heavier WASM startup payloads compared to native Babylon.js + TypeScript.
+- **Three.js:** Viable, but requires assembling more engine-level architecture (camera rigs, scene management, glTF animations, lighting/instancing workflows) manually compared to Babylon.js.
+- **Google Photorealistic 3D Tiles:** Rejected due to EEA availability restrictions (effective 8 July 2025), ToS prohibitions on asset extraction/storage, paid metering risks, and mismatch with the stylized classic isometric aesthetic.

@@ -1,67 +1,54 @@
-# Milestone M0 Implementation Plan — Repository & Technical Foundation
+# Milestone M0 Implementation Plan — Repository & Browser Technical Foundation
 
 **Date:** 2026-12-18  
-**Scope:** Milestone M0 only (per `Gera_Tram_Simulator_Antigravity_Master_Brief.md`, Sections 9 & 12)
+**Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
+**Scope:** Milestone M0 only (Sections 9 & 12)
 
 ---
 
 ## 1. Objective
 
-Establish a clean, reproducible, version-controlled technical foundation for **Gera Tram Simulator** using Unity 6 LTS (URP) targeting Windows 10/11 64-bit PC, without inventing geographic data, tram routes, or premature gameplay features.
+Establish a clean, reproducible, browser-native foundation for **Gera Tram Simulator** built on **Babylon.js + TypeScript (strict) + Vite + Vitest** targeting **WebGL 2** (with an optional WebGPU hook) and static web hosting, staying at **€0** additional cost and without inventing any Gera geographic or transit data.
 
 ---
 
-## 2. Environment Findings Driving This Plan
+## 2. Environment Inspection Findings (2026-12-18)
 
-Inspection of the local machine on 2026-12-18 revealed:
-- **Git `2.55.0`** and **Git LFS `3.7.1`** are installed; workspace is not yet a Git repository.
-- **Visual Studio 2022 Community**, **VS Code**, **Blender `5.3.1`**, and **Node.js `v24.19.0`** are installed.
-- **Unity Hub and Unity 6 LTS are NOT installed.**
-- **Free disk space on `C:\` is 18.4 GB** (475.6 GB total) — tight for installing Unity 6 LTS + Windows Build Support + URP package cache.
-- **Current workspace is inside OneDrive** (`C:\Users\mathi\OneDrive\Documents\Tram Simulator`) — unsuitable for Unity's `Library/`, `Temp/`, and frequent asset metadata writes once the Unity project is created.
-
-Per Section 12, Step 5 of the Master Brief:
-> *"Create the Unity URP project if the required editor is available; otherwise provide exact installation/setup instructions and prepare only non-destructive repository files."*
-
-Therefore, Milestone M0 is split into **Phase M0-A (Executable Now, Non-Destructive)** and **Phase M0-B (After User Installs Unity 6 LTS & Approves Project Location)**.
+- **Node.js `v24.19.0`** and **npm `11.17.0`** — installed and ready.
+- **Git `2.55.0.windows.2`** and **Git LFS `3.7.1`** — installed; repo active on `main`.
+- **Blender `5.3.1`** — installed (`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`) for future `.glb` authoring.
+- **Target browsers installed:** Google Chrome `158`, Microsoft Edge `159`, Mozilla Firefox `162`.
+- **QGIS:** Not currently installed (not needed until M2 geodata processing; can also use Node/TypeScript scripts or ask approval before installing QGIS later).
+- **Disk space (`C:\`):** `18.4 GB` free — comfortable for the lightweight Node/Vite/Babylon.js stack (~200–400 MB), though still worth monitoring before downloading large GIS extracts in M2/M6.
+- **Workspace location:** Currently inside OneDrive (`C:\Users\mathi\OneDrive\Documents\Tram Simulator`). While far lighter than Unity's `Library/`, `node_modules/` contains many small files that can slow OneDrive sync; moving/cloning outside OneDrive (e.g., `C:\Dev\gera-tram-simulator`) or excluding `node_modules/` is recommended.
 
 ---
 
 ## 3. Plan Breakdown
 
-### Phase M0-A — Repository, Architecture & Setup Foundation (Executing Now)
-1. **Documentation & Governance**
-   - Create `README.md` with project vision, stack, repository layout, and onboarding steps.
-   - Create `PROJECT_STATUS.md` tracking environment findings, completed/blocked items, and roadmap status.
-   - Create `DATA_SOURCES.md` defining candidate sources (OSM, Thuringia Geoportal/TLBG, Gera municipal data, GVB/VMT transit data), Google Maps/3D restrictions, and dataset logging template.
-2. **Architecture & Engineering Standards**
-   - Write `docs/adr/ADR-0001-core-architecture.md` documenting core technical decisions:
-     - Unity 6 LTS + Universal Render Pipeline (URP) + Orthographic Isometric Camera
-     - Projected CRS (`EPSG:25832`) to local Unity meter coordinates
-     - Configurable spatial tile streaming (500 m × 500 m default)
-     - Directed track graph separated from transit services + block reservations
-     - Shared deterministic simulation core powering both Driver Mode and Network Management Mode
-   - Write `docs/CODING_AND_TEST_CONVENTIONS.md` defining folder layout, C# standards, Unity Assembly Definition (`.asmdef`) boundaries, EditMode/PlayMode testing rules, and Git commit standards.
-   - Write `docs/UNITY_SETUP_WINDOWS.md` with exact Unity Hub + Unity 6 LTS + Windows Build Support installation steps, OneDrive relocation recommendation, disk space checklist, and exact URP project creation instructions.
-3. **Directory Structure & Version Control**
-   - Create clean, non-destructive directories (`docs/adr/`, `data/raw/`, `data/processed/`, `tools/`, `unity/`) with concise directory READMEs explaining usage boundaries.
-   - Add Unity-aware `.gitignore` and `.gitattributes` (including Unity YAML merge hints and Git LFS rules for large binaries).
-   - Initialize Git (`git init -b main`) without touching `Gera_Tram_Simulator_Antigravity_Master_Brief.md`, and make small, logical commits.
+### Phase M0-A — Documentation, Architecture & Project Scaffold (Executing Now, No Package Installs)
+1. **Repository Pivot & Documentation**
+   - Update `README.md`, `PROJECT_STATUS.md`, `DATA_SOURCES.md`, `docs/M0_IMPLEMENTATION_PLAN.md`, `docs/adr/ADR-0001-core-architecture.md`, and `docs/CODING_AND_TEST_CONVENTIONS.md` to match the browser-only brief.
+   - Remove obsolete Unity-only stub files created before the pivot (`docs/UNITY_SETUP_WINDOWS.md`, `unity/README.md`) while keeping the original user file `Gera_Tram_Simulator_Antigravity_Master_Brief.md` untouched.
+2. **Directory Structure & Git Configuration**
+   - Update `.gitignore` for `node_modules/`, `dist/`, `.vite/`, coverage outputs, Blender backups, secrets, and `data/raw/*`.
+   - Update `.gitattributes` for LF/CRLF rules and Git LFS tracking of `.blend`, `.glb`, `.gltf`, textures, audio, and GIS binary packages.
+   - Create clean directories with concise READMEs: `public/`, `assets_src/`, `data/raw/`, `data/processed/`, `tools/`.
+3. **Minimal Vite + TypeScript + Babylon.js + Vitest Scaffold**
+   - Add `package.json` with minimal, deliberate dependencies:
+     - Runtime: `@babylonjs/core` (tree-shakeable ES modules, no bloated legacy bundles)
+     - Dev: `typescript`, `vite`, `vitest`
+   - Add strict `tsconfig.json`, `vite.config.ts` (relative `./` base path so builds work on both Cloudflare Pages and GitHub Pages subpaths), `vitest.config.ts`, and `index.html`.
+   - Add minimal M0 runtime entry (`src/main.ts`, `src/style.css`) plus a pure-TypeScript engine configuration module (`src/core/engineConfig.ts`) and its Vitest smoke test (`src/core/engineConfig.test.ts`).
+   - Do **not** build M1 camera controls, Gera geography, or tram simulation yet — keep M0 strictly focused on verifying the toolchain, WebGL 2 canvas bootstrap, strict TypeScript, unit tests, and static production build.
 
-### Phase M0-B — Unity Project Creation & Verification (Blocked Until Unity 6 LTS Is Installed)
-1. Confirm final local project path (recommended: outside OneDrive, e.g. `C:\Dev\gera-tram-simulator`) and verify sufficient disk space.
-2. Create the Unity 6 LTS URP (3D) project at `unity/GeraTramSimulator/` via Unity Hub or Unity CLI batch creation.
-3. Configure packages & project settings:
-   - Universal Render Pipeline (URP) asset configured for crisp orthographic rendering.
-   - Unity Input System (`com.unity.inputsystem`) enabled as active input handler.
-   - TextMeshPro essentials imported (`com.unity.ugui`).
-   - Unity Test Framework (`com.unity.test-framework`) configured for EditMode and PlayMode tests.
-   - Company/Product metadata and Windows 64-bit build target configured.
-4. Create `_Project` folder hierarchy and baseline `.asmdef` files for the core M0/M1 modules (`World`, `Camera`, `Simulation`, `Tools`, plus EditMode/PlayMode test assemblies) with a passing smoke test.
-5. Create `Assets/_Project/Scenes/M0_FoundationTest.unity` containing:
-   - An orthographic main camera angled at ~45° downward pitch (isometric foundation).
-   - A directional light and a clearly labeled placeholder ground plane (e.g., 100 m × 100 m reference grid plane).
-6. Run Unity batch compilation check, EditMode test suite, and produce a **Windows 64-bit Development Build** (`Builds/WindowsDev/GeraTramSimulator.exe`), verifying clean launch.
+### Phase M0-B — Dependency Install & Build Verification (Requires User Approval)
+1. Obtain explicit user approval to run `npm install` (downloads `@babylonjs/core`, `typescript`, `vite`, `vitest`).
+2. Run and verify:
+   - `npm run typecheck` (`tsc --noEmit`) — zero errors.
+   - `npm test` (Vitest) — all M0 smoke tests pass.
+   - `npm run build` (Vite) — clean static production bundle generated in `dist/` with measured bundle size.
+3. Update `PROJECT_STATUS.md` and report full M0 verification before requesting approval to start **Milestone M1 (Empty browser game with isometric camera)**.
 
 ---
 
@@ -69,9 +56,8 @@ Therefore, Milestone M0 is split into **Phase M0-A (Executable Now, Non-Destruct
 
 | Category | Item | Mitigation |
 | --- | --- | --- |
-| **Blocker** | Unity Hub & Unity 6 LTS not installed | Provide exact manual/winget instructions in `docs/UNITY_SETUP_WINDOWS.md`; wait for user approval/install. |
-| **Operational Risk** | Only 18.4 GB free on `C:\` | Warn user before Unity install; recommend freeing >= 30 GB (or installing to another volume if added). |
-| **Operational Risk** | Workspace inside OneDrive | Recommend moving/cloning repo outside OneDrive before creating `unity/GeraTramSimulator/` to avoid file locks and `Library/` sync corruption. |
-| **Hardware Unknown** | GPU model & system RAM not readable in sandbox | Ask user to confirm GPU/RAM before M2/M7 performance budgeting; keep URP defaults conservative. |
-| **Data / Legal Risk** | ODbL (OSM) vs. official Thuringia/GVB terms | Enforce `DATA_SOURCES.md` verification checklist before acquiring any dataset in M1. |
-| **Tooling Gap** | No Python/.NET CLI on `PATH` yet | Decide in M1 whether offline geodata processing uses Python (GDAL/pyproj/shapely) or Node.js/C# tools, and ask approval before installing anything. |
+| **Approval Gate** | `npm install` requires network access and installs local packages | Ask explicit user approval per Master Brief §12 Step 5 before running `npm install`. |
+| **Operational Risk** | `node_modules/` inside OneDrive folder | Recommend moving repo outside OneDrive or pausing/excluding `node_modules/` from OneDrive sync. |
+| **Bundle Size Risk** | `@babylonjs/core` is large if imported wholesale | Enforce deep/named ES module imports from `@babylonjs/core` and inspect Vite build chunk sizes starting in M0-B. |
+| **Hardware Unknown** | Exact GPU/RAM unverified in sandbox | Keep WebGL 2 defaults conservative and add FPS/draw-call/memory instrumentation in M1. |
+| **Data / Legal Risk** | Public static web redistribution of OSM / Thuringia / GVB data | Strictly enforce `DATA_SOURCES.md` verification before acquiring any M2/M3 dataset. |

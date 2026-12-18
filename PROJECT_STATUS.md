@@ -1,8 +1,9 @@
-# Project Status — Gera Tram Simulator
+# Project Status — Gera Tram Simulator (Browser-Only)
 
 **Last updated:** 2026-12-18  
-**Active milestone:** M0 — Repository and technical foundation  
-**Overall M0 status:** Partially Complete (Repository foundation complete; Unity project creation, test scene, compilation check, and Windows build **blocked** on missing Unity 6 LTS installation)
+**Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
+**Active milestone:** M0 — Repository & browser technical foundation  
+**Overall M0 status:** Partially Complete (Environment inspected, browser docs/ADR/conventions/repo structure & Vite+TypeScript+Babylon.js+Vitest scaffold written; **awaiting user approval to run `npm install`** to execute `tsc --noEmit`, `npm test`, and `npm run build`).
 
 ---
 
@@ -10,65 +11,55 @@
 
 | Component | Detected Status | Notes |
 | --- | --- | --- |
-| Operating System | Windows (64-bit) | Exact edition/GPU/RAM unavailable via sandboxed WMI/CIM; verify locally |
-| CPU | 12 logical processors | Detected via `.NET Environment.ProcessorCount` |
-| Disk (`C:\`) | **18.4 GB free** / 475.6 GB total | **Risk:** Low free space for Unity 6 LTS + build modules + project cache |
-| Workspace Path | `C:\Users\mathi\OneDrive\Documents\Tram Simulator` | **Risk:** Inside OneDrive-synced folder (not recommended for active Unity projects) |
-| Unity Hub / Unity 6 LTS | **Not installed** | Checked `C:\Program Files`, `C:\Program Files (x86)`, `LocalAppData`, `AppData`, HKLM Uninstall registry |
-| Git | Installed (`2.55.0.windows.2`) | Global user name/email configured; repo initialized in M0 |
-| Git LFS | Installed (`3.7.1`) | Available for binary assets and large processed datasets |
-| Visual Studio 2022 | Installed (`Community`, MSBuild present) | Suitable C# IDE for Unity (verify *Game development with Unity* workload) |
-| Visual Studio Code | Installed | Available secondary editor |
-| Blender | Installed (`5.3.1`) | Available at `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` |
-| Node.js | Installed (`v24.19.0`) | Available |
-| Python / .NET SDK CLI | Not on `PATH` | `python3.exe` in `WindowsApps` is likely the Microsoft Store alias; needed later for M1/M2 GIS pipeline unless C#/Node tools are used |
+| Operating System | Windows (64-bit) | 12 logical processors; exact GPU/RAM unavailable in sandboxed WMI/CIM |
+| Disk (`C:\`) | `18.4 GB` free / `475.6 GB` total | Sufficient for Node/Vite/Babylon.js (~200–400 MB); monitor before large GIS datasets in M2/M6 |
+| Node.js | **Installed (`v24.19.0`)** | Ready for Vite, TypeScript, Vitest, and Node pipeline tooling |
+| npm | **Installed (`11.17.0`)** | Ready for local dev dependency installation upon approval |
+| Git / Git LFS | **Installed (`2.55.0` / `3.7.1`)** | Repository initialized on `main` |
+| Blender | **Installed (`5.3.1`)** | `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` — ready for `.glb` asset authoring |
+| Desktop Browsers | **All 3 target browsers installed** | Chrome `158.0.8127.108`, Edge `159.0.4402.55`, Firefox `162.0` |
+| QGIS | Not detected in `C:\Program Files\QGIS*` | Not needed for M0/M1; evaluate in M2 when processing Gera geodata |
+| Workspace Path | `C:\Users\mathi\OneDrive\Documents\Tram Simulator` | Note: `node_modules/` inside OneDrive can cause slow sync; consider moving repo outside OneDrive or excluding `node_modules/` |
 
 ---
 
 ## 2. Milestone M0 Checklist
 
 ### Completed
-- [x] Read and analyzed `Gera_Tram_Simulator_Antigravity_Master_Brief.md`.
-- [x] Inspected local development environment, drives, Git, IDEs, Blender, and Unity availability without installing software.
-- [x] Created concise M0 implementation plan (`docs/M0_IMPLEMENTATION_PLAN.md`).
-- [x] Created project `README.md`.
-- [x] Created `PROJECT_STATUS.md` (this file).
-- [x] Created `DATA_SOURCES.md` with candidate sources, licensing compliance rules, and verification checklist.
-- [x] Created core Architecture Decision Record (`docs/adr/ADR-0001-core-architecture.md`).
-- [x] Created coding, Assembly Definition, and testing conventions (`docs/CODING_AND_TEST_CONVENTIONS.md`).
-- [x] Created Windows Unity 6 LTS installation & project creation guide (`docs/UNITY_SETUP_WINDOWS.md`).
-- [x] Established non-destructive repository directory structure (`docs/`, `data/raw/`, `data/processed/`, `tools/`, `unity/`).
-- [x] Added `.gitignore` and `.gitattributes` configured for Unity, Windows, Git LFS, and raw geodata separation.
-- [x] Initialized local Git repository and created clean initial commits.
+- [x] Created authoritative browser-only brief (`Gera_Tram_Simulator_Browser_Master_Brief.md`) without modifying the original Unity brief.
+- [x] Inspected local machine: Node.js `v24.19.0`, npm `11.17.0`, Git `2.55.0`, Git LFS `3.7.1`, Blender `5.3.1`, Chrome, Edge, and Firefox.
+- [x] Pivoted repository docs (`README.md`, `PROJECT_STATUS.md`, `DATA_SOURCES.md`, `docs/M0_IMPLEMENTATION_PLAN.md`, `docs/adr/ADR-0001-core-architecture.md`, `docs/CODING_AND_TEST_CONVENTIONS.md`) to the browser-only architecture.
+- [x] Updated `.gitignore` and `.gitattributes` for Vite, Node/TypeScript, `dist/`, Blender `.blend`/`.glb` (Git LFS), and raw geodata separation.
+- [x] Established clean directory layout (`src/`, `public/`, `assets_src/`, `data/raw/`, `data/processed/`, `tools/`, `docs/adr/`).
+- [x] Scaffolded minimal **Vite + TypeScript (strict) + Babylon.js (WebGL 2 baseline / optional WebGPU hook) + Vitest** configuration, minimal M0 canvas bootstrap, and initial unit test.
+- [x] Removed obsolete M0 Unity-only stub files (`docs/UNITY_SETUP_WINDOWS.md`, `unity/README.md`) created prior to pivot (history preserved in Git).
 
-### Blocked (Requires User Action / Approval)
-- [ ] Install Unity Hub and Unity 6 LTS (latest supported 6000.x LTS) + Windows Build Support (Mono / IL2CPP).
-- [ ] Decide whether to move the working repository out of OneDrive and free disk space on `C:\` (recommended: >= 30 GB free before installing Unity).
-- [ ] Create Unity 6 LTS URP project at `unity/GeraTramSimulator/`.
-- [ ] Configure Unity Input System package, TextMeshPro essentials, and module Assembly Definitions (`.asmdef`).
-- [ ] Create minimal M0 test scene (`M0_FoundationTest.unity`) with orthographic isometric camera (~45° tilt) and placeholder ground plane.
-- [ ] Run initial EditMode smoke test and verify zero compilation errors.
-- [ ] Build and launch a Windows 64-bit development build (`Builds/WindowsDev/`).
+### Pending / Blocked on User Approval
+- [ ] Run `npm install` (downloads `@babylonjs/core`, `typescript`, `vite`, `vitest` — **requires user approval & network access**).
+- [ ] Run `npm run typecheck` (`tsc --noEmit`) and verify zero TypeScript errors.
+- [ ] Run `npm test` (Vitest) and verify all M0 smoke tests pass.
+- [ ] Run `npm run build` (Vite) and verify clean static production output in `dist/`.
+- [ ] Optional: Verify M0 minimal canvas opens cleanly in Chrome/Edge/Firefox via Vite dev/preview server.
 
 ---
 
-## 3. Roadmap Overview
+## 3. Roadmap Overview (Browser-Only Sequence)
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| **M0** | Repository and technical foundation | **In Progress (Blocked on Unity 6 LTS)** |
-| **M1** | Geographic vertical slice (central Gera test area) | Pending M0 completion & user approval |
-| **M2** | Full city data pipeline & tile streaming | Pending |
-| **M3** | Complete physical tram infrastructure | Pending |
-| **M4** | Real Gera tram lines 1, 2, and 3 | Pending |
-| **M5** | Fleet and network simulation | Pending |
-| **M6** | Visual production (original assets, landmarks, night lighting, audio) | Pending |
-| **M7** | Game modes UI, save/load, profiling, Windows QA & packaging | Pending |
+| **M0** | Repository & browser technical foundation (Vite + TypeScript + Babylon.js + Vitest) | **In Progress (Awaiting `npm install` approval)** |
+| **M1** | Empty browser game with orthographic isometric camera & day/night toggle | Pending M0 completion & approval |
+| **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | Pending |
+| **M3** | First functional tram (`.glb`) and verified central Gera track graph | Pending |
+| **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | Pending |
+| **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | Pending |
+| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | Pending |
+| **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | Pending |
 
 ---
 
-## 4. Known Placeholders & Assumptions
+## 4. Budget Ledger (€50 Maximum Ceiling)
 
-- **No geographic or transit data has been acquired or invented in M0.**
-- No fake Unity project metadata (`ProjectSettings/`, `Packages/manifest.json`, `.meta` files) was hand-crafted, to guarantee a clean, version-accurate URP project generated by Unity 6 LTS itself.
-- Exact GPU model and system RAM could not be queried from the sandboxed environment and should be noted before M2/M7 performance baselining.
+| Date | Item | Cost (EUR) | Cumulative (EUR) |
+| --- | --- | --- | --- |
+| 2026-12-18 | M0 open-source toolchain & repo setup | €0.00 | €0.00 / €50.00 |

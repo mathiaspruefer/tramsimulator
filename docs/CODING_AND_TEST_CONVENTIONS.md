@@ -1,101 +1,88 @@
-# Coding, Assembly & Testing Conventions
+# Coding, Architecture, Asset & Testing Conventions
 
-These conventions govern all C# runtime code, Unity Editor tooling, data schemas, and Git history in **Gera Tram Simulator**.
+These conventions govern all TypeScript source code, Babylon.js rendering modules, Blender `.glb` exports, automated tests, and Git commits in **Gera Tram Simulator**.
 
 ---
 
-## 1. Unity Project Folder Layout (Target for M0-B / M1+)
+## 1. Source Folder Layout (`src/`)
 
-Once the Unity 6 LTS URP project is created at `unity/GeraTramSimulator/`, project-authored assets live strictly under `Assets/_Project/` to keep third-party packages and Unity defaults clearly separated:
+Introduce module directories incrementally as each milestone requires them (avoid creating empty placeholder folders prematurely):
 
 ```text
-unity/GeraTramSimulator/Assets/_Project/
-├── Art/                  # Original Blender models, materials, stylized textures, prefabs
-├── Audio/                # Original/licensed audio clips and mixer assets
-├── Config/               # ScriptableObjects (camera presets, vehicle specs, tile config)
-├── Data/                 # Runtime-imported processed data assets (never raw downloads)
-├── Input/                # Unity Input System .inputactions assets
-├── Prefabs/              # Reusable prefabs (trams, stops, lighting rigs, UI)
-├── Scenes/               # Scenes (M0_FoundationTest.unity, vertical slice, main game)
-├── Scripts/
-│   ├── World/            # GeraTram.World.asmdef
-│   ├── GeoImport/        # GeraTram.GeoImport.asmdef
-│   ├── Rendering/        # GeraTram.Rendering.asmdef
-│   ├── Camera/           # GeraTram.Camera.asmdef
-│   ├── Track/            # GeraTram.Track.asmdef
-│   ├── Transit/          # GeraTram.Transit.asmdef
-│   ├── Vehicles/         # GeraTram.Vehicles.asmdef
-│   ├── Traffic/          # GeraTram.Traffic.asmdef
-│   ├── Simulation/       # GeraTram.Simulation.asmdef
-│   ├── GameModes/        # GeraTram.GameModes.asmdef
-│   ├── UI/               # GeraTram.UI.asmdef
-│   ├── Audio/            # GeraTram.Audio.asmdef
-│   ├── SaveLoad/         # GeraTram.SaveLoad.asmdef
-│   └── Tools/            # GeraTram.Tools.Editor.asmdef (Editor-only)
-└── Tests/
-    ├── EditMode/         # GeraTram.Tests.EditMode.asmdef (fast headless unit tests)
-    └── PlayMode/         # GeraTram.Tests.PlayMode.asmdef (scene/runtime integration tests)
+src/
+├── main.ts               # Browser entry point & lifecycle bootstrap
+├── style.css             # Global viewport & HUD base styles
+├── core/                 # Shared types, configuration, engine capability descriptors
+├── world/                # EPSG:25832 -> local meter transforms, spatial tile index & streaming (M2/M6)
+├── geoImport/            # Processed GeoJSON/tile JSON loaders & validators (M2+)
+├── rendering/            # Babylon.js engine/scene, .glb loader, instancing, LOD, day/night (M1+)
+├── camera/               # Orthographic isometric camera controller (M1+)
+├── track/                # Directed track graph, switches, signals, block reservations (M3/M5)
+├── transit/              # Lines 1/2/3, route patterns, stops, trips, timetables (M4/M5/M7)
+├── vehicles/             # Distance-along-segment tram kinematics & operating modes (M3/M4)
+├── traffic/              # Lightweight road vehicles & pedestrians (M6+)
+├── simulation/           # Deterministic clock (0x/1x/2x/5x/10x) & fixed-step runner (M3+)
+├── gameModes/            # Driver Mode & Network Management Mode controllers (M4/M6)
+├── ui/                   # Crisp HTML/CSS/TS strategy-game HUD & panels (M1+)
+├── audio/                # Web Audio / Babylon audio controller (M7)
+└── saveLoad/             # IndexedDB persistence adapter & schema migrations (M7)
 ```
 
 ---
 
-## 2. Assembly Definition (`.asmdef`) Dependency Rules
+## 2. Module Boundary & Dependency Rules
 
-Use Unity Assembly Definitions from the beginning to enforce separation of concerns and fast incremental compilation:
+Keep dependencies acyclic and separate pure simulation logic from rendering/DOM:
 
-- **Namespace convention:** `GeraTram.<Module>` (e.g., `GeraTram.World`, `GeraTram.Track`, `GeraTram.Simulation`).
-- **Pure simulation/domain assemblies** (`World`, `Track`, `Transit`, `Simulation`, and core physics logic in `Vehicles`) should avoid depending on `UI`, `Camera`, `Rendering`, `Audio`, or `UnityEditor`.
-- **Dependency direction (acyclic):**
-  - `World`, `Simulation` -> no internal project dependencies (leaf modules).
-  - `Track` -> `World` (optional math/types only).
-  - `Transit` -> `Track`, `Simulation`.
-  - `Vehicles` -> `Track`, `Transit`, `Simulation`.
-  - `GameModes` -> `Simulation`, `Track`, `Transit`, `Vehicles`, `Camera`.
-  - `Rendering`, `Camera`, `Audio` -> read-only views over `World`, `Track`, `Vehicles`, `Simulation`.
-  - `UI` -> `GameModes`, `Simulation`, `Transit`, `Vehicles` (never mutates track topology directly).
-  - `GeoImport` -> `World`, `Track` (editor/runtime import parsers).
-  - `Tools` -> Editor-only (`includePlatforms: ["Editor"]`).
-- Do **not** create empty boilerplate `.asmdef` folders for modules not yet needed in the active milestone; introduce each assembly when its milestone starts (starting with `World`, `Camera`, `Simulation`, `Tools`, and `Tests.EditMode` in M0-B/M1).
+- **Pure domain modules** (`core`, `world` math/indexing, `track`, `transit`, `vehicles` kinematics, `simulation`) must have **zero imports** from `@babylonjs/*` or browser DOM globals (`window`, `document`, `HTMLCanvasElement`). This guarantees fast, deterministic headless unit testing in Vitest.
+- **Rendering & camera modules** (`rendering`, `camera`, `audio`) read domain state and render visuals; they must never mutate track topology or timetable rules.
+- **UI modules** (`ui`) dispatch explicit commands through `gameModes` / `simulation` rather than mutating domain entities directly.
+- **Tree-shaking discipline:** Prefer explicit named/submodule imports from `@babylonjs/core` (e.g., `@babylonjs/core/Engines/engine`, `@babylonjs/core/scene`) as the app grows so Vite eliminates unused Babylon subsystems and keeps bundle size small.
 
 ---
 
-## 3. C# Coding Standards
+## 3. TypeScript Coding Standards
 
-- **Style:** Standard Microsoft / Unity C# conventions:
-  - `PascalCase` for namespaces, types, methods, properties, constants, and public fields.
-  - `_camelCase` for private instance fields (`[SerializeField] private float _tiltAngleDegrees = 45f;`).
-  - `camelCase` for local variables and parameters.
-  - `I` prefix for interfaces (`ICoordinateConverter`, `ITrackReservationService`).
-- **Units in identifiers:** Always include units where ambiguity is possible (`SpeedMetersPerSecond`, `LengthMeters`, `TileSizeMeters`, `TiltDegrees`, `DwellTimeSeconds`).
-- **Coordinate precision:** Use `double` for projected EPSG:25832 / WGS 84 geographic math; convert to `float` (`Vector3`) only after applying the local Gera origin offset.
-- **Determinism:** Simulation updates must take explicit `float deltaTimeSeconds` (or `double simTimeSeconds`) from the simulation clock rather than calling `Time.deltaTime` directly inside domain logic.
-- **No magic placeholders:** Any temporary stub, prototype timetable, or unverified test coordinate must include a clear `[Placeholder]` comment / tag and be logged in `PROJECT_STATUS.md`.
-- **Null safety & validation:** Validate external/imported data aggressively at load boundaries (`GeoImport`) with clear, actionable error messages.
-
----
-
-## 4. Automated Testing Conventions
-
-Use **Unity Test Framework (NUnit)**:
-
-- **EditMode Tests (`GeraTram.Tests.EditMode`):**
-  - Default home for pure logic: coordinate conversion & round-trip precision, tile indexing, track graph connectivity, block reservation conflict/deadlock rules, tram acceleration/braking/stopping distance, timetable adherence, and schema validation.
-  - Must run fast (< a few seconds) with zero scene setup required.
-- **PlayMode Tests (`GeraTram.Tests.PlayMode`):**
-  - Use for runtime integration: orthographic camera rotation/zoom transitions, day/night lighting toggles, tram visual following along a test track, door dwell sequences, and UI bindings.
-- **Naming:** `<SystemUnderTest>Tests.cs` with clear test method names: `MethodName_Condition_ExpectedOutcome`.
-- **Verification discipline:** Never mark a milestone acceptance criterion as verified unless the test or build check actually executed and passed. Report skipped or failing checks explicitly.
+- **Strict mode mandatory:** `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noFallthroughCasesInSwitch: true`, `noUncheckedIndexedAccess: true`.
+- **Naming:**
+  - `PascalCase` for types, interfaces, classes, enums, and type aliases (`TrackSegment`, `CameraOrientationDeg`).
+  - `camelCase` for variables, functions, properties, and methods.
+  - `UPPER_SNAKE_CASE` for immutable module-level constants (`DEFAULT_TILE_SIZE_METERS`).
+  - Avoid `I` prefix on TypeScript interfaces unless disambiguating an interface from a concrete class of the same name.
+- **Explicit units in identifiers:** Always include SI or clear units (`lengthMeters`, `maxSpeedMps`, `tiltDegrees`, `dwellTimeSeconds`, `simDeltaSeconds`).
+- **Determinism:** Simulation step functions accept explicit `simDeltaSeconds: number` rather than reading `performance.now()` or `Date.now()` internally.
+- **Resource cleanup:** Any Babylon.js `Mesh`, `Material`, `Texture`, `AssetContainer`, or DOM event listener created dynamically (especially per city tile) must have an explicit `dispose()` path verified against memory leaks.
+- **No silent placeholders:** Mark any temporary stub, unverified coordinate, or prototype timetable clearly with `[Placeholder]` comments and record it in `PROJECT_STATUS.md`.
 
 ---
 
-## 5. Git & Commit Conventions
+## 4. Blender-to-Babylon.js `.glb` Asset Standards
 
-- **Branching:** Mainline development on `main`, with short-lived milestone/feature branches if needed (e.g., `m0/foundation`, `m1/coordinate-converter`).
-- **Commit messages:** Concise, imperative, logical commits scoped to one concern:
-  - Example: `m0: add core architecture ADR and data sources registry`
-  - Example: `m1: implement EPSG:25832 to local Unity coordinate converter with unit tests`
-- **Never commit:**
-  - Unity generated folders (`Library/`, `Temp/`, `Obj/`, `Build/`, `Builds/`, `Logs/`, `UserSettings/`).
-  - Secrets, API keys, credentials, or personal user config files.
-  - Untouched bulk raw GIS downloads (`data/raw/`) unless explicitly small and license-cleared.
-- **Unity serialization:** Once Unity is configured, enforce **Asset Serialization: Force Text** and **Version Control Mode: Visible Meta Files** (default in Unity 6, still verify in `ProjectSettings/EditorSettings.asset`).
+- Author source `.blend` files in `assets_src/` (tracked via Git LFS); export web-ready `.glb` files into `public/assets/`.
+- Scale: `1 Blender unit = 1 meter`, transforms applied (`Ctrl+A` -> Rotation & Scale), logical origin at ground center (or rail center for tram/track assets).
+- Keep polygon counts, material slots, and texture sizes tightly budgeted for WebGL 2 browser streaming; prefer shared texture atlases and modular building parts suitable for Babylon.js instancing/thin instances.
+- Create 100% original stylized assets; never import copyrighted textures or models.
+
+---
+
+## 5. Automated Testing Conventions (Vitest)
+
+- Colocate unit tests beside modules as `*.test.ts` (e.g., `src/core/engineConfig.test.ts`, `src/world/coordinateConverter.test.ts`).
+- Test naming: `describe('<Unit>', () => { it('<behavior under condition>', () => { ... }); })`.
+- Mandatory test coverage areas as milestones progress:
+  - Coordinate conversion (`EPSG:25832` <-> local Gera meters, origin offsets, metric distances, round-trip precision).
+  - Spatial tile indexing & bounds calculation.
+  - Track graph connectivity, segment lengths, switch validity, block reservation conflict/deadlock rules.
+  - Tram kinematics (acceleration, service/emergency braking, stopping distance, speed limits, stop dwell).
+  - Timetable adherence, delay calculation, and IndexedDB save schema serialization.
+- Never report a check as passing unless the command actually ran and succeeded.
+
+---
+
+## 6. Git & Commit Conventions
+
+- Mainline branch: `main`.
+- Small, logical, imperative commits prefixed by milestone:
+  - Example: `m0: pivot repository foundation to browser-only Babylon.js + TypeScript stack`
+  - Example: `m1: implement orthographic isometric camera with 4 rotations and 3 zoom presets`
+- Never commit `node_modules/`, `dist/`, `.env*`, secrets, or bulk untouched raw GIS downloads in `data/raw/`.
