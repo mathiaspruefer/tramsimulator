@@ -29,6 +29,10 @@ import type {
   GeraTileManifest,
   TileManifestEntry,
 } from '../geoImport/tileManifestSchema';
+import {
+  type ArchitecturalTexturePack,
+  createArchitecturalTexturePack,
+} from './facadeTextureAtlas';
 import type { GoogleMapsTileService } from './googleMapsTileService';
 import type { RoadTrafficSimulation, TrafficRoadPath } from '../traffic/roadTrafficSimulation';
 import {
@@ -97,7 +101,7 @@ class TileMeshBatchBuilder {
     if (ccw.length < 3) return;
 
     const topY = baseY + heightMeters;
-    const vRepeat = Math.max(1, heightMeters / 3.4);
+    const vRepeat = Math.max(0.25, heightMeters / 12.8);
 
     for (let i = 0; i < ccw.length; i++) {
       const a = ccw[i]!;
@@ -109,7 +113,7 @@ class TileMeshBatchBuilder {
 
       const nx = dz / segLen;
       const nz = -dx / segLen;
-      const uRepeat = Math.max(0.5, segLen / 4.2);
+      const uRepeat = Math.max(0.25, segLen / 13.6);
 
       const baseIdx = this.positions.length / 3;
       this.positions.push(a.x, baseY, a.z, b.x, baseY, b.z, b.x, topY, b.z, a.x, topY, a.z);
@@ -214,63 +218,6 @@ interface LoadedTileVisual {
   orthoPatch: GroundPatchVisual | null;
   satellitePatch: GroundPatchVisual | null;
   hasTrafficRegistered: boolean;
-}
-
-function createFacadeTextures(scene: Scene): {
-  readonly diffuse: DynamicTexture;
-  readonly nightWindows: DynamicTexture;
-} {
-  const size = 256;
-  const diffuse = new DynamicTexture('gera_tile_facade_diffuse', size, scene, true);
-  const nightWindows = new DynamicTexture('gera_tile_facade_night', size, scene, true);
-  const dCtx = diffuse.getContext() as unknown as CanvasRenderingContext2D;
-  const nCtx = nightWindows.getContext() as unknown as CanvasRenderingContext2D;
-
-  dCtx.fillStyle = '#e8e2d5';
-  dCtx.fillRect(0, 0, size, size);
-  dCtx.fillStyle = 'rgba(72, 62, 50, 0.16)';
-  for (let row = 0; row < 4; row++) {
-    dCtx.fillRect(0, row * 64, size, 4);
-  }
-
-  nCtx.fillStyle = '#000000';
-  nCtx.fillRect(0, 0, size, size);
-
-  const cellW = size / 4;
-  const cellH = size / 4;
-  const litMask = [1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1];
-
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const wx = c * cellW + 14;
-      const wy = r * cellH + 14;
-      const ww = cellW - 28;
-      const wh = cellH - 24;
-      dCtx.fillStyle = '#cfc5b4';
-      dCtx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
-      dCtx.fillStyle = '#475461';
-      dCtx.fillRect(wx, wy, ww, wh);
-      dCtx.fillStyle = '#d8d0c1';
-      dCtx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
-      dCtx.fillRect(wx, wy + wh / 2 - 1, ww, 2);
-
-      const idx = r * 4 + c;
-      if (litMask[idx] === 1) {
-        nCtx.fillStyle = idx % 3 === 0 ? '#ffd88a' : '#f2b85c';
-        nCtx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
-      }
-    }
-  }
-
-  diffuse.update();
-  diffuse.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
-  diffuse.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
-  diffuse.anisotropicFilteringLevel = 4;
-
-  nightWindows.update();
-  nightWindows.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
-  nightWindows.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
-  return { diffuse, nightWindows };
 }
 
 function createTerrainTexture(scene: Scene): DynamicTexture {
@@ -431,7 +378,9 @@ export class CityTileStreamer {
 
   private readonly sharedMaterials: StandardMaterial[] = [];
   private readonly sharedTextures: DynamicTexture[] = [];
+  private readonly archTextures: ArchitecturalTexturePack;
   private readonly staticMeshes: Mesh[] = [];
+  private readonly staticShadowMat: StandardMaterial;
   private readonly areaMats: Record<AreaCategory, StandardMaterial>;
   private readonly roadMats: Record<RoadCategory, StandardMaterial>;
   private readonly wallMats: Record<BuildingCategory, StandardMaterial>;
@@ -496,9 +445,8 @@ export class CityTileStreamer {
     const boundaryMesh = boundaryBatch.buildMesh('gera_municipal_boundary', scene, boundaryMat);
     if (boundaryMesh) this.staticMeshes.push(boundaryMesh);
 
-    // 3. Shared materials for LOD 3 & LOD 2 tiles
-    const { diffuse: facadeTex, nightWindows: nightTex } = createFacadeTextures(scene);
-    this.sharedTextures.push(facadeTex, nightTex);
+    // 3. Shared bespoke 512x512 architectural facade & roof materials for LOD 3 & LOD 2 tiles
+    this.archTextures = createArchitecturalTexturePack(scene);
 
     const makeSimpleMat = (name: string, color: Color3, spec = 0.05): StandardMaterial => {
       const m = new StandardMaterial(name, scene);
@@ -507,6 +455,11 @@ export class CityTileStreamer {
       this.sharedMaterials.push(m);
       return m;
     };
+
+    // Flicker-free static ground drop-shadow material for stylized/non-ortho tiles
+    this.staticShadowMat = makeSimpleMat('gera_static_shadow_mat', new Color3(0.06, 0.08, 0.11), 0);
+    this.staticShadowMat.disableLighting = true;
+    this.staticShadowMat.alpha = 0.24;
 
     this.areaMats = {
       park: makeSimpleMat('tile_area_park', new Color3(0.42, 0.52, 0.34), 0.04),
@@ -521,28 +474,39 @@ export class CityTileStreamer {
       arterial: makeSimpleMat('tile_road_arterial', new Color3(0.28, 0.29, 0.31)),
     };
 
-    const makeWallMat = (name: string, diffuse: Color3, nightGlow: Color3 | null): StandardMaterial => {
-      const m = makeSimpleMat(name, diffuse, 0.06);
-      if (nightGlow) {
-        m.diffuseTexture = facadeTex;
-        m.emissiveTexture = nightTex;
+    const makeWallMat = (
+      cat: BuildingCategory,
+      tint: Color3,
+      nightGlow: Color3 | null,
+    ): StandardMaterial => {
+      const m = makeSimpleMat(`tile_wall_${cat}`, tint, 0.08);
+      const texPair = this.archTextures.walls[cat];
+      m.diffuseTexture = texPair.diffuse;
+      if (nightGlow && texPair.nightEmissive) {
+        m.emissiveTexture = texPair.nightEmissive;
         lighting.registerNightEmissive({ material: m, nightEmissiveColor: nightGlow });
       }
       return m;
     };
 
     this.wallMats = {
-      landmark: makeWallMat('tile_wall_landmark', new Color3(0.92, 0.85, 0.72), new Color3(0.95, 0.78, 0.45)),
-      commercial: makeWallMat('tile_wall_commercial', new Color3(0.86, 0.77, 0.64), new Color3(0.88, 0.72, 0.42)),
-      residential: makeWallMat('tile_wall_residential', new Color3(0.89, 0.81, 0.69), new Color3(0.82, 0.65, 0.36)),
-      civic: makeWallMat('tile_wall_civic', new Color3(0.82, 0.79, 0.73), new Color3(0.78, 0.66, 0.44)),
-      auxiliary: makeWallMat('tile_wall_auxiliary', new Color3(0.68, 0.65, 0.59), null),
+      landmark: makeWallMat('landmark', new Color3(1.0, 0.97, 0.91), new Color3(0.98, 0.82, 0.48)),
+      commercial: makeWallMat('commercial', new Color3(0.97, 0.96, 0.94), new Color3(0.92, 0.78, 0.48)),
+      residential: makeWallMat('residential', new Color3(0.98, 0.95, 0.9), new Color3(0.86, 0.7, 0.4)),
+      civic: makeWallMat('civic', new Color3(0.96, 0.96, 0.95), new Color3(0.82, 0.72, 0.48)),
+      auxiliary: makeWallMat('auxiliary', new Color3(0.88, 0.86, 0.82), null),
+    };
+
+    const makeRoofMat = (style: BuildingRoofStyle, tint: Color3): StandardMaterial => {
+      const m = makeSimpleMat(`tile_roof_${style}`, tint, 0.08);
+      m.diffuseTexture = this.archTextures.roofs[style];
+      return m;
     };
 
     this.roofMats = {
-      terracotta: makeSimpleMat('tile_roof_terracotta', new Color3(0.64, 0.31, 0.22), 0.07),
-      slate: makeSimpleMat('tile_roof_slate', new Color3(0.35, 0.38, 0.42), 0.07),
-      flat: makeSimpleMat('tile_roof_flat', new Color3(0.55, 0.53, 0.49), 0.07),
+      terracotta: makeRoofMat('terracotta', new Color3(0.98, 0.94, 0.91)),
+      slate: makeRoofMat('slate', new Color3(0.94, 0.96, 1.0)),
+      flat: makeRoofMat('flat', new Color3(0.95, 0.95, 0.94)),
     };
 
     this.lod2WallMat = makeSimpleMat('tile_lod2_wall', new Color3(0.76, 0.71, 0.62), 0.04);
@@ -745,6 +709,7 @@ export class CityTileStreamer {
     for (const tex of this.sharedTextures) {
       tex.dispose();
     }
+    this.archTextures.dispose();
   }
 
   private async fetchAndMountTile(key: string): Promise<void> {
@@ -1179,7 +1144,33 @@ export class CityTileStreamer {
       }
     }
 
-    // 3. Buildings — Prefer official Thuringia TLBG LoD2 3D roofs & walls where available,
+    // 3. Static flicker-free projected ground drop shadows for non-ortho tiles
+    //    (Ortho tiles already show real static 2025 aerial shadows on streets & courtyards!)
+    if (lod === 3 && !hasOrthoGround && tile.buildings.length > 0) {
+      const shadowBatch = new TileMeshBatchBuilder();
+      for (const b of tile.buildings) {
+        const shiftLen = Math.min(14, b.h * 0.45);
+        const dx = -0.58 * shiftLen;
+        const dz = -0.34 * shiftLen;
+        const shiftedRing = new Array<number>(b.ring.length);
+        for (let i = 0; i < b.ring.length; i += 2) {
+          shiftedRing[i] = b.ring[i]! + dx;
+          shiftedRing[i + 1] = b.ring[i + 1]! + dz;
+        }
+        shadowBatch.addUpwardPolygon(shiftedRing, 0.145, 0.05, this.elevationGrid);
+      }
+      const shadowMesh = shadowBatch.buildMesh(
+        `t_${tile.key}_static_shadows`,
+        this.scene,
+        this.staticShadowMat,
+      );
+      if (shadowMesh) {
+        shadowMesh.isPickable = false;
+        meshes.push(shadowMesh);
+      }
+    }
+
+    // 4. Buildings — Prefer official Thuringia TLBG LoD2 3D roofs & walls where available,
     //    falling back seamlessly to draped OSM building extrusions for outer municipal tiles.
     if (lod2Data) {
       this.appendLod2BuildingMeshes(tile.key, lod, lod2Data, meshes);
@@ -1268,7 +1259,7 @@ export class CityTileStreamer {
     originZ: number,
     isWall: boolean,
     material: StandardMaterial,
-    castShadows: boolean,
+    _castShadows: boolean,
   ): Mesh | null {
     const expanded = expandLod2BucketToBuffers(bucket, originX, originZ, isWall);
     if (!expanded) return null;
@@ -1278,13 +1269,11 @@ export class CityTileStreamer {
     vData.positions = expanded.positions;
     vData.normals = expanded.normals;
     vData.uvs = expanded.uvs;
+    vData.colors = expanded.colors;
     vData.indices = expanded.indices;
     vData.applyToMesh(mesh);
     mesh.material = material;
-    mesh.receiveShadows = castShadows;
-    if (castShadows) {
-      this.lighting.registerShadowCaster(mesh, false);
-    }
+    mesh.receiveShadows = false;
     mesh.freezeWorldMatrix();
     return mesh;
   }

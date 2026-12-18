@@ -1,7 +1,5 @@
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
-import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -31,7 +29,6 @@ export class LightingController {
   private readonly state: LightingState;
   private readonly sunLight: DirectionalLight;
   private readonly ambientLight: HemisphericLight;
-  private readonly shadowGenerator: ShadowGenerator;
   private readonly emissiveTargets: NightEmissiveTarget[] = [];
   private readonly onModeChange?: (mode: LightingMode) => void;
   private focusX = 0;
@@ -47,18 +44,12 @@ export class LightingController {
     this.state = createInitialLightingState(initialMode);
     this.onModeChange = onModeChange;
 
+    // Pure static directional + hemispheric lighting (zero flickering dynamic shadow maps!)
     this.sunLight = new DirectionalLight('sun_moon_directional', new Vector3(-0.55, -0.78, -0.3), scene);
     this.sunLight.position = new Vector3(240, 340, 130);
-    this.sunLight.shadowMinZ = 20;
-    this.sunLight.shadowMaxZ = 1200;
-    this.sunLight.autoCalcShadowZBounds = true;
+    this.sunLight.shadowEnabled = false;
 
     this.ambientLight = new HemisphericLight('sky_ground_ambient', new Vector3(0, 1, 0), scene);
-
-    this.shadowGenerator = new ShadowGenerator(2048, this.sunLight);
-    this.shadowGenerator.usePercentageCloserFiltering = true;
-    this.shadowGenerator.bias = 0.0008;
-    this.shadowGenerator.normalBias = 0.02;
 
     this.scene.fogMode = Scene.FOGMODE_EXP2;
 
@@ -81,8 +72,8 @@ export class LightingController {
     this.onModeChange?.(mode);
   }
 
-  public registerShadowCaster(mesh: AbstractMesh, includeDescendants = true): void {
-    this.shadowGenerator.addShadowCaster(mesh, includeDescendants);
+  public registerShadowCaster(_mesh: AbstractMesh, _includeDescendants = true): void {
+    // Dynamic shadow maps disabled in M13 in favor of flicker-free static shadows & baked AO.
   }
 
   public registerNightEmissive(target: NightEmissiveTarget): void {
@@ -118,7 +109,6 @@ export class LightingController {
 
   public dispose(): void {
     this.emissiveTargets.length = 0;
-    this.shadowGenerator.dispose();
     this.sunLight.dispose();
     this.ambientLight.dispose();
   }

@@ -23,13 +23,15 @@ export interface ExpandedLod2MeshBuffers {
   readonly positions: Float32Array;
   readonly normals: Float32Array;
   readonly uvs: Float32Array;
+  readonly colors: Float32Array;
   readonly indices: Uint32Array;
 }
 
 /**
  * Expands a compact decimeter-quantized TLBG LoD2 triangle bucket into flat-faceted
- * Babylon.js VertexData buffers with exact outward normals ((C - A) x (B - A) in LH space)
- * and architecturally aligned facade/roof UVs.
+ * Babylon.js VertexData buffers with exact outward normals ((C - A) x (B - A) in LH space),
+ * realistic human-scale architectural UVs (3.2 m/story, 3.4 m/bay), and baked static
+ * directional sun/shade + vertical ambient occlusion vertex colors (zero shadow flicker!).
  */
 export function expandLod2BucketToBuffers(
   bucket: Lod2FaceBucket,
@@ -46,11 +48,17 @@ export function expandLod2BucketToBuffers(
   const positions = new Float32Array(outVertCount * 3);
   const normals = new Float32Array(outVertCount * 3);
   const uvs = new Float32Array(outVertCount * 2);
+  const colors = new Float32Array(outVertCount * 4);
   const indices = new Uint32Array(outVertCount);
 
   const p = bucket.p;
   const idx = bucket.i;
   let vOut = 0;
+
+  // Fixed sun vector matching LightingController (-0.55, -0.78, -0.30) -> light FROM (+0.55, +0.78, +0.30)
+  const sunFromX = 0.549;
+  const sunFromY = 0.779;
+  const sunFromZ = 0.3;
 
   for (let t = 0; t < triCount; t++) {
     const i0 = idx[t * 3]! * 3;
@@ -114,23 +122,43 @@ export function expandLod2BucketToBuffers(
 
     const uvBase = vOut * 2;
     if (isWall) {
-      // Project horizontal wall coordinate perpendicular to wall normal so windows tile cleanly horizontally
+      // 4 bays x 3.4 m = 13.6 m per U tile; 4 floors x 3.2 m = 12.8 m per V tile
       const hLen = Math.hypot(nx, nz);
       const tx = hLen > 1e-4 ? nz / hLen : 1;
       const tz = hLen > 1e-4 ? -nx / hLen : 0;
-      uvs[uvBase] = (ax * tx + az * tz) / 4.2;
-      uvs[uvBase + 1] = ay / 3.4;
-      uvs[uvBase + 2] = (bx * tx + bz * tz) / 4.2;
-      uvs[uvBase + 3] = by / 3.4;
-      uvs[uvBase + 4] = (cx * tx + cz * tz) / 4.2;
-      uvs[uvBase + 5] = cy / 3.4;
+      uvs[uvBase] = (ax * tx + az * tz) / 13.6;
+      uvs[uvBase + 1] = ay / 12.8;
+      uvs[uvBase + 2] = (bx * tx + bz * tz) / 13.6;
+      uvs[uvBase + 3] = by / 12.8;
+      uvs[uvBase + 4] = (cx * tx + cz * tz) / 13.6;
+      uvs[uvBase + 5] = cy / 12.8;
     } else {
-      uvs[uvBase] = ax * 0.08;
-      uvs[uvBase + 1] = az * 0.08;
-      uvs[uvBase + 2] = bx * 0.08;
-      uvs[uvBase + 3] = bz * 0.08;
-      uvs[uvBase + 4] = cx * 0.08;
-      uvs[uvBase + 5] = cz * 0.08;
+      uvs[uvBase] = ax * 0.055;
+      uvs[uvBase + 1] = az * 0.055;
+      uvs[uvBase + 2] = bx * 0.055;
+      uvs[uvBase + 3] = bz * 0.055;
+      uvs[uvBase + 4] = cx * 0.055;
+      uvs[uvBase + 5] = cz * 0.055;
+    }
+
+    // Baked static architectural shading: directional warmth + vertical ground contact AO
+    const sunDot = Math.max(-1, Math.min(1, nx * sunFromX + ny * sunFromY + nz * sunFromZ));
+    const faceShade = isWall ? 0.86 + sunDot * 0.14 : 0.9 + sunDot * 0.1;
+    const minTriY = Math.min(ay, by, cy);
+    const maxTriY = Math.max(ay, by, cy);
+    const triH = Math.max(1.5, maxTriY - minTriY);
+
+    const vertYs = [ay, by, cy];
+    const cBase = vOut * 4;
+    for (let k = 0; k < 3; k++) {
+      // Subtle lower-wall ambient occlusion grounding buildings onto the streets with zero flicker
+      const hFrac = isWall ? Math.min(1, (vertYs[k]! - minTriY) / triH) : 1;
+      const ao = isWall ? 0.82 + 0.18 * hFrac : 1.0;
+      const shade = faceShade * ao;
+      colors[cBase + k * 4] = shade;
+      colors[cBase + k * 4 + 1] = shade;
+      colors[cBase + k * 4 + 2] = Math.min(1, shade * (sunDot < 0 ? 1.03 : 0.99));
+      colors[cBase + k * 4 + 3] = 1.0;
     }
 
     indices[vOut] = vOut;
@@ -139,5 +167,5 @@ export function expandLod2BucketToBuffers(
     vOut += 3;
   }
 
-  return { positions, normals, uvs, indices };
+  return { positions, normals, uvs, colors, indices };
 }

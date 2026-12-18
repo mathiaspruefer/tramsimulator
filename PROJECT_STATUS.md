@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M12 — Overhead Tram Catenary Network & Hero Landmark Accents  
-**Overall project status:** **All Milestones M0–M12 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring full **overhead tram catenary wires & steel support masts** [3 draw calls], **hero landmark architectural rooftop signs & night lighting** [Gera Arcaden, Hauptbahnhof, Theater, St. Johanniskirche, KuK Gera], original **3-section bending articulated Gera trams** with animated doors & roof badges, **118 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 65/65 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M13 — High-Res Category-Specific Architectural Facades & Flicker-Free Static Shadows  
+**Overall project status:** **All Milestones M0–M13 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring bespoke **512×512 category-specific architectural facades & tiled roofs** with **flicker-free static shadows & baked AO** [49–102 draw calls], full **overhead tram catenary wires & steel support masts**, **hero landmark rooftop signage**, original **3-section bending articulated Gera trams** with animated doors & roof badges, **118 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 65/65 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -126,6 +126,12 @@
 - [x] Implemented `src/rendering/heroLandmarksRenderer.ts` mounting architectural brass-framed rooftop signs (`GERA ARCADEN`, `GERA HBF`, `THEATER GERA`, `ST. JOHANNISKIRCHE`, `KuK GERA`), Gera Arcaden glass skylight lanterns, St. Johanniskirche gilded spire finial, and warm night-emissive illumination directly atop the official TLBG LoD2 buildings.
 - [x] Verified M12 QA: `tsc --noEmit` exit `0`, `24` test files / `65/65` Vitest tests passed, `vite build` exit `0` (`index-*.js` `38.50 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests; confirmed overhead catenary wire touching Tram 101's diamond pantograph with neat masts & cantilever arms at Zoom 3, crisp `GERA ARCADEN` + skylight lanterns and `GERA HBF` signs in Daylight & Night Mode).
 
+### Milestone M13 — High-Res Category-Specific Architectural Facades & Flicker-Free Static Shadows (Complete)
+- [x] Created bespoke `512 × 512` trilinear + 8× anisotropic architectural texture pack (`src/rendering/facadeTextureAtlas.ts`): distinct Day + Night window facades for `residential` (German Kreuzstock casement windows, stone sills, floor cornices), `commercial` (curtain-wall glass ribbons & limestone piers), `landmark` (dressed ashlar masonry & arched windows), `civic` (modular panels), and `auxiliary` (windowless stucco/plinth), plus tiled `terracotta`, `slate`, and gravel `flat` roof textures.
+- [x] Corrected LoD2 & OSM facade UV scaling (`13.6 m × 12.8 m` = 4 bays × 4 stories) for crisp human-scale window proportions with zero moiré.
+- [x] Replaced the flickering dynamic `ShadowGenerator` (`src/rendering/lightingController.ts`) with flicker-free baked static directional sun/shade + lower-wall ambient occlusion vertex colors (`src/geoImport/lod2TileSchema.ts`), static projected drop shadows on non-ortho tiles (`src/rendering/cityTileStreamer.ts`), and soft static contact shadows underneath each articulated tram section (`src/vehicles/tramVisualController.ts`), cutting draw calls from `~401` down to **`49–102`** and trimming `babylon-core` by `105 kB`.
+- [x] Verified M13 QA: `24` test files / `65/65` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 browser QA at `http://127.0.0.1:5173/` (`0` console/page/network errors, `49` draw calls at Gera Arcaden, crisp architectural facades & roofs, and zero shadow flickering across drags).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -145,6 +151,7 @@
 | **M10** | Official Thuringia DOP20 aerial orthophoto ground layer (`2024–2025` full-color 512×512 tiles) | **Complete** |
 | **M11** | Production 3-section bending articulated Gera tram, animated doors & roof line badges | **Complete** |
 | **M12** | Overhead tram catenary wires/masts (3 draw calls) & hero landmark rooftop signage/accents | **Complete** |
+| **M13** | 512×512 category-specific architectural facades, tiled roofs & flicker-free static shadows | **Complete** |
 
 ---
 

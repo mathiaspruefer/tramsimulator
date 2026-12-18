@@ -119,6 +119,12 @@ export async function createTramVisualPool(
   const badgeMaterials = new Map<string, { mat: StandardMaterial; tex: DynamicTexture }>();
   const instances: TramVisualInstance[] = [];
 
+  // Shared flicker-free static contact shadow material placed softly under each tram car
+  const contactShadowMat = new StandardMaterial('tram_static_contact_shadow_mat', scene);
+  contactShadowMat.diffuseColor = new Color3(0.04, 0.05, 0.07);
+  contactShadowMat.disableLighting = true;
+  contactShadowMat.alpha = 0.34;
+
   const getLineAccentMaterial = (hexColor: string, sourceMat: PBRMaterial): PBRMaterial => {
     const cacheKey = `${sourceMat.uniqueId}_${hexColor}`;
     const existing = perLineLiveryMaterials.get(cacheKey);
@@ -240,6 +246,21 @@ export async function createTramVisualPool(
       roofBadge.parent = frontSec.root;
       roofBadge.isPickable = false;
 
+      // Soft flicker-free static contact shadows grounding each articulated section onto the rails
+      const makeCarShadow = (name: string, parent: TransformNode, depth: number, zOff: number): Mesh => {
+        const s = CreateBox(name, { width: 2.55, height: 0.03, depth }, scene);
+        s.position.set(0, 0.03, zOff);
+        s.material = contactShadowMat;
+        s.parent = parent;
+        s.isPickable = false;
+        return s;
+      };
+      const carShadows: Mesh[] = [
+        makeCarShadow(`tram_${id}_sh_front`, frontSec.root, 7.6, 0.3),
+        makeCarShadow(`tram_${id}_sh_center`, centerSec.root, 6.7, 0),
+        makeCarShadow(`tram_${id}_sh_rear`, rearSec.root, 7.6, 0.3),
+      ];
+
       const allRightDoors: DoorNodeBinding[] = [
         ...frontSec.rightDoors,
         ...centerSec.rightDoors,
@@ -297,6 +318,7 @@ export async function createTramVisualPool(
         },
         dispose: () => {
           roofBadge.dispose();
+          for (const s of carShadows) s.dispose();
           frontSec.dispose();
           frontBellowsSec.dispose();
           centerSec.dispose();
@@ -323,6 +345,7 @@ export async function createTramVisualPool(
         entry.tex.dispose();
       }
       badgeMaterials.clear();
+      contactShadowMat.dispose();
       endContainer.dispose();
       centerContainer.dispose();
       bellowsContainer.dispose();
