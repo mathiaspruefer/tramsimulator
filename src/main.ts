@@ -45,6 +45,7 @@ import {
   DEFAULT_TILE_STREAMING_CONFIG,
   isWithinVisualRange,
 } from './world/tileStreamingPolicy';
+import { ElevationGrid, validateElevationDataset } from './world/elevationGrid';
 
 async function bootstrapApp(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
@@ -54,9 +55,10 @@ async function bootstrapApp(): Promise<void> {
 
   const saveStore = new IndexedDbSaveStore();
 
-  const [manifestRes, trackRes, loadedSettings] = await Promise.all([
+  const [manifestRes, trackRes, elevationRes, loadedSettings] = await Promise.all([
     fetch('./data/gera_tile_manifest.json'),
     fetch('./data/gera_tracks_m5.json'),
+    fetch('./data/gera_elevation_m8.json'),
     saveStore.loadSettings(),
   ]);
 
@@ -66,9 +68,13 @@ async function bootstrapApp(): Promise<void> {
   if (!trackRes.ok) {
     throw new Error(`Failed to fetch full Gera track dataset (HTTP ${trackRes.status}).`);
   }
+  if (!elevationRes.ok) {
+    throw new Error(`Failed to fetch Gera elevation grid (HTTP ${elevationRes.status}).`);
+  }
 
   const tileManifest = validateTileManifest((await manifestRes.json()) as unknown);
   const trackDataset = (await trackRes.json()) as TrackNetworkDataset;
+  const elevationGrid = new ElevationGrid(validateElevationDataset((await elevationRes.json()) as unknown));
   const trackGraph = new TrackGraph(trackDataset);
 
   const trackErrors = trackGraph.validate();
@@ -121,6 +127,7 @@ async function bootstrapApp(): Promise<void> {
         followTramEnabled = false;
       }
     },
+    (x, z) => elevationGrid.sampleLocalY(x, z),
   );
 
   const trafficSim = new RoadTrafficSimulation(userSettings.qualityPreset === 'balanced' ? 24 : 48);
@@ -129,17 +136,18 @@ async function bootstrapApp(): Promise<void> {
     lightingController,
     tileManifest,
     trafficSim,
+    elevationGrid,
     DEFAULT_TILE_STREAMING_CONFIG,
   );
   if (userSettings.qualityPreset === 'balanced') {
     tileStreamer.setQualityPreset('balanced', 0, 0);
   }
-  const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, 48);
-  const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph);
+  const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
+  const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
 
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
-  const fleet = new FleetManager(trackGraph, startTimeSec);
+  const fleet = new FleetManager(trackGraph, startTimeSec, undefined, elevationGrid, serviceDayType);
   const modeState = createInitialGameModeState('network');
   const bellAudio = new TramBellAudio();
   bellAudio.setEnabled(userSettings.audioEnabled);
@@ -152,7 +160,8 @@ async function bootstrapApp(): Promise<void> {
   const tramVisuals = new Map<string, TramVisualInstance>();
   for (const unit of fleet.units) {
     const visual = visualPool.spawnTram(unit.id, unit.lineColor);
-    visual.setPose(unit.lastPose);
+    visual.setPose(unit.lastPose, unit.currentLocalY, unit.currentPitchRad);
+    visual.setVisible(unit.inService);
     tramVisuals.set(unit.id, visual);
   }
 
@@ -193,7 +202,10 @@ async function bootstrapApp(): Promise<void> {
 
     let visibleTramsCount = 0;
     for (const u of fleet.units) {
-      if (isWithinVisualRange(u.lastPose.x, u.lastPose.z, camSnap.targetX, camSnap.targetZ)) {
+      if (
+        u.inService &&
+        isWithinVisualRange(u.lastPose.x, u.lastPose.z, camSnap.targetX, camSnap.targetZ)
+      ) {
         visibleTramsCount++;
       }
     }
@@ -205,6 +217,12 @@ async function bootstrapApp(): Promise<void> {
       lineNumber: selected.lineNumber,
       speedKmh: selected.tram.speedMps * 3.6,
       speedLimitKmh: speedLimitMps * 3.6,
+      elevationMetersNhn: selected.currentElevationMetersNhn,
+      gradePercent: selected.currentGradePercent,
+      cameraGroundElevationNhn: elevationGrid.sampleElevationMetersNhn(
+        camSnap.targetX,
+        camSnap.targetZ,
+      ),
       throttleActive: modeState.manualThrottle > 0,
       brakeActive: modeState.manualServiceBrake > 0,
       emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
@@ -229,6 +247,7 @@ async function bootstrapApp(): Promise<void> {
         totalDisposedCount: 0,
       },
       activeTrafficCars: trafficSim.cars.length,
+      activeTramsCount: fleet.getActiveUnitCount(),
       visibleTramsCount,
       fleet: fleet.units.map((u) => {
         const snap = fleet.getTripSnapshot(u);
@@ -239,6 +258,8 @@ async function bootstrapApp(): Promise<void> {
           lineNumber: u.lineNumber,
           lineColor: u.lineColor,
           routeName: u.route.name,
+          isPeakReinforcement: u.isPeakReinforcement,
+          inService: u.inService,
           speedKmh: u.tram.speedMps * 3.6,
           nextStopName: snap.nextStopName,
           plannedArrivalSeconds: nextStop?.plannedArrivalSeconds ?? simClock.timeOfDaySeconds,
@@ -406,6 +427,7 @@ async function bootstrapApp(): Promise<void> {
     },
     onSetServiceDayType: (dayType) => {
       serviceDayType = dayType;
+      fleet.step(simClock.timeOfDaySeconds, 0, undefined, serviceDayType);
       pushTramHud();
     },
     onDriverThrottleToggle: () => {
@@ -446,7 +468,7 @@ async function bootstrapApp(): Promise<void> {
 
   hud.syncSettingsInputs(userSettings);
   hud.setCityInfo(
-    tileManifest.attribution,
+    `${tileManifest.attribution} • Elevation: Mapzen/Tilezen (EU-DEM/SRTM)`,
     tileManifest.stats.totalBuildings,
     tileManifest.stats.totalRoads,
     tileManifest.stats.tileCount,
@@ -580,20 +602,23 @@ async function bootstrapApp(): Promise<void> {
     const camSnap = cameraController.getSnapshot();
 
     tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ);
-    lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ);
+    const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
+    lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
 
     for (const unit of fleet.units) {
       const vis = tramVisuals.get(unit.id);
       if (!vis) continue;
-      const inRange = isWithinVisualRange(
-        unit.lastPose.x,
-        unit.lastPose.z,
-        camSnap.targetX,
-        camSnap.targetZ,
-      );
+      const inRange =
+        unit.inService &&
+        isWithinVisualRange(
+          unit.lastPose.x,
+          unit.lastPose.z,
+          camSnap.targetX,
+          camSnap.targetZ,
+        );
       vis.setVisible(inRange);
       if (inRange) {
-        vis.setPose(unit.lastPose);
+        vis.setPose(unit.lastPose, unit.currentLocalY, unit.currentPitchRad);
       }
     }
 

@@ -35,6 +35,7 @@ export class LightingController {
   private readonly emissiveTargets: NightEmissiveTarget[] = [];
   private readonly onModeChange?: (mode: LightingMode) => void;
   private focusX = 0;
+  private focusY = 0;
   private focusZ = 0;
 
   public constructor(
@@ -89,16 +90,20 @@ export class LightingController {
     this.applyEmissiveTargets(sampleBlendedLighting(this.state.nightBlend).nightEmissiveFactor);
   }
 
-  public setShadowFocus(xMeters: number, zMeters: number): void {
-    if (Math.hypot(xMeters - this.focusX, zMeters - this.focusZ) < 40) {
+  public setShadowFocus(xMeters: number, zMeters: number, yMeters = 0): void {
+    if (
+      Math.hypot(xMeters - this.focusX, zMeters - this.focusZ) < 40 &&
+      Math.abs(yMeters - this.focusY) < 8
+    ) {
       return;
     }
     this.focusX = xMeters;
+    this.focusY = yMeters;
     this.focusZ = zMeters;
     const dir = this.sunLight.direction;
     this.sunLight.position.set(
       this.focusX - dir.x * 420,
-      -dir.y * 420,
+      this.focusY - dir.y * 420,
       this.focusZ - dir.z * 420,
     );
   }
@@ -136,7 +141,7 @@ export class LightingController {
     this.sunLight.direction.copyFrom(dir);
     this.sunLight.position.set(
       this.focusX - dir.x * 420,
-      -dir.y * 420,
+      this.focusY - dir.y * 420,
       this.focusZ - dir.z * 420,
     );
     this.sunLight.diffuse.set(preset.sunColor.r, preset.sunColor.g, preset.sunColor.b);

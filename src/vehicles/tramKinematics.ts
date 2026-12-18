@@ -169,6 +169,7 @@ export function stepTramKinematics(
   simDeltaSeconds: number,
   manualInput?: ManualDriveInput,
   blockedAheadMeters: number | null = null,
+  trackGradeRatio = 0,
 ): TrackPose {
   const currentSeg = graph.getSegment(tram.segmentId);
   if (!currentSeg) {
@@ -176,6 +177,8 @@ export function stepTramKinematics(
   }
 
   const speedLimitMps = Math.min(tram.spec.maxSpeedMps, currentSeg.maxSpeedMps);
+  // Real slope gravitational resistance along direction of travel (clamped so trams safely conquer Gera hills)
+  const gradeAccelMps2 = Math.max(-0.5, Math.min(0.5, -9.81 * trackGradeRatio * 0.5));
 
   if (simDeltaSeconds > 0 && tram.operatingMode !== 'disabled') {
     const doorsBlocked = tram.doorState !== 'closed';
@@ -207,9 +210,10 @@ export function stepTramKinematics(
         );
       } else if (throttle > 0) {
         if (tram.speedMps < speedLimitMps) {
+          const effAccel = Math.max(0.25, tram.spec.accelerationMps2 * throttle + gradeAccelMps2);
           tram.speedMps = Math.min(
             speedLimitMps,
-            tram.speedMps + tram.spec.accelerationMps2 * throttle * simDeltaSeconds,
+            tram.speedMps + effAccel * simDeltaSeconds,
           );
         } else {
           // Gently enforce track speed limit if entering a slower zone
@@ -219,9 +223,13 @@ export function stepTramKinematics(
           );
         }
       } else {
-        // Gentle rolling resistance coasting deceleration (~0.12 m/s^2)
-        const coastDecel = tram.speedMps > speedLimitMps ? tram.spec.serviceBrakeMps2 : 0.12;
-        tram.speedMps = Math.max(0, tram.speedMps - coastDecel * simDeltaSeconds);
+        // Gentle rolling resistance + terrain slope coasting
+        const coastNetAccel =
+          tram.speedMps > speedLimitMps ? -tram.spec.serviceBrakeMps2 : -0.12 + gradeAccelMps2;
+        tram.speedMps = Math.max(
+          0,
+          Math.min(speedLimitMps, tram.speedMps + coastNetAccel * simDeltaSeconds),
+        );
       }
     } else {
       // Automatic or stopped mode
@@ -254,9 +262,10 @@ export function stepTramKinematics(
       }
 
       if (tram.speedMps < effectiveTargetSpeed) {
+        const effAccel = Math.max(0.45, tram.spec.accelerationMps2 + gradeAccelMps2);
         tram.speedMps = Math.min(
           effectiveTargetSpeed,
-          tram.speedMps + tram.spec.accelerationMps2 * simDeltaSeconds,
+          tram.speedMps + effAccel * simDeltaSeconds,
         );
       } else if (tram.speedMps > effectiveTargetSpeed) {
         tram.speedMps = Math.max(

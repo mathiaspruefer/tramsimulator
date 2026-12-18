@@ -545,6 +545,12 @@ body,
   border: 1px solid rgba(209, 174, 114, 0.16);
 }
 
+.fleet-row-btn.is-standby,
+.timetable-table tr.is-standby-row {
+  opacity: 0.56;
+  font-style: italic;
+}
+
 /* Responsive layout for smaller desktop screens (1440x900, 1280x720) */
 @media (max-width: 1440px) {
   #hud-mode-panel {

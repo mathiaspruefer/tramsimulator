@@ -5,13 +5,13 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { QualityPreset } from '../saveLoad/saveGameSchema';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { ElevationGrid } from '../world/elevationGrid';
 import type {
   AreaCategory,
   BuildingCategory,
@@ -52,7 +52,12 @@ class TileMeshBatchBuilder {
   public readonly uvs: number[] = [];
   public readonly indices: number[] = [];
 
-  public addUpwardPolygon(flatRing: readonly number[], yMeters: number, uvScale = 0.05): void {
+  public addUpwardPolygon(
+    flatRing: readonly number[],
+    yMeters: number,
+    uvScale = 0.05,
+    elevationGrid?: ElevationGrid,
+  ): void {
     const rawPts: Point2D[] = [];
     for (let i = 0; i < flatRing.length; i += 2) {
       rawPts.push({ x: flatRing[i]!, z: flatRing[i + 1]! });
@@ -64,7 +69,8 @@ class TileMeshBatchBuilder {
 
     const baseVertex = this.positions.length / 3;
     for (const pt of ccw) {
-      this.positions.push(pt.x, yMeters, pt.z);
+      const y = elevationGrid ? elevationGrid.sampleLocalY(pt.x, pt.z) + yMeters : yMeters;
+      this.positions.push(pt.x, y, pt.z);
       this.normals.push(0, 1, 0);
       this.uvs.push(pt.x * uvScale, pt.z * uvScale);
     }
@@ -104,7 +110,13 @@ class TileMeshBatchBuilder {
     }
   }
 
-  public addRibbon(flatPoints: readonly number[], widthMeters: number, yMeters: number): void {
+  public addRibbon(
+    flatPoints: readonly number[],
+    widthMeters: number,
+    yOffsetMeters: number,
+    elevationGrid?: ElevationGrid,
+    maxSubdivStepMeters = 28,
+  ): void {
     const halfW = widthMeters * 0.5;
     const count = flatPoints.length / 2;
     if (count < 2) return;
@@ -124,21 +136,41 @@ class TileMeshBatchBuilder {
       const px = (-dz / len) * halfW;
       const pz = (dx / len) * halfW;
 
-      const ax = x0 - ex;
-      const az = z0 - ez;
-      const bx = x1 + ex;
-      const bz = z1 + ez;
+      const startX = x0 - ex;
+      const startZ = z0 - ez;
+      const endX = x1 + ex;
+      const endZ = z1 + ez;
+      const totalSpan = Math.hypot(endX - startX, endZ - startZ);
+      const steps = elevationGrid ? Math.max(1, Math.ceil(totalSpan / maxSubdivStepMeters)) : 1;
 
-      const baseIdx = this.positions.length / 3;
-      this.positions.push(
-        ax + px, yMeters, az + pz,
-        ax - px, yMeters, az - pz,
-        bx - px, yMeters, bz - pz,
-        bx + px, yMeters, bz + pz,
-      );
-      this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      this.uvs.push(0, 0, 1, 0, 1, len / widthMeters, 0, len / widthMeters);
-      this.indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx, baseIdx + 2, baseIdx + 3);
+      for (let s = 0; s < steps; s++) {
+        const t0 = s / steps;
+        const t1 = (s + 1) / steps;
+        const ax = startX + (endX - startX) * t0;
+        const az = startZ + (endZ - startZ) * t0;
+        const bx = startX + (endX - startX) * t1;
+        const bz = startZ + (endZ - startZ) * t1;
+
+        const v0x = ax + px;
+        const v0z = az + pz;
+        const v1x = ax - px;
+        const v1z = az - pz;
+        const v2x = bx - px;
+        const v2z = bz - pz;
+        const v3x = bx + px;
+        const v3z = bz + pz;
+
+        const y0 = elevationGrid ? elevationGrid.sampleLocalY(v0x, v0z) + yOffsetMeters : yOffsetMeters;
+        const y1 = elevationGrid ? elevationGrid.sampleLocalY(v1x, v1z) + yOffsetMeters : yOffsetMeters;
+        const y2 = elevationGrid ? elevationGrid.sampleLocalY(v2x, v2z) + yOffsetMeters : yOffsetMeters;
+        const y3 = elevationGrid ? elevationGrid.sampleLocalY(v3x, v3z) + yOffsetMeters : yOffsetMeters;
+
+        const baseIdx = this.positions.length / 3;
+        this.positions.push(v0x, y0, v0z, v1x, y1, v1z, v2x, y2, v2z, v3x, y3, v3z);
+        this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+        this.uvs.push(0, t0 * (len / widthMeters), 1, t0 * (len / widthMeters), 1, t1 * (len / widthMeters), 0, t1 * (len / widthMeters));
+        this.indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx, baseIdx + 2, baseIdx + 3);
+      }
     }
   }
 
@@ -227,24 +259,114 @@ function createTerrainTexture(scene: Scene): DynamicTexture {
   const tex = new DynamicTexture('gera_full_terrain_tex', size, scene, true);
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
 
-  ctx.fillStyle = '#8d8776';
+  // Neutral bright base so per-vertex hypsometric elevation tinting shines naturally
+  ctx.fillStyle = '#ece9e1';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 1400; i++) {
     const x = (i * 197 + 37) % size;
     const y = (i * 353 + 71) % size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,230,0.032)' : 'rgba(35,32,26,0.038)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,252,240,0.045)' : 'rgba(40,36,28,0.045)';
     ctx.fillRect(x, y, 2 + (i % 4), 2 + ((i * 3) % 4));
   }
-  ctx.strokeStyle = 'rgba(220, 195, 145, 0.16)';
+  ctx.strokeStyle = 'rgba(180, 160, 120, 0.16)';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, size - 2, size - 2);
 
   tex.update();
   tex.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
   tex.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
-  tex.uScale = 36; // 18,000 m / 500 m = 36 tile cells
-  tex.vScale = 36;
   return tex;
+}
+
+/**
+ * Builds the continuous 3D contoured Gera terrain mesh (125 m DEM grid)
+ * with smooth central-difference normals and classic-RTS hypsometric valley/upland tinting.
+ */
+function buildGeraTerrainMesh(
+  scene: Scene,
+  elevationGrid: ElevationGrid,
+  material: StandardMaterial,
+): Mesh {
+  const { minX, minZ, cellSizeMeters, cols, rows } = elevationGrid.dataset;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const colors = new Float32Array(vertCount * 4);
+  const indices: number[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const z = minZ + r * cellSizeMeters;
+    for (let c = 0; c < cols; c++) {
+      const x = minX + c * cellSizeMeters;
+      const idx = r * cols + c;
+      const y = elevationGrid.sampleLocalY(x, z);
+
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = z;
+
+      const yL = elevationGrid.sampleLocalY(x - cellSizeMeters, z);
+      const yR = elevationGrid.sampleLocalY(x + cellSizeMeters, z);
+      const yD = elevationGrid.sampleLocalY(x, z - cellSizeMeters);
+      const yU = elevationGrid.sampleLocalY(x, z + cellSizeMeters);
+      const dhdx = (yR - yL) / (2 * cellSizeMeters);
+      const dhdz = (yU - yD) / (2 * cellSizeMeters);
+      const nLen = Math.hypot(-dhdx, 1, -dhdz);
+      normals[idx * 3] = -dhdx / nLen;
+      normals[idx * 3 + 1] = 1 / nLen;
+      normals[idx * 3 + 2] = -dhdz / nLen;
+
+      // Align 500 m texture grid cells 1:1 with the 500 m spatial tile system
+      uvs[idx * 2] = x / 500;
+      uvs[idx * 2 + 1] = z / 500;
+
+      // Subtle classic-RTS hypsometric tint: Elster valley sage -> central stone -> upland hills
+      const slopeShade = Math.max(0.84, 1.0 - Math.hypot(dhdx, dhdz) * 0.9);
+      let cr = 0.62;
+      let cg = 0.6;
+      let cb = 0.51;
+      if (y < -2) {
+        const t = Math.min(1, (-2 - y) / 14);
+        cr = 0.62 - 0.1 * t;
+        cg = 0.6 - 0.02 * t;
+        cb = 0.51 - 0.05 * t;
+      } else if (y > 12) {
+        const t = Math.min(1, (y - 12) / 55);
+        cr = 0.62 + 0.04 * t;
+        cg = 0.6 + 0.02 * t;
+        cb = 0.51 - 0.06 * t;
+      }
+      colors[idx * 4] = cr * slopeShade;
+      colors[idx * 4 + 1] = cg * slopeShade;
+      colors[idx * 4 + 2] = cb * slopeShade;
+      colors[idx * 4 + 3] = 1.0;
+    }
+  }
+
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) {
+      const i00 = r * cols + c;
+      const i10 = r * cols + (c + 1);
+      const i11 = (r + 1) * cols + (c + 1);
+      const i01 = (r + 1) * cols + c;
+      // CCW in XZ facing +Y (matching ElevationGrid barycentric diagonal i00 -> i11)
+      indices.push(i00, i10, i11, i00, i11, i01);
+    }
+  }
+
+  const mesh = new Mesh('gera_m8_contoured_terrain', scene);
+  const vData = new VertexData();
+  vData.positions = positions;
+  vData.normals = normals;
+  vData.uvs = uvs;
+  vData.colors = colors;
+  vData.indices = indices;
+  vData.applyToMesh(mesh);
+  mesh.material = material;
+  mesh.receiveShadows = true;
+  mesh.freezeWorldMatrix();
+  return mesh;
 }
 
 function extractTrafficRoadsFromTile(tile: CityTileData): TrafficRoadPath[] {
@@ -277,6 +399,7 @@ export class CityTileStreamer {
   private readonly scene: Scene;
   private readonly lighting: LightingController;
   private readonly manifest: GeraTileManifest;
+  private readonly elevationGrid: ElevationGrid;
   private readonly config: TileStreamingConfig;
   private readonly trafficSim: RoadTrafficSimulation;
 
@@ -311,11 +434,13 @@ export class CityTileStreamer {
     lighting: LightingController,
     manifest: GeraTileManifest,
     trafficSim: RoadTrafficSimulation,
+    elevationGrid: ElevationGrid,
     config: TileStreamingConfig = DEFAULT_TILE_STREAMING_CONFIG,
   ) {
     this.scene = scene;
     this.lighting = lighting;
     this.manifest = manifest;
+    this.elevationGrid = elevationGrid;
     this.trafficSim = trafficSim;
     this.config = { ...config, tileSizeMeters: manifest.tileSizeMeters };
     this.activeConfig = { ...this.config };
@@ -325,22 +450,21 @@ export class CityTileStreamer {
       this.availableCoords.set(t.key, { tx: t.tx, tz: t.tz });
     }
 
-    // 1. Base 18 km x 18 km terrain ground
+    // 1. Continuous 3D contoured Gera terrain mesh (125 m real DEM elevation grid)
     const terrainTex = createTerrainTexture(scene);
     this.sharedTextures.push(terrainTex);
-    const ground = CreateGround('gera_m6_terrain_base', { width: 18000, height: 18000, subdivisions: 2 }, scene);
-    ground.receiveShadows = true;
-    const groundMat = new StandardMaterial('gera_m6_terrain_mat', scene);
+    const groundMat = new StandardMaterial('gera_m8_terrain_mat', scene);
     groundMat.diffuseTexture = terrainTex;
+    groundMat.diffuseColor = Color3.White();
     groundMat.specularColor = new Color3(0.03, 0.03, 0.03);
-    ground.material = groundMat;
     this.sharedMaterials.push(groundMat);
+    const ground = buildGeraTerrainMesh(scene, elevationGrid, groundMat);
     this.staticMeshes.push(ground);
 
-    // 2. Official Gera municipal boundary cartographic ribbon (AGS 16052000)
+    // 2. Official Gera municipal boundary cartographic ribbon (AGS 16052000), draped on terrain
     const boundaryBatch = new TileMeshBatchBuilder();
     for (const seg of manifest.municipalBoundary) {
-      boundaryBatch.addRibbon(seg, 14, 0.03);
+      boundaryBatch.addRibbon(seg, 14, 0.25, elevationGrid, 60);
     }
     const boundaryMat = new StandardMaterial('gera_municipal_boundary_mat', scene);
     boundaryMat.diffuseColor = new Color3(0.76, 0.62, 0.34);
@@ -628,10 +752,11 @@ export class CityTileStreamer {
         continue;
       }
       for (const b of t.lod1Blocks) {
+        const groundY = this.elevationGrid.sampleLocalY(b.x, b.z);
         const mat = Matrix.Compose(
-          new Vector3(b.w, b.h, b.d),
+          new Vector3(b.w, b.h + 2.0, b.d),
           identityRot,
-          new Vector3(b.x, b.h * 0.5, b.z),
+          new Vector3(b.x, groundY + b.h * 0.5 - 1.0, b.z),
         );
         mat.copyToArray(matrices, matrices.length);
       }
@@ -692,15 +817,16 @@ export class CityTileStreamer {
         for (const [tx, tz] of candidates) {
           if (trunkMats.length / 16 >= maxTrees) break;
           const scale = 0.85 + ((Math.abs(Math.round(tx * 7 + tz * 13)) % 45) / 100);
+          const groundY = this.elevationGrid.sampleLocalY(tx, tz);
           Matrix.Compose(
             new Vector3(scale, scale, scale),
             idRot,
-            new Vector3(tx, 1.3 * scale, tz),
+            new Vector3(tx, groundY + 1.3 * scale, tz),
           ).copyToArray(trunkMats, trunkMats.length);
           Matrix.Compose(
             new Vector3(scale, scale * 1.15, scale),
             idRot,
-            new Vector3(tx, 4.1 * scale, tz),
+            new Vector3(tx, groundY + 4.1 * scale, tz),
           ).copyToArray(canopyMats, canopyMats.length);
         }
       }
@@ -718,10 +844,13 @@ export class CityTileStreamer {
           accum += segLen;
           if (accum >= 45 && lampMats.length / 16 < maxLamps) {
             accum = 0;
+            const mx = (x0 + x1) * 0.5;
+            const mz = (z0 + z1) * 0.5;
+            const groundY = this.elevationGrid.sampleLocalY(mx, mz);
             Matrix.Compose(
               Vector3.OneReadOnly,
               flatDiscRot,
-              new Vector3((x0 + x1) * 0.5, 0.165, (z0 + z1) * 0.5),
+              new Vector3(mx, groundY + 0.25, mz),
             ).copyToArray(lampMats, lampMats.length);
           }
         }
@@ -756,11 +885,11 @@ export class CityTileStreamer {
       plaza: new TileMeshBatchBuilder(),
     };
     for (const a of tile.areas) {
-      const y = a.c === 'park' ? 0.04 : a.c === 'water' ? 0.06 : 0.07;
-      areaBatches[a.c].addUpwardPolygon(a.ring, y);
+      const y = a.c === 'park' ? 0.08 : a.c === 'water' ? 0.1 : 0.11;
+      areaBatches[a.c].addUpwardPolygon(a.ring, y, 0.05, this.elevationGrid);
     }
     for (const w of tile.waterways) {
-      areaBatches.water.addRibbon(w.points, w.widthMeters, 0.065);
+      areaBatches.water.addRibbon(w.points, w.widthMeters, 0.11, this.elevationGrid, 28);
     }
     for (const cat of ['park', 'water', 'plaza'] as const) {
       const mesh = areaBatches[cat].buildMesh(`t_${tile.key}_area_${cat}`, this.scene, this.areaMats[cat]);
@@ -778,14 +907,14 @@ export class CityTileStreamer {
       arterial: new TileMeshBatchBuilder(),
     };
     const roadHeights: Record<RoadCategory, number> = {
-      footway: 0.08,
-      pedestrian: 0.1,
-      local: 0.12,
-      arterial: 0.15,
+      footway: 0.13,
+      pedestrian: 0.15,
+      local: 0.17,
+      arterial: 0.2,
     };
     for (const r of tile.roads) {
       if (lod === 2 && r.c === 'footway') continue; // Skip tiny footpaths in medium LOD 2
-      roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c]);
+      roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c], this.elevationGrid, 26);
     }
     for (const cat of ['footway', 'pedestrian', 'local', 'arterial'] as const) {
       const mesh = roadBatches[cat].buildMesh(`t_${tile.key}_road_${cat}`, this.scene, this.roadMats[cat]);
@@ -811,10 +940,11 @@ export class CityTileStreamer {
       };
 
       for (const b of tile.buildings) {
-        wallBatches[b.c].addExtrudedWalls(b.ring, 0, b.h);
+        const { foundationY, eaveY } = this.computeBuildingElevationRange(b.ring, b.h);
+        wallBatches[b.c].addExtrudedWalls(b.ring, foundationY, eaveY - foundationY);
         const capH = b.r === 'flat' ? 0.3 : 1.05;
-        roofBatches[b.r].addExtrudedWalls(b.ring, b.h, capH);
-        roofBatches[b.r].addUpwardPolygon(b.ring, b.h + capH, 0.08);
+        roofBatches[b.r].addExtrudedWalls(b.ring, eaveY, capH);
+        roofBatches[b.r].addUpwardPolygon(b.ring, eaveY + capH, 0.08);
       }
 
       for (const cat of ['landmark', 'commercial', 'residential', 'civic', 'auxiliary'] as const) {
@@ -838,8 +968,9 @@ export class CityTileStreamer {
       const wallBatch = new TileMeshBatchBuilder();
       const roofBatch = new TileMeshBatchBuilder();
       for (const b of tile.buildings) {
-        wallBatch.addExtrudedWalls(b.ring, 0, b.h);
-        roofBatch.addUpwardPolygon(b.ring, b.h, 0.05);
+        const { foundationY, eaveY } = this.computeBuildingElevationRange(b.ring, b.h);
+        wallBatch.addExtrudedWalls(b.ring, foundationY, eaveY - foundationY);
+        roofBatch.addUpwardPolygon(b.ring, eaveY, 0.05);
       }
       const wMesh = wallBatch.buildMesh(`t_${tile.key}_lod2_walls`, this.scene, this.lod2WallMat);
       if (wMesh) meshes.push(wMesh);
@@ -848,5 +979,27 @@ export class CityTileStreamer {
     }
 
     return meshes;
+  }
+
+  private computeBuildingElevationRange(
+    ring: readonly number[],
+    heightMeters: number,
+  ): { readonly foundationY: number; readonly eaveY: number } {
+    let minY = Infinity;
+    let sumY = 0;
+    let count = 0;
+    for (let i = 0; i < ring.length; i += 2) {
+      const y = this.elevationGrid.sampleLocalY(ring[i]!, ring[i + 1]!);
+      if (y < minY) minY = y;
+      sumY += y;
+      count++;
+    }
+    const avgY = count > 0 ? sumY / count : 0;
+    const baseMin = count > 0 ? minY : 0;
+    // Sink foundation skirt 2.2 m below lowest corner so zero buildings float on hillsides
+    return {
+      foundationY: baseMin - 2.2,
+      eaveY: avgY + heightMeters,
+    };
   }
 }

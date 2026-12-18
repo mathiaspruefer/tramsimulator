@@ -18327,6 +18327,604 @@
         "3"
       ],
       "osmRef": "node/413371621"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_413371620",
+      "name": "Bieblach-Ost",
+      "segmentId": "ts_303397215_0",
+      "distanceAlongSegmentMeters": 0,
+      "x": 1347.24,
+      "z": 2359.81,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413371620"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_408185869",
+      "name": "Ernst-Abbe-Straße",
+      "segmentId": "ts_303397252_0",
+      "distanceAlongSegmentMeters": 33.73,
+      "x": 1032.81,
+      "z": 2363.23,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/408185869"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_367753008",
+      "name": "Hilde-Coppi-Straße",
+      "segmentId": "ts_303397252_0",
+      "distanceAlongSegmentMeters": 331.05,
+      "x": 783.01,
+      "z": 2524.46,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/367753008"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_413371619",
+      "name": "Heidecksburgstraße",
+      "segmentId": "ts_1334175319_0",
+      "distanceAlongSegmentMeters": 84.92,
+      "x": 373.26,
+      "z": 2729.44,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413371619"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_397458696",
+      "name": "Duale Hochschule",
+      "segmentId": "ts_1334180176_0",
+      "distanceAlongSegmentMeters": 46.44,
+      "x": -593.22,
+      "z": 2636.56,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/397458696"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_413348867",
+      "name": "Tinz",
+      "segmentId": "ts_321641625_0",
+      "distanceAlongSegmentMeters": 15.1,
+      "x": -500.82,
+      "z": 2174.95,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413348867"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_255152715",
+      "name": "Grüner Weg",
+      "segmentId": "ts_303397223_0",
+      "distanceAlongSegmentMeters": 75.78,
+      "x": -230.16,
+      "z": 1833.99,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/255152715"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_254992343",
+      "name": "Straße des Bergmanns",
+      "segmentId": "ts_1334180185_0",
+      "distanceAlongSegmentMeters": 50.92,
+      "x": 17.9,
+      "z": 1489.53,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/254992343"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_3284700732",
+      "name": "Herderstraße/Stadtarchiv",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 647.66,
+      "x": 174.85,
+      "z": 785.79,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3284700732"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_2273730239",
+      "name": "Friedrich-Engels-Straße",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 1021.16,
+      "x": 256.34,
+      "z": 421.29,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730239"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_2273730267",
+      "name": "Leipziger Straße/Metropol",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 1474.57,
+      "x": 376.58,
+      "z": -14.46,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730267"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_2168749049",
+      "name": "Sorge/Markt",
+      "segmentId": "ts_358319174_0",
+      "distanceAlongSegmentMeters": 130.59,
+      "x": 290.49,
+      "z": -275.16,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2168749049"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_5051630183",
+      "name": "Heinrichstraße",
+      "segmentId": "ts_186733160_0",
+      "distanceAlongSegmentMeters": 76.36,
+      "x": 1,
+      "z": -488.82,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/5051630183"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_509658869",
+      "name": "Südbahnhof",
+      "segmentId": "ts_1334183378_0",
+      "distanceAlongSegmentMeters": 35.32,
+      "x": -195.35,
+      "z": -859.79,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/509658869"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_2273730279",
+      "name": "An der Spielwiese",
+      "segmentId": "ts_303397267_0",
+      "distanceAlongSegmentMeters": 44.94,
+      "x": -424.3,
+      "z": -1124.28,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730279"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_2332744440",
+      "name": "Oststraße",
+      "segmentId": "ts_494466715_0",
+      "distanceAlongSegmentMeters": 66.08,
+      "x": -382.62,
+      "z": -1616.99,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2332744440"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_323106572",
+      "name": "Südfriedhof",
+      "segmentId": "ts_494466715_0",
+      "distanceAlongSegmentMeters": 443.83,
+      "x": -362.5,
+      "z": -1994.06,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/323106572"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_4791475807",
+      "name": "Schenkendorfstraße",
+      "segmentId": "ts_494466715_0",
+      "distanceAlongSegmentMeters": 818.3,
+      "x": -350.35,
+      "z": -2368.32,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/4791475807"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_21991067",
+      "name": "Keplerstraße",
+      "segmentId": "ts_494466715_0",
+      "distanceAlongSegmentMeters": 1315.04,
+      "x": -334.2,
+      "z": -2864.8,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/21991067"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_1042925165",
+      "name": "Fußgängerbrücke",
+      "segmentId": "ts_1463795181_0",
+      "distanceAlongSegmentMeters": 61.52,
+      "x": -393.06,
+      "z": -3445.95,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1042925165"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_1042925201",
+      "name": "Lusan/Laune",
+      "segmentId": "ts_90415231_0",
+      "distanceAlongSegmentMeters": 610.35,
+      "x": -951.53,
+      "z": -3818.89,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1042925201"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_1042925190",
+      "name": "Zeulenrodaer Straße",
+      "segmentId": "ts_321722719_0",
+      "distanceAlongSegmentMeters": 233.87,
+      "x": -1006.11,
+      "z": -4137.01,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1042925190"
+    },
+    {
+      "id": "stop_line3_bieblach_bruete_290609941",
+      "name": "Lusan/Brüte",
+      "segmentId": "ts_765161144_0",
+      "distanceAlongSegmentMeters": 93.34,
+      "x": -976.94,
+      "z": -4435.36,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/290609941"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_290609930",
+      "name": "Lusan/Brüte",
+      "segmentId": "ts_765161143_0",
+      "distanceAlongSegmentMeters": 0,
+      "x": -940.18,
+      "z": -4431.76,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/290609930"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_321630836",
+      "name": "Zeulenrodaer Straße",
+      "segmentId": "ts_4099823_0",
+      "distanceAlongSegmentMeters": 271.81,
+      "x": -1005.58,
+      "z": -4103.98,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/321630836"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_21991161",
+      "name": "Lusan/Laune",
+      "segmentId": "ts_321722718_0",
+      "distanceAlongSegmentMeters": 58.36,
+      "x": -923.99,
+      "z": -3804.55,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/21991161"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_21991111",
+      "name": "Fußgängerbrücke",
+      "segmentId": "ts_1173012825_0",
+      "distanceAlongSegmentMeters": 46.23,
+      "x": -358.61,
+      "z": -3435.21,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/21991111"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_3285007202",
+      "name": "Keplerstraße",
+      "segmentId": "ts_303397266_0",
+      "distanceAlongSegmentMeters": 291.58,
+      "x": -328,
+      "z": -2933.42,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3285007202"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_4801015768",
+      "name": "Schenkendorfstraße",
+      "segmentId": "ts_303397266_0",
+      "distanceAlongSegmentMeters": 691.96,
+      "x": -341.52,
+      "z": -2533.27,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/4801015768"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1974833882",
+      "name": "Südfriedhof",
+      "segmentId": "ts_303397266_0",
+      "distanceAlongSegmentMeters": 1108.89,
+      "x": -353.57,
+      "z": -2116.52,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1974833882"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_2332744441",
+      "name": "Oststraße",
+      "segmentId": "ts_303397266_0",
+      "distanceAlongSegmentMeters": 1586.44,
+      "x": -376.97,
+      "z": -1639.63,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2332744441"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_3077537314",
+      "name": "An der Spielwiese",
+      "segmentId": "ts_1334183380_0",
+      "distanceAlongSegmentMeters": 49.25,
+      "x": -424.19,
+      "z": -1089.66,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3077537314"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1974821978",
+      "name": "Südbahnhof",
+      "segmentId": "ts_1334183377_0",
+      "distanceAlongSegmentMeters": 31.72,
+      "x": -185.13,
+      "z": -839.92,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1974821978"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_2273730257",
+      "name": "Heinrichstraße",
+      "segmentId": "ts_186733159_1",
+      "distanceAlongSegmentMeters": 140.61,
+      "x": 39.05,
+      "z": -457.13,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730257"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_413333365",
+      "name": "Sorge/Markt",
+      "segmentId": "ts_186665767_0",
+      "distanceAlongSegmentMeters": 36.4,
+      "x": 270.24,
+      "z": -292.75,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413333365"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_255856498",
+      "name": "Leipziger Straße/Metropol",
+      "segmentId": "ts_1501829718_0",
+      "distanceAlongSegmentMeters": 42.51,
+      "x": 365.54,
+      "z": 17.12,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/255856498"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_2273730243",
+      "name": "Friedrich-Engels-Straße",
+      "segmentId": "ts_303397255_0",
+      "distanceAlongSegmentMeters": 338.26,
+      "x": 253.22,
+      "z": 450.38,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730243"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_3284700739",
+      "name": "Herderstraße/Stadtarchiv",
+      "segmentId": "ts_303397255_0",
+      "distanceAlongSegmentMeters": 709.71,
+      "x": 171.59,
+      "z": 812.74,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3284700739"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1974017975",
+      "name": "Straße des Bergmanns",
+      "segmentId": "ts_1334180186_1",
+      "distanceAlongSegmentMeters": 51.19,
+      "x": 12.99,
+      "z": 1525.03,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1974017975"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_3283946268",
+      "name": "Grüner Weg",
+      "segmentId": "ts_303397225_0",
+      "distanceAlongSegmentMeters": 358.21,
+      "x": -248.52,
+      "z": 1859.96,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3283946268"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1974018009",
+      "name": "Tinz",
+      "segmentId": "ts_1334180179_0",
+      "distanceAlongSegmentMeters": 71.28,
+      "x": -510.07,
+      "z": 2202.05,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1974018009"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1974002400",
+      "name": "Duale Hochschule",
+      "segmentId": "ts_1334180177_0",
+      "distanceAlongSegmentMeters": 64.58,
+      "x": -597.62,
+      "z": 2666.73,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1974002400"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_1973985627",
+      "name": "Heidecksburgstraße",
+      "segmentId": "ts_1334175318_0",
+      "distanceAlongSegmentMeters": 75.95,
+      "x": 407.03,
+      "z": 2715.09,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/1973985627"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_3155450342",
+      "name": "Hilde-Coppi-Straße",
+      "segmentId": "ts_303397247_0",
+      "distanceAlongSegmentMeters": 376.97,
+      "x": 781,
+      "z": 2521.38,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3155450342"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_2050001963",
+      "name": "Ernst-Abbe-Straße",
+      "segmentId": "ts_321639313_0",
+      "distanceAlongSegmentMeters": 48.98,
+      "x": 1059.47,
+      "z": 2342.72,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2050001963"
+    },
+    {
+      "id": "stop_line3_bruete_bieblach_413371621",
+      "name": "Bieblach-Ost",
+      "segmentId": "ts_321739538_0",
+      "distanceAlongSegmentMeters": 99.28,
+      "x": 1384.44,
+      "z": 2320.35,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413371621"
     }
   ],
   "prototypeRoutes": [
@@ -18337,6 +18935,7 @@
       "name": "Line 1: Untermhaus → Zwötzen",
       "description": "Real GVB Gera Line 1 (Untermhaus → Zwötzen) reconstructed from OSM relation #4673902 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4673902,
       "segmentIds": [
         "ts_303397228_0",
@@ -18417,6 +19016,7 @@
       "name": "Line 1: Zwötzen → Untermhaus",
       "description": "Real GVB Gera Line 1 (Zwötzen → Untermhaus) reconstructed from OSM relation #4673903 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4673903,
       "segmentIds": [
         "ts_332810022_0",
@@ -18501,6 +19101,7 @@
       "name": "Line 2: Bahnhof Zwötzen → Lusan/Zeulsdorf",
       "description": "Real GVB Gera Line 2 (Bahnhof Zwötzen → Lusan/Zeulsdorf) reconstructed from OSM relation #4715493 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4715493,
       "segmentIds": [
         "ts_334138392_0",
@@ -18543,6 +19144,7 @@
       "name": "Line 2: Lusan/Zeulsdorf → Bahnhof Zwötzen",
       "description": "Real GVB Gera Line 2 (Lusan/Zeulsdorf → Bahnhof Zwötzen) reconstructed from OSM relation #4715494 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4715494,
       "segmentIds": [
         "ts_334138390_0",
@@ -18582,6 +19184,7 @@
       "name": "Line 3: Bieblach-Ost → Lusan/Zeulsdorf",
       "description": "Real GVB Gera Line 3 (Bieblach-Ost → Lusan/Zeulsdorf) reconstructed from OSM relation #4715526 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4715526,
       "segmentIds": [
         "ts_303397215_0",
@@ -18682,6 +19285,7 @@
       "name": "Line 3: Lusan/Zeulsdorf → Bieblach-Ost",
       "description": "Real GVB Gera Line 3 (Lusan/Zeulsdorf → Bieblach-Ost) reconstructed from OSM relation #4715527 and verified 2026-12-18.",
       "isPrototype": false,
+      "peakOnly": false,
       "osmRelationId": 4715527,
       "segmentIds": [
         "ts_334138390_0",
@@ -18775,6 +19379,203 @@
         "stop_line3_lusan_bieblach_3155450342",
         "stop_line3_lusan_bieblach_2050001963",
         "stop_line3_lusan_bieblach_413371621"
+      ]
+    },
+    {
+      "id": "line3_bieblach_bruete",
+      "lineNumber": "3",
+      "lineColor": "#c41621",
+      "name": "Line 3: Bieblach-Ost → Lusan/Brüte (Peak)",
+      "description": "Real GVB Gera Line 3 (Bieblach-Ost → Lusan/Brüte (Peak)) reconstructed from OSM relation #10608303 and verified 2026-12-18.",
+      "isPrototype": false,
+      "peakOnly": true,
+      "osmRelationId": 10608303,
+      "segmentIds": [
+        "ts_303397215_0",
+        "ts_303397252_0",
+        "ts_1334175319_0",
+        "ts_34327826_0",
+        "ts_34327827_0",
+        "ts_34327851_0",
+        "ts_321639314_0",
+        "ts_321639317_0",
+        "ts_303397210_0",
+        "ts_303397210_1",
+        "ts_34327885_0",
+        "ts_186665766_0",
+        "ts_1334180176_0",
+        "ts_303397248_0",
+        "ts_1334180178_0",
+        "ts_321641630_0",
+        "ts_321641625_0",
+        "ts_1334180180_0",
+        "ts_1334180181_0",
+        "ts_303397223_0",
+        "ts_303397293_0",
+        "ts_1334180183_0",
+        "ts_1334180185_0",
+        "ts_1334180185_1",
+        "ts_303397245_0",
+        "ts_1334175317_0",
+        "ts_303397234_0",
+        "ts_1334178116_0",
+        "ts_358319174_0",
+        "ts_186665764_0",
+        "ts_141583563_0",
+        "ts_141583562_0",
+        "ts_31114180_0",
+        "ts_303397269_0",
+        "ts_31114181_0",
+        "ts_31114181_1",
+        "ts_186733160_0",
+        "ts_94442523_0",
+        "ts_1334183375_0",
+        "ts_303397297_0",
+        "ts_1334183378_0",
+        "ts_303397294_0",
+        "ts_303397300_0",
+        "ts_94442518_0",
+        "ts_4099838_0",
+        "ts_303397220_0",
+        "ts_303397267_0",
+        "ts_1334183379_0",
+        "ts_494466716_0",
+        "ts_494466715_0",
+        "ts_1495622339_0_r",
+        "ts_1495622340_0",
+        "ts_303397282_0",
+        "ts_1463795181_0",
+        "ts_90415231_0",
+        "ts_321722558_0",
+        "ts_321722719_0",
+        "ts_765161144_0"
+      ],
+      "stopIds": [
+        "stop_line3_bieblach_bruete_413371620",
+        "stop_line3_bieblach_bruete_408185869",
+        "stop_line3_bieblach_bruete_367753008",
+        "stop_line3_bieblach_bruete_413371619",
+        "stop_line3_bieblach_bruete_397458696",
+        "stop_line3_bieblach_bruete_413348867",
+        "stop_line3_bieblach_bruete_255152715",
+        "stop_line3_bieblach_bruete_254992343",
+        "stop_line3_bieblach_bruete_3284700732",
+        "stop_line3_bieblach_bruete_2273730239",
+        "stop_line3_bieblach_bruete_2273730267",
+        "stop_line3_bieblach_bruete_2168749049",
+        "stop_line3_bieblach_bruete_5051630183",
+        "stop_line3_bieblach_bruete_509658869",
+        "stop_line3_bieblach_bruete_2273730279",
+        "stop_line3_bieblach_bruete_2332744440",
+        "stop_line3_bieblach_bruete_323106572",
+        "stop_line3_bieblach_bruete_4791475807",
+        "stop_line3_bieblach_bruete_21991067",
+        "stop_line3_bieblach_bruete_1042925165",
+        "stop_line3_bieblach_bruete_1042925201",
+        "stop_line3_bieblach_bruete_1042925190",
+        "stop_line3_bieblach_bruete_290609941"
+      ]
+    },
+    {
+      "id": "line3_bruete_bieblach",
+      "lineNumber": "3",
+      "lineColor": "#c41621",
+      "name": "Line 3: Lusan/Brüte → Bieblach-Ost (Peak)",
+      "description": "Real GVB Gera Line 3 (Lusan/Brüte → Bieblach-Ost (Peak)) reconstructed from OSM relation #10608302 and verified 2026-12-18.",
+      "isPrototype": false,
+      "peakOnly": true,
+      "osmRelationId": 10608302,
+      "segmentIds": [
+        "ts_765161143_0",
+        "ts_765161143_1",
+        "ts_765161143_2",
+        "ts_4099823_0",
+        "ts_321722720_0",
+        "ts_321722718_0",
+        "ts_1463795180_0",
+        "ts_1173012825_0",
+        "ts_4209664_0",
+        "ts_4209664_1",
+        "ts_186653933_0",
+        "ts_1334183381_0",
+        "ts_1495622339_0",
+        "ts_303397266_0",
+        "ts_494466712_0",
+        "ts_494466714_0",
+        "ts_1334183380_0",
+        "ts_303397221_0",
+        "ts_303397270_0",
+        "ts_186738223_0",
+        "ts_186738224_0",
+        "ts_303397292_0",
+        "ts_303397287_0",
+        "ts_1334183377_0",
+        "ts_517870656_0",
+        "ts_1334183376_0",
+        "ts_303397214_0",
+        "ts_303397214_1",
+        "ts_186733159_0",
+        "ts_186733159_1",
+        "ts_186733161_0",
+        "ts_186733161_1",
+        "ts_303397274_0",
+        "ts_186666835_0",
+        "ts_186666836_0",
+        "ts_186665765_0",
+        "ts_186665767_0",
+        "ts_321737856_0",
+        "ts_1334175316_0",
+        "ts_321737857_0",
+        "ts_1501829718_0",
+        "ts_303397255_0",
+        "ts_1501829719_0",
+        "ts_1334180186_0",
+        "ts_1334180186_1",
+        "ts_1334180184_0",
+        "ts_303397289_0",
+        "ts_303397225_0",
+        "ts_1334180182_0",
+        "ts_1334175320_0",
+        "ts_1334180179_0",
+        "ts_303397246_0",
+        "ts_1334180177_0",
+        "ts_303397271_0",
+        "ts_186657170_0",
+        "ts_186657168_0",
+        "ts_303397259_0",
+        "ts_303397212_0",
+        "ts_186655976_0",
+        "ts_186655977_0",
+        "ts_1334175318_0",
+        "ts_303397247_0",
+        "ts_321639313_0",
+        "ts_303397250_0",
+        "ts_321739538_0"
+      ],
+      "stopIds": [
+        "stop_line3_bruete_bieblach_290609930",
+        "stop_line3_bruete_bieblach_321630836",
+        "stop_line3_bruete_bieblach_21991161",
+        "stop_line3_bruete_bieblach_21991111",
+        "stop_line3_bruete_bieblach_3285007202",
+        "stop_line3_bruete_bieblach_4801015768",
+        "stop_line3_bruete_bieblach_1974833882",
+        "stop_line3_bruete_bieblach_2332744441",
+        "stop_line3_bruete_bieblach_3077537314",
+        "stop_line3_bruete_bieblach_1974821978",
+        "stop_line3_bruete_bieblach_2273730257",
+        "stop_line3_bruete_bieblach_413333365",
+        "stop_line3_bruete_bieblach_255856498",
+        "stop_line3_bruete_bieblach_2273730243",
+        "stop_line3_bruete_bieblach_3284700739",
+        "stop_line3_bruete_bieblach_1974017975",
+        "stop_line3_bruete_bieblach_3283946268",
+        "stop_line3_bruete_bieblach_1974018009",
+        "stop_line3_bruete_bieblach_1974002400",
+        "stop_line3_bruete_bieblach_1973985627",
+        "stop_line3_bruete_bieblach_3155450342",
+        "stop_line3_bruete_bieblach_2050001963",
+        "stop_line3_bruete_bieblach_413371621"
       ]
     }
   ]

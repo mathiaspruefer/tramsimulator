@@ -88,4 +88,20 @@ describe('tramKinematics (Rail-Locked Distance-Along-Segment Movement)', () => {
     }
     expect(computeRouteDistanceMeters(tram, graph)).toBeLessThan(distBeforeReverse);
   });
+
+  it('applies terrain slope resistance uphill without stalling on Gera hills', () => {
+    const flatTram = createTramStateOnRoute('tram_flat', line1.segmentIds);
+    const uphillTram = createTramStateOnRoute('tram_uphill', line1.segmentIds);
+    flatTram.operatingMode = 'manual';
+    uphillTram.operatingMode = 'manual';
+
+    const fullThrottle = { throttle: 1, serviceBrake: 0, emergencyBrake: false };
+    for (let i = 0; i < 40; i++) {
+      stepTramKinematics(flatTram, graph, 0.1, fullThrottle, null, 0);
+      stepTramKinematics(uphillTram, graph, 0.1, fullThrottle, null, 0.06); // +6% uphill grade
+    }
+
+    expect(uphillTram.speedMps).toBeGreaterThan(2.0);
+    expect(uphillTram.speedMps).toBeLessThan(flatTram.speedMps);
+  });
 });

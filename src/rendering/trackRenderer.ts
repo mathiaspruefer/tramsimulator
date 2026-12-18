@@ -5,6 +5,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { type TrackGraph, sampleSegmentPose } from '../track/trackGraph';
+import type { ElevationGrid } from '../world/elevationGrid';
 import type { LightingController } from './lightingController';
 
 export type LineHighlightFilter = 'all' | '1' | '2' | '3';
@@ -23,13 +24,15 @@ class RibbonAccumulator {
     flatPoints: readonly number[],
     lateralOffsetMeters: number,
     widthMeters: number,
-    yMeters: number,
+    yOffsetMeters: number,
+    elevationGrid: ElevationGrid,
   ): void {
     const count = flatPoints.length / 2;
     if (count < 2) {
       return;
     }
     const halfW = widthMeters * 0.5;
+    const maxStep = 24;
 
     for (let i = 0; i < count - 1; i++) {
       const x0 = flatPoints[i * 2]!;
@@ -49,20 +52,39 @@ class RibbonAccumulator {
       const ex = (dx / len) * 0.08;
       const ez = (dz / len) * 0.08;
 
-      const cx0 = x0 - ex + lx * lateralOffsetMeters;
-      const cz0 = z0 - ez + lz * lateralOffsetMeters;
-      const cx1 = x1 + ex + lx * lateralOffsetMeters;
-      const cz1 = z1 + ez + lz * lateralOffsetMeters;
+      const startCx = x0 - ex + lx * lateralOffsetMeters;
+      const startCz = z0 - ez + lz * lateralOffsetMeters;
+      const endCx = x1 + ex + lx * lateralOffsetMeters;
+      const endCz = z1 + ez + lz * lateralOffsetMeters;
+      const steps = Math.max(1, Math.ceil(len / maxStep));
 
-      const base = this.positions.length / 3;
-      this.positions.push(
-        cx0 + lx * halfW, yMeters, cz0 + lz * halfW,
-        cx0 - lx * halfW, yMeters, cz0 - lz * halfW,
-        cx1 - lx * halfW, yMeters, cz1 - lz * halfW,
-        cx1 + lx * halfW, yMeters, cz1 + lz * halfW,
-      );
-      this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      for (let s = 0; s < steps; s++) {
+        const t0 = s / steps;
+        const t1 = (s + 1) / steps;
+        const cx0 = startCx + (endCx - startCx) * t0;
+        const cz0 = startCz + (endCz - startCz) * t0;
+        const cx1 = startCx + (endCx - startCx) * t1;
+        const cz1 = startCz + (endCz - startCz) * t1;
+
+        const v0x = cx0 + lx * halfW;
+        const v0z = cz0 + lz * halfW;
+        const v1x = cx0 - lx * halfW;
+        const v1z = cz0 - lz * halfW;
+        const v2x = cx1 - lx * halfW;
+        const v2z = cz1 - lz * halfW;
+        const v3x = cx1 + lx * halfW;
+        const v3z = cz1 + lz * halfW;
+
+        const y0 = elevationGrid.sampleLocalY(v0x, v0z) + yOffsetMeters;
+        const y1 = elevationGrid.sampleLocalY(v1x, v1z) + yOffsetMeters;
+        const y2 = elevationGrid.sampleLocalY(v2x, v2z) + yOffsetMeters;
+        const y3 = elevationGrid.sampleLocalY(v3x, v3z) + yOffsetMeters;
+
+        const base = this.positions.length / 3;
+        this.positions.push(v0x, y0, v0z, v1x, y1, v1z, v2x, y2, v2z, v3x, y3, v3z);
+        this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+        this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
     }
   }
 
@@ -92,6 +114,7 @@ export function createTrackNetworkRenderer(
   scene: Scene,
   lighting: LightingController,
   graph: TrackGraph,
+  elevationGrid: ElevationGrid,
 ): TrackNetworkSceneRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
@@ -113,16 +136,16 @@ export function createTrackNetworkRenderer(
     if (drawnBlocks.has(seg.blockId)) continue;
     drawnBlocks.add(seg.blockId);
 
-    trackbedBatch.addOffsetStrip(seg.points, 0, 1.7, 0.17);
-    railBatch.addOffsetStrip(seg.points, -halfGauge, 0.14, 0.2);
-    railBatch.addOffsetStrip(seg.points, halfGauge, 0.14, 0.2);
+    trackbedBatch.addOffsetStrip(seg.points, 0, 1.7, 0.25, elevationGrid);
+    railBatch.addOffsetStrip(seg.points, -halfGauge, 0.14, 0.3, elevationGrid);
+    railBatch.addOffsetStrip(seg.points, halfGauge, 0.14, 0.3, elevationGrid);
   }
 
   // Build route overlay batches per GVB line (offset slightly in Y on shared sections for crisp layering)
   const lineYOffsets: Record<'1' | '2' | '3', number> = {
-    '1': 0.184,
-    '2': 0.188,
-    '3': 0.192,
+    '1': 0.272,
+    '2': 0.28,
+    '3': 0.288,
   };
   for (const route of graph.dataset.prototypeRoutes) {
     const lineKey = route.lineNumber as '1' | '2' | '3';
@@ -134,7 +157,7 @@ export function createTrackNetworkRenderer(
       seen.add(segId);
       const seg = graph.getSegment(segId);
       if (seg) {
-        batch.addOffsetStrip(seg.points, 0, 0.36, lineYOffsets[lineKey]);
+        batch.addOffsetStrip(seg.points, 0, 0.36, lineYOffsets[lineKey], elevationGrid);
       }
     }
   }
@@ -219,13 +242,19 @@ export function createTrackNetworkRenderer(
     const rx = Math.cos(pose.headingRad) * sideSign;
     const rz = -Math.sin(pose.headingRad) * sideSign;
 
-    const plat = CreateBox(`stop_plat_${stop.id}`, { width: 2.0, height: 0.34, depth: 18.0 }, scene);
-    plat.position.set(pose.x + rx * 2.45, 0.26, pose.z + rz * 2.45);
-    plat.rotation.y = pose.headingRad;
+    const px = pose.x + rx * 2.45;
+    const pz = pose.z + rz * 2.45;
+    const platSlope = elevationGrid.sampleSlopeAlongHeading(px, pz, pose.headingRad, 8.0);
+    const plat = CreateBox(`stop_plat_${stop.id}`, { width: 2.0, height: 0.44, depth: 18.0 }, scene);
+    plat.position.set(px, platSlope.localYMeters + 0.3, pz);
+    plat.rotation.set(-platSlope.pitchRad, pose.headingRad, 0);
     platformParts.push(plat);
 
+    const sx = pose.x + rx * 3.1;
+    const sz = pose.z + rz * 3.1;
+    const signY = elevationGrid.sampleLocalY(sx, sz);
     const sign = CreateBox(`stop_sign_${stop.id}`, { width: 0.45, height: 2.8, depth: 0.45 }, scene);
-    sign.position.set(pose.x + rx * 3.1, 1.6, pose.z + rz * 3.1);
+    sign.position.set(sx, signY + 1.65, sz);
     sign.rotation.y = pose.headingRad;
     signParts.push(sign);
   }

@@ -6,6 +6,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TrafficCarAgent } from '../traffic/roadTrafficSimulation';
+import type { ElevationGrid } from '../world/elevationGrid';
 import type { LightingController } from './lightingController';
 
 const CAR_PALETTE_RGBA: readonly [number, number, number, number][] = [
@@ -24,11 +25,18 @@ const CAR_PALETTE_RGBA: readonly [number, number, number, number][] = [
 export class RoadTrafficRenderer {
   private readonly mesh: Mesh;
   private readonly material: StandardMaterial;
+  private readonly elevationGrid: ElevationGrid;
   private matrixBuffer: Float32Array;
   private colorBuffer: Float32Array;
   private readonly scaleVec = new Vector3(1, 1, 1);
 
-  public constructor(scene: Scene, lighting: LightingController, maxCars = 48) {
+  public constructor(
+    scene: Scene,
+    lighting: LightingController,
+    elevationGrid: ElevationGrid,
+    maxCars = 48,
+  ) {
+    this.elevationGrid = elevationGrid;
     this.mesh = CreateBox('gera_ambient_cars_instanced', { width: 1.75, height: 1.35, depth: 4.1 }, scene);
     this.material = new StandardMaterial('gera_ambient_cars_mat', scene);
     this.material.diffuseColor = Color3.White();
@@ -61,8 +69,9 @@ export class RoadTrafficRenderer {
 
     for (let i = 0; i < count; i++) {
       const car = cars[i]!;
-      const rot = Quaternion.RotationAxis(Vector3.UpReadOnly, car.headingRad);
-      const m = Matrix.Compose(this.scaleVec, rot, new Vector3(car.x, 0.85, car.z));
+      const slope = this.elevationGrid.sampleSlopeAlongHeading(car.x, car.z, car.headingRad, 2.0);
+      const rot = Quaternion.RotationYawPitchRoll(car.headingRad, -slope.pitchRad, 0);
+      const m = Matrix.Compose(this.scaleVec, rot, new Vector3(car.x, slope.localYMeters + 0.88, car.z));
       m.copyToArray(this.matrixBuffer, i * 16);
 
       const rgba = CAR_PALETTE_RGBA[car.colorIndex % CAR_PALETTE_RGBA.length]!;

@@ -9,7 +9,11 @@ import type { LineHighlightFilter } from '../rendering/trackRenderer';
 import type { QualityPreset, UserSettingsV1 } from '../saveLoad/saveGameSchema';
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
-import { type ServiceDayType, getPassengerDemandMultiplier } from '../transit/serviceCalendar';
+import {
+  type ServiceDayType,
+  getPassengerDemandMultiplier,
+  isPeakReinforcementWindow,
+} from '../transit/serviceCalendar';
 import type { TramDoorState, TramSignalState } from '../vehicles/tramKinematics';
 
 export interface FleetItemSummary {
@@ -18,6 +22,8 @@ export interface FleetItemSummary {
   readonly lineNumber: string;
   readonly lineColor: string;
   readonly routeName: string;
+  readonly isPeakReinforcement: boolean;
+  readonly inService: boolean;
   readonly speedKmh: number;
   readonly nextStopName: string;
   readonly plannedArrivalSeconds: number;
@@ -35,6 +41,9 @@ export interface TramHudStatus {
   readonly lineNumber: string;
   readonly speedKmh: number;
   readonly speedLimitKmh: number;
+  readonly elevationMetersNhn: number;
+  readonly gradePercent: number;
+  readonly cameraGroundElevationNhn: number;
   readonly throttleActive: boolean;
   readonly brakeActive: boolean;
   readonly emergencyBrakeActive: boolean;
@@ -53,6 +62,7 @@ export interface TramHudStatus {
   readonly reservedBlocksCount: number;
   readonly tileStats: TileStreamingStats;
   readonly activeTrafficCars: number;
+  readonly activeTramsCount: number;
   readonly visibleTramsCount: number;
   readonly fleet: readonly FleetItemSummary[];
   readonly trip: TripStatusSnapshot;
@@ -139,6 +149,8 @@ export class M1Hud {
   private readonly drvPassengersEl: HTMLElement | null;
   private readonly drvDelayEl: HTMLElement | null;
   private readonly drvDirEl: HTMLElement | null;
+  private readonly drvElevationEl: HTMLElement | null;
+  private readonly drvGradeEl: HTMLElement | null;
 
   private readonly drvThrottleBtn: HTMLButtonElement | null;
   private readonly drvBrakeBtn: HTMLButtonElement | null;
@@ -195,6 +207,8 @@ export class M1Hud {
     this.drvPassengersEl = document.getElementById('drv-passengers');
     this.drvDelayEl = document.getElementById('drv-delay');
     this.drvDirEl = document.getElementById('drv-dir');
+    this.drvElevationEl = document.getElementById('drv-elevation');
+    this.drvGradeEl = document.getElementById('drv-grade');
 
     this.drvThrottleBtn = document.getElementById('btn-drv-throttle') as HTMLButtonElement | null;
     this.drvBrakeBtn = document.getElementById('btn-drv-brake') as HTMLButtonElement | null;
@@ -412,10 +426,14 @@ export class M1Hud {
 
     if (this.simClockEl) {
       const ts = status.tileStats;
+      const peakBadge = isPeakReinforcementWindow(status.simTimeOfDaySeconds, status.serviceDayType)
+        ? 'Peak 3E ON'
+        : 'Off-Peak';
       this.simClockEl.textContent =
-        `Sim ${status.simTimeFormatted} (${status.simSpeed}×) • ` +
-        `Trams: ${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
-        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (disposed ${ts.totalDisposedCount}) • ` +
+        `Sim ${status.simTimeFormatted} (${status.simSpeed}× • ${peakBadge}) • ` +
+        `Active Trams: ${status.activeTramsCount}/${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
+        `Elev: ${status.cameraGroundElevationNhn.toFixed(1)} m NHN • ` +
+        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (disp ${ts.totalDisposedCount}) • ` +
         `Cars: ${status.activeTrafficCars}`;
     }
 
@@ -442,25 +460,30 @@ export class M1Hud {
     // Update Timetable modal rows if open
     if (this.timetableModalEl && !this.timetableModalEl.hidden && this.timetableBodyEl) {
       const demand = getPassengerDemandMultiplier(status.simTimeOfDaySeconds, status.serviceDayType);
+      const peakActive = isPeakReinforcementWindow(status.simTimeOfDaySeconds, status.serviceDayType);
       if (this.demandReadoutEl) {
-        this.demandReadoutEl.textContent = `Demand: ${demand.toFixed(2)}× (${status.serviceDayType})`;
+        this.demandReadoutEl.textContent = `Demand: ${demand.toFixed(2)}× (${status.serviceDayType} • Peak 3E: ${peakActive ? 'ACTIVE' : 'Standby'})`;
       }
       this.timetableBodyEl.innerHTML = '';
       for (const item of status.fleet) {
         const tr = document.createElement('tr');
+        if (!item.inService) tr.classList.add('is-standby-row');
+        const linePillText = item.isPeakReinforcement ? `L${item.lineNumber}E` : `L${item.lineNumber}`;
+        const statusCell = item.inService ? item.nextStopName : 'Standby (Weekday Peak Only)';
+        const delayCell = item.inService ? formatDelayLabel(item.delaySeconds) : '—';
         tr.innerHTML =
-          `<td><span class="line-pill" style="background:${item.lineColor}">L${item.lineNumber}</span></td>` +
+          `<td><span class="line-pill" style="background:${item.lineColor}">${linePillText}</span></td>` +
           `<td>${item.displayName}</td>` +
           `<td>${item.routeName}</td>` +
-          `<td>${item.nextStopName}</td>` +
-          `<td>${formatTimeOfDay(item.plannedArrivalSeconds).slice(0, 5)}</td>` +
-          `<td>${formatDelayLabel(item.delaySeconds)}</td>` +
-          `<td>${item.passengerCount}/${item.passengerCapacity}</td>`;
+          `<td>${statusCell}</td>` +
+          `<td>${item.inService ? formatTimeOfDay(item.plannedArrivalSeconds).slice(0, 5) : '—'}</td>` +
+          `<td>${delayCell}</td>` +
+          `<td>${item.inService ? `${item.passengerCount}/${item.passengerCapacity}` : '—'}</td>`;
         const tdAct = document.createElement('td');
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'hud-btn';
-        jumpBtn.textContent = 'Follow';
+        jumpBtn.textContent = item.inService ? 'Follow' : 'Inspect';
         jumpBtn.addEventListener('click', () => {
           this.callbacks.onSelectTram(item.id);
           this.closeModals();
@@ -476,7 +499,7 @@ export class M1Hud {
       status.fleet
         .map(
           (f) =>
-            `${f.id}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
+            `${f.id}:${f.inService ? '1' : '0'}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
         )
         .join('|');
     if (this.netFleetListEl && fleetSig !== this.lastFleetSignature) {
@@ -488,16 +511,25 @@ export class M1Hud {
         btn.className = 'fleet-row-btn';
         if (item.id === status.selectedTramId) btn.classList.add('is-selected');
         if (item.isBlocked) btn.classList.add('is-blocked');
+        if (!item.inService) btn.classList.add('is-standby');
 
         const badge = document.createElement('span');
         badge.className = 'line-pill';
         badge.style.backgroundColor = item.lineColor;
-        badge.textContent = `L${item.lineNumber}`;
+        badge.textContent = item.isPeakReinforcement ? `L${item.lineNumber}E` : `L${item.lineNumber}`;
 
         const text = document.createElement('span');
         text.className = 'fleet-row-text';
-        const modeTag = item.isManual ? 'MANUAL' : item.isBlocked ? 'RED' : 'AUTO';
-        text.textContent = `${item.displayName} [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`;
+        const modeTag = !item.inService
+          ? 'STANDBY'
+          : item.isManual
+            ? 'MANUAL'
+            : item.isBlocked
+              ? 'RED'
+              : 'AUTO';
+        text.textContent = item.inService
+          ? `${item.displayName} [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`
+          : `${item.displayName} [PEAK STANDBY] • Lusan/Brüte`;
 
         btn.appendChild(badge);
         btn.appendChild(text);
@@ -558,6 +590,13 @@ export class M1Hud {
     }
     if (this.drvDelayEl) this.drvDelayEl.textContent = formatDelayLabel(status.trip.delaySeconds);
     if (this.drvDirEl) this.drvDirEl.textContent = status.direction === 'forward' ? 'FWD' : 'REV';
+    if (this.drvElevationEl) {
+      this.drvElevationEl.textContent = `${status.elevationMetersNhn.toFixed(1)} m NHN`;
+    }
+    if (this.drvGradeEl) {
+      const sign = status.gradePercent > 0.05 ? '+' : '';
+      this.drvGradeEl.textContent = `${sign}${status.gradePercent.toFixed(1)}%`;
+    }
 
     this.drvThrottleBtn?.classList.toggle('is-active', status.throttleActive);
     this.drvBrakeBtn?.classList.toggle('is-active', status.brakeActive);

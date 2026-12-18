@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M6 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 (`[DS-003]`), and the **official Gera municipal boundary + full urban Gera 500 m tile dataset** (`[DS-004]`, `23,637` buildings, `7,685` roads, `1,053` parks/plazas/water, White Elster river, `323` static tiles) are logged below. Official timetable redistribution checks and final visual polish remain for M7.
+> **Status as of M8 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 + Peak Line 3 `Lusan/Brüte` (`[DS-003]`), official Gera municipal boundary + full urban Gera 500 m tile dataset (`[DS-004]`), and **real 3D Gera elevation topography (`[DS-005]`, Mapzen / Tilezen Terrarium Z12 AWS Open Data — EU-DEM & SRTM mosaic, `174.5 m–371.2 m NHN`)** are logged below.
 
 ---
 
@@ -100,7 +100,7 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Download Date & Version:** `2026-12-18`
 - **Local Raw Path (gitignored):** `data/raw/osm/2026-12-18/gera_tram_network_overpass.json` (`506,148` bytes, SHA-256: `499a85357aceb674bf52b550893a3ddbff9e1f6568bd2167ea773b33f384830e`)
 - **Local Processed / Static Web Path:** `data/processed/gera_tracks_m5.json` -> `public/data/gera_tracks_m5.json` (`240.3 kB`)
-- **Coverage & Known Gaps:** Complete Gera municipal tram network (`315` TrackNodes including `102` switches, `438` directed TrackSegments, `19` shared multi-line blocks, `94` bound stop positions) covering all 6 bidirectional route patterns: Line 1 (`Untermhaus ↔ Zwötzen`, 13 stops, ~6.1 km each way, `#f78a21`), Line 2 (`Bahnhof Zwötzen ↔ Lusan/Zeulsdorf`, 9 stops, ~3.3 km each way, `#fbba00`), and Line 3 (`Bieblach-Ost ↔ Lusan/Zeulsdorf`, 25 stops, ~11.4 km each way, `#ef1c29`). Short-turn Line 3 variant (`Lusan/Brüte`, OSM relations `#10608302`/`#10608303`) is preserved in the raw extract for optional future M7 scheduling. Schedules remain clearly labeled `[Prototype Schedule]`.
+- **Coverage & Known Gaps:** Complete Gera municipal tram network (`315` TrackNodes including `102` switches, `438` directed TrackSegments, `19` shared multi-line blocks, `140` bound stop positions) covering all 8 bidirectional route patterns: Line 1 (`Untermhaus ↔ Zwötzen`, 13 stops, ~6.1 km each way, `#f78a21`), Line 2 (`Bahnhof Zwötzen ↔ Lusan/Zeulsdorf`, 9 stops, ~3.3 km each way, `#fbba00`), Line 3 (`Bieblach-Ost ↔ Lusan/Zeulsdorf`, 25 stops, ~11.4 km each way, `#ef1c29`), and Weekday Peak-Hour Line 3E short-turn reinforcements (`Bieblach-Ost ↔ Lusan/Brüte`, 23 stops, ~10.4 km each way, `#c41621`, OSM relations `#10608303` / `#10608302`, integrated in M8). Schedules remain clearly labeled `[Prototype Schedule]`.
 - **License & Attribution:** Geometry under ODbL 1.0 (`© OpenStreetMap contributors (ODbL 1.0)`); no copyrighted GVB timetable PDFs or artwork redistributed.
 - **Modifications Made:** Built via `tools/buildGeraTramNetwork.mjs`: split `288` tram ways at shared nodes, generated shared-block reverse edges on single-track sections, corrected reversed OSM member order on relation `#4715526`, bound stop nodes to exact segment distances, and validated full graph connectivity.
 
@@ -118,6 +118,17 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Source CRS -> Target CRS:** `EPSG:4326` -> `EPSG:25832` -> Local Gera Meters (`E=716600 m, N=5641000 m`).
 - **Coverage & Known Gaps:** Full Gera municipal boundary (`35` outer boundary segments), `23,637` buildings, `7,685` roads/paths, `1,053` parks/plazas/water bodies, `10` White Elster river segments covering all urban tram districts (`Bieblach-Ost`, `Tinz`, `Untermhaus`, `Zentrum`, `Debschwitz`, `Pforten`, `Zwötzen`, `Lusan`, `Zeulsdorf`). Outer rural farmsteads beyond the urban bounding box are represented by the municipal boundary outline; terrain elevation remains flat (`y=0`).
 - **License & Attribution:** Open Database License (ODbL 1.0) — `© OpenStreetMap contributors (ODbL 1.0)` displayed continuously in-game.
+
+### [DS-005] Gera 3D Elevation Topography Grid (Milestone M8)
+- **Provider:** Mapzen / Tilezen Terrain Tiles hosted on AWS Open Data Registry (`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/{x}/{y}.png`) — European mosaic compiled from EU-DEM & SRTM.
+- **Retrieval Method:** Repeatable offline script `tools/fetchGeraElevation.mjs` downloading 9 Zoom-12 Terrarium PNG tiles (`x=2184..2186, y=1372..1374`, `~24 m/px` native resolution) covering the full Gera bounding box (`X ∈ [-5500, +6000] m`, `Z ∈ [-9000, +7000] m`).
+- **Download Date & Version:** `2026-12-18`
+- **Local Raw Path (gitignored):** `data/raw/elevation/2026-12-18/terrarium_z12_manifest.json` + 9 untouched PNG tiles (`933.2 kB` total, manifest SHA-256: `e87382a92bca6e7423c2bc3e5356247e5ad97847b718620c2b08d608138aee76`)
+- **Local Processed / Static Web Paths:** `data/processed/gera_elevation_m8.json` -> `public/data/gera_elevation_m8.json` (`49.8 kB` compact JSON, `93 × 129 = 11,997` samples at `125 m` grid spacing = exact `4 × 4` sub-grid per `500 m` city tile).
+- **Source CRS -> Target CRS:** Web Mercator (`EPSG:3857`) -> WGS 84 (`EPSG:4326`) -> `EPSG:25832` -> Local Gera Meters (`E=716600 m, N=5641000 m`, reference origin elevation `198.6 m NHN` -> `localY = 0.0 m`).
+- **Verified Relief Spot-Checks:** White Elster valley at Untermhaus `189.6 m NHN` (`-9.0 m`), Central Gera `198.6 m NHN` (`0.0 m`), Zwötzen `205.7 m NHN` (`+7.1 m`), Bieblach-Ost `218.2 m NHN` (`+19.6 m`), Lusan/Brüte `233.3 m NHN` (`+34.7 m`), Lusan/Zeulsdorf `239.2 m NHN` (`+40.6 m`); full Gera municipal range `174.5 m`–`371.2 m NHN`.
+- **License & Attribution:** AWS Open Data Registry (free to use, modify, and redistribute statically for €0 with attribution: `Elevation: Mapzen / Tilezen Terrain Tiles (AWS Open Data Registry — EU-DEM & SRTM)`, surfaced in HUD footer & Credits modal).
+- **Modifications Made:** Decoded Terrarium RGB PNGs via pure Node.js (`tools/buildGeraElevationGrid.mjs`, zero external dependencies), bilinearly sampled onto Gera's `125 m` `EPSG:25832` local meter grid, and quantized to decimeter offsets relative to `198.6 m NHN`.
 - **Modifications Made:** Deduplicated ways across strips via `tools/buildGeraCityTiles.mjs`, reprojected to local Gera meters, partitioned into `500 m × 500 m` tiles, generated coarse `LOD 1` silhouette blocks, and snapped district navigation pins to verified tram termini.
 
 When acquiring any additional dataset in M7+, record it using this template:

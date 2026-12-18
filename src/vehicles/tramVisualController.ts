@@ -11,7 +11,7 @@ import type { TrackPose } from '../track/trackGraph';
 
 export interface TramVisualInstance {
   readonly id: string;
-  readonly setPose: (pose: TrackPose) => void;
+  readonly setPose: (pose: TrackPose, localY?: number, pitchRad?: number) => void;
   readonly setVisible: (visible: boolean) => void;
   readonly dispose: () => void;
 }
@@ -21,7 +21,7 @@ export interface TramVisualPool {
   readonly dispose: () => void;
 }
 
-const RAIL_HEAD_HEIGHT_METERS = 0.2;
+const RAIL_HEAD_HEIGHT_METERS = 0.3;
 
 /**
  * Loads the Blender-authored placeholder tram .glb ONCE into a shared Babylon AssetContainer
@@ -100,9 +100,9 @@ export async function createTramVisualPool(
       let currentlyVisible = true;
       const instance: TramVisualInstance = {
         id,
-        setPose: (pose: TrackPose) => {
-          root.position.set(pose.x, RAIL_HEAD_HEIGHT_METERS, pose.z);
-          root.rotation.y = pose.headingRad;
+        setPose: (pose: TrackPose, localY = 0, pitchRad = 0) => {
+          root.position.set(pose.x, localY + RAIL_HEAD_HEIGHT_METERS, pose.z);
+          root.rotation.set(-pitchRad, pose.headingRad, 0);
         },
         setVisible: (visible: boolean) => {
           if (visible === currentlyVisible) return;

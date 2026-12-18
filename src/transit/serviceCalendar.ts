@@ -44,3 +44,19 @@ export function computeAutoLightingMode(timeOfDaySeconds: number): LightingMode 
   const hour = normalizeDaySeconds(timeOfDaySeconds) / 3600;
   return hour >= 6.5 && hour < 20.0 ? 'day' : 'night';
 }
+
+/**
+ * Returns true during Gera Weekday peak commuter windows when Line 3 short-turn
+ * reinforcements (Bieblach-Ost ↔ Lusan/Brüte) operate in addition to base service.
+ * Morning peak: 06:30–09:00; Afternoon peak: 14:30–18:15 (Weekdays only).
+ */
+export function isPeakReinforcementWindow(
+  timeOfDaySeconds: number,
+  dayType: ServiceDayType,
+): boolean {
+  if (dayType !== 'weekday') {
+    return false;
+  }
+  const hour = normalizeDaySeconds(timeOfDaySeconds) / 3600;
+  return (hour >= 6.5 && hour < 9.0) || (hour >= 14.5 && hour < 18.25);
+}

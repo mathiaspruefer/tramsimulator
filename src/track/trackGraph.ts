@@ -46,6 +46,7 @@ export interface PrototypeRouteSpec {
   readonly name: string;
   readonly description: string;
   readonly isPrototype: boolean;
+  readonly peakOnly?: boolean;
   readonly osmRelationId?: number;
   readonly segmentIds: readonly string[];
   readonly stopIds: readonly string[];

@@ -47,6 +47,8 @@ export class IsometricCameraController {
   private isDragging = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private currentTargetY = 0;
+  private readonly sampleGroundY?: (x: number, z: number) => number;
   private readonly onStateChange?: (snapshot: CameraSnapshot) => void;
 
   public constructor(
@@ -55,12 +57,15 @@ export class IsometricCameraController {
     canvas: HTMLCanvasElement,
     config: IsometricCameraConfig = DEFAULT_CAMERA_CONFIG,
     onStateChange?: (snapshot: CameraSnapshot) => void,
+    sampleGroundY?: (x: number, z: number) => number,
   ) {
     this.engine = engine;
     this.canvas = canvas;
     this.config = config;
     this.state = createInitialCameraState(config);
     this.onStateChange = onStateChange;
+    this.sampleGroundY = sampleGroundY;
+    this.currentTargetY = sampleGroundY ? sampleGroundY(this.state.currentX, this.state.currentZ) : 0;
 
     this.camera = new FreeCamera('isometric_ortho_camera', Vector3.Zero(), scene);
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
@@ -150,6 +155,11 @@ export class IsometricCameraController {
     }
 
     stepCameraSmoothing(this.state, clampedDt, this.config);
+    if (this.sampleGroundY) {
+      const targetGroundY = this.sampleGroundY(this.state.currentX, this.state.currentZ);
+      const alpha = 1 - Math.exp(-8 * clampedDt);
+      this.currentTargetY += (targetGroundY - this.currentTargetY) * alpha;
+    }
     this.applyCameraTransformAndFrustum();
   }
 
@@ -171,8 +181,8 @@ export class IsometricCameraController {
 
   private applyCameraTransformAndFrustum(): void {
     const eye = computeCameraEyePosition(this.state, this.config);
-    this.camera.position.set(eye.x, eye.y, eye.z);
-    this.camera.setTarget(new Vector3(this.state.currentX, 0, this.state.currentZ));
+    this.camera.position.set(eye.x, eye.y + this.currentTargetY, eye.z);
+    this.camera.setTarget(new Vector3(this.state.currentX, this.currentTargetY, this.state.currentZ));
     this.applyFrustum();
   }
 

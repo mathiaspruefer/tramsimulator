@@ -22,12 +22,14 @@ const ORIGIN = {
 };
 
 const TARGET_RELATIONS = [
-  { relId: 4673902, routeId: 'line1_untermhaus_zwoetzen', lineNumber: '1', color: '#f78a21', directionLabel: 'Untermhaus → Zwötzen' },
-  { relId: 4673903, routeId: 'line1_zwoetzen_untermhaus', lineNumber: '1', color: '#f78a21', directionLabel: 'Zwötzen → Untermhaus' },
-  { relId: 4715493, routeId: 'line2_zwoetzen_lusan', lineNumber: '2', color: '#fbba00', directionLabel: 'Bahnhof Zwötzen → Lusan/Zeulsdorf' },
-  { relId: 4715494, routeId: 'line2_lusan_zwoetzen', lineNumber: '2', color: '#fbba00', directionLabel: 'Lusan/Zeulsdorf → Bahnhof Zwötzen' },
-  { relId: 4715526, routeId: 'line3_bieblach_lusan', lineNumber: '3', color: '#ef1c29', directionLabel: 'Bieblach-Ost → Lusan/Zeulsdorf' },
-  { relId: 4715527, routeId: 'line3_lusan_bieblach', lineNumber: '3', color: '#ef1c29', directionLabel: 'Lusan/Zeulsdorf → Bieblach-Ost' },
+  { relId: 4673902, routeId: 'line1_untermhaus_zwoetzen', lineNumber: '1', color: '#f78a21', directionLabel: 'Untermhaus → Zwötzen', peakOnly: false },
+  { relId: 4673903, routeId: 'line1_zwoetzen_untermhaus', lineNumber: '1', color: '#f78a21', directionLabel: 'Zwötzen → Untermhaus', peakOnly: false },
+  { relId: 4715493, routeId: 'line2_zwoetzen_lusan', lineNumber: '2', color: '#fbba00', directionLabel: 'Bahnhof Zwötzen → Lusan/Zeulsdorf', peakOnly: false },
+  { relId: 4715494, routeId: 'line2_lusan_zwoetzen', lineNumber: '2', color: '#fbba00', directionLabel: 'Lusan/Zeulsdorf → Bahnhof Zwötzen', peakOnly: false },
+  { relId: 4715526, routeId: 'line3_bieblach_lusan', lineNumber: '3', color: '#ef1c29', directionLabel: 'Bieblach-Ost → Lusan/Zeulsdorf', peakOnly: false },
+  { relId: 4715527, routeId: 'line3_lusan_bieblach', lineNumber: '3', color: '#ef1c29', directionLabel: 'Lusan/Zeulsdorf → Bieblach-Ost', peakOnly: false },
+  { relId: 10608303, routeId: 'line3_bieblach_bruete', lineNumber: '3', color: '#c41621', directionLabel: 'Bieblach-Ost → Lusan/Brüte (Peak)', peakOnly: true },
+  { relId: 10608302, routeId: 'line3_bruete_bieblach', lineNumber: '3', color: '#c41621', directionLabel: 'Lusan/Brüte → Bieblach-Ost (Peak)', peakOnly: true },
 ];
 
 const GRS80_A = 6378137.0;
@@ -499,6 +501,7 @@ async function main() {
       name: `Line ${spec.lineNumber}: ${spec.directionLabel}`,
       description: `Real GVB Gera Line ${spec.lineNumber} (${spec.directionLabel}) reconstructed from OSM relation #${spec.relId} and verified 2026-12-18.`,
       isPrototype: false,
+      peakOnly: Boolean(spec.peakOnly),
       osmRelationId: spec.relId,
       segmentIds: routeSegmentIds,
       stopIds: routeStopIds,

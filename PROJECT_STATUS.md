@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M7 — Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy  
-**Overall project status:** **All Milestones M0–M7 Complete & Verified** (Zero-install browser-native Gera Tram Simulator with full 23,637-building 500 m tile streaming, real bidirectional GVB Lines 1, 2 & 3, 6 simultaneous trams with block/switch reservations, Driver Mode + Network Management Mode, Prototype Timetable & Service Calendar, Web Audio bell & door chimes, IndexedDB Save/Load & Settings persistence, responsive 1920×1080 & 1280×720 HUD, static deployment workflow, 52/52 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M8 — Real 3D Gera Elevation Topography & Line 3 `Lusan/Brüte` Peak-Hour Reinforcements  
+**Overall project status:** **All Milestones M0–M8 Complete & Verified** (Browser-native 3D Gera Tram Simulator with real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full 23,637-building 500 m tile streaming, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams with block/switch reservations & slope physics, Driver Mode + Network Management Mode, Prototype Timetable & Service Calendar, Web Audio bell & door chimes, IndexedDB Save/Load & Settings persistence, responsive 1920×1080 & 1280×720 HUD, static deployment workflow, 57/57 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -89,6 +89,16 @@
 - [x] Added ready-to-deploy static hosting config (`.github/workflows/deploy-pages.yml`) and guide (`docs/DEPLOYMENT_STATIC_HOSTING.md`) for free Cloudflare Pages & GitHub Pages deployment.
 - [x] Verified final QA: `tsc --noEmit` exit `0`, `19` test files / `52/52` Vitest tests passed, `vite build` exit `0` (`index-*.js` `26.55 kB` gzip), and live browser QA (`0` console errors, park trees & Night Mode streetlamp pools visually confirmed, Timetable Weekday `1.65×` -> Sunday `0.44×` verified, real IndexedDB Save -> `page.reload()` -> Load restored exact clock & `balanced` quality setting, `1280×720` responsive check passed with `0` overlapping/clipped elements).
 
+### Milestone M8 — Real 3D Gera Elevation Topography & Line 3 `Lusan/Brüte` Peak-Hour Reinforcements (Complete)
+- [x] Created concise M8 implementation plan (`docs/M8_IMPLEMENTATION_PLAN.md`).
+- [x] Downloaded 9 untouched Zoom-12 Mapzen / Tilezen Terrarium PNG elevation tiles (`933.2 kB`, AWS Open Data Registry — EU-DEM & SRTM mosaic) via `tools/fetchGeraElevation.mjs` and built a pure-Node `125 m` regular elevation grid (`tools/buildGeraElevationGrid.mjs` -> `public/data/gera_elevation_m8.json`, `49.8 kB`: `93 × 129 = 11,997` samples covering `174.5 m–371.2 m NHN`, origin `198.6 m NHN`), logged as `[DS-005]` in `DATA_SOURCES.md`.
+- [x] Implemented exact barycentric `ElevationGrid` (`src/world/elevationGrid.ts` + 3 tests) matching the GPU terrain triangle split diagonal (`i00 -> i11`) for zero-gap draping and directional slope/pitch sampling.
+- [x] Rebuilt `public/data/gera_tracks_m5.json` (`255.2 kB`) via `tools/buildGeraTramNetwork.mjs` integrating real GVB Line 3 peak-hour short-turn routes from local OSM relations `#10608303` (`Bieblach-Ost -> Lusan/Brüte`, 23 stops, `10.39 km`) and `#10608302` (`Lusan/Brüte -> Bieblach-Ost`, 23 stops, `10.40 km`).
+- [x] Replaced the flat ground plane with a continuous contoured 3D Gera terrain mesh with smooth normals and hypsometric valley/upland tinting (`src/rendering/cityTileStreamer.ts`), draping all LOD 3/2/1 buildings (with `-2.2 m` hillside foundation skirts), roads, parks, White Elster river, municipal boundary, instanced park trees, night streetlamps, dual 1,000 mm rails, stop platforms (`src/rendering/trackRenderer.ts`), and pitched ambient cars (`src/rendering/roadTrafficRenderer.ts`).
+- [x] Added terrain slope physics (`src/vehicles/tramKinematics.ts` + 1 test), pitched tram visuals (`src/vehicles/tramVisualController.ts`), terrain-tracking isometric camera & shadow focus (`src/camera/isometricCameraController.ts`, `src/rendering/lightingController.ts`), Weekday peak-hour service window logic (`src/transit/serviceCalendar.ts` + 1 test), and 8-tram fleet operation (`Tram 303E` & `Tram 304E` active during Weekday rush, cleanly standing down off-peak/weekends in `src/transit/fleetManager.ts`).
+- [x] Surfaced live Elevation (`m NHN`), Track Grade (`%`), `Peak 3E` active/standby status, and AWS Open Data / Mapzen attribution in the HUD, Driver Cab, Timetable modal, and Credits modal.
+- [x] Verified M8 QA: `tsc --noEmit` exit `0`, `20` test files / `57/57` Vitest tests passed, `vite build` exit `0` (`index-*.js` `30.11 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests; verified `8/8` Weekday peak trams & `Tram 303E` climbing `+2.9%` at `194.1 m NHN`, `Lusan / Zeulsdorf` hillside at `244.5 m NHN` with grounded buildings/rails, and Sunday off-peak stand-down to `6/8` active trams).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -103,6 +113,7 @@
 | **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | **Complete** |
 | **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | **Complete** |
 | **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | **Complete** |
+| **M8** | Real 3D Gera elevation topography (DEM) & Line 3 `Lusan/Brüte` peak-hour reinforcements | **Complete** |
 
 ---
 
@@ -110,4 +121,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M7 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M8 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, AWS Open Data Terrarium DEM) | €0.00 | €0.00 / €50.00 |

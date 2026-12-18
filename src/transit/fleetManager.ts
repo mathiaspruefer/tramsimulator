@@ -1,7 +1,12 @@
 import type { SavedTramStateV1 } from '../saveLoad/saveGameSchema';
 import { BlockReservationService } from '../track/blockReservation';
 import type { PrototypeRouteSpec, TrackGraph, TrackPose } from '../track/trackGraph';
-import { type ServiceDayType, getPassengerDemandMultiplier } from './serviceCalendar';
+import {
+  type ServiceDayType,
+  getPassengerDemandMultiplier,
+  isPeakReinforcementWindow,
+} from './serviceCalendar';
+import { type ElevationGrid, createFlatElevationGrid } from '../world/elevationGrid';
 import {
   DEFAULT_PLACEHOLDER_TRAM_SPEC,
   type ManualDriveInput,
@@ -23,9 +28,15 @@ export interface FleetTramUnit {
   readonly lineNumber: string;
   readonly lineColor: string;
   readonly route: PrototypeRouteSpec;
+  readonly isPeakReinforcement: boolean;
   readonly tram: TramVehicleState;
   readonly trip: PrototypeTripState;
+  inService: boolean;
   lastPose: TrackPose;
+  currentLocalY: number;
+  currentElevationMetersNhn: number;
+  currentPitchRad: number;
+  currentGradePercent: number;
   blockedByTramId: string | null;
 }
 
@@ -35,13 +46,14 @@ export interface FleetSpawnSpec {
   readonly routeId: string;
   /** Initial route segment index (or fraction 0..1 of route segments) */
   readonly startSegmentFraction: number;
+  /** True for Weekday peak-hour short-turn reinforcement runs (e.g. Line 3 Lusan/Brüte) */
+  readonly peakOnly?: boolean;
 }
 
 /**
- * Default M5 fleet spanning all three real GVB Gera lines (1, 2, and 3)
- * in both directions, positioned so Lines 1 & 3 immediately interact around
- * Central Gera (Heinrichstraße / Hauptbahnhof / Sorge) while Line 2 runs
- * along Zwötzen <-> Lusan/Zeulsdorf.
+ * Default Gera fleet spanning all three real GVB lines (1, 2, and 3) in both directions,
+ * plus 2 Weekday peak-hour Line 3 short-turn reinforcements (Bieblach-Ost ↔ Lusan/Brüte)
+ * reconstructed from OSM relations #10608303 and #10608302.
  */
 export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
   { id: 'tram_101', displayName: 'Tram 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36 },
@@ -50,10 +62,25 @@ export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
   { id: 'tram_202', displayName: 'Tram 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2 },
   { id: 'tram_301', displayName: 'Tram 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42 },
   { id: 'tram_302', displayName: 'Tram 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44 },
+  {
+    id: 'tram_303e',
+    displayName: 'Tram 303E',
+    routeId: 'line3_bieblach_bruete',
+    startSegmentFraction: 0.22,
+    peakOnly: true,
+  },
+  {
+    id: 'tram_304e',
+    displayName: 'Tram 304E',
+    routeId: 'line3_bruete_bieblach',
+    startSegmentFraction: 0.62,
+    peakOnly: true,
+  },
 ];
 
 export class FleetManager {
   public readonly graph: TrackGraph;
+  public readonly elevationGrid: ElevationGrid;
   public readonly reservations: BlockReservationService;
   public readonly units: FleetTramUnit[] = [];
   private readonly unitById = new Map<string, FleetTramUnit>();
@@ -63,9 +90,13 @@ export class FleetManager {
     graph: TrackGraph,
     startTimeOfDaySeconds: number,
     specs: readonly FleetSpawnSpec[] = DEFAULT_GERA_FLEET_SPECS,
+    elevationGrid: ElevationGrid = createFlatElevationGrid(),
+    initialDayType: ServiceDayType = 'weekday',
   ) {
     this.graph = graph;
+    this.elevationGrid = elevationGrid;
     this.reservations = new BlockReservationService();
+    const initialPeakActive = isPeakReinforcementWindow(startTimeOfDaySeconds, initialDayType);
 
     for (const spec of specs) {
       const route = graph.getPrototypeRoute(spec.routeId);
@@ -107,9 +138,19 @@ export class FleetManager {
       }
       trip.nextStopIndex = nextIdx;
 
+      const isPeakReinforcement = Boolean(spec.peakOnly || route.peakOnly);
+      const inService = !isPeakReinforcement || initialPeakActive;
+
       const currentSeg = graph.getSegment(tram.segmentId)!;
-      this.reservations.claimCurrentBlock(tram.id, currentSeg);
+      if (inService) {
+        this.reservations.claimCurrentBlock(tram.id, currentSeg);
+      }
       const initialPose = stepTramKinematics(tram, graph, 0);
+      const slope = this.elevationGrid.sampleSlopeAlongHeading(
+        initialPose.x,
+        initialPose.z,
+        initialPose.headingRad,
+      );
 
       const unit: FleetTramUnit = {
         id: spec.id,
@@ -117,9 +158,15 @@ export class FleetManager {
         lineNumber: route.lineNumber,
         lineColor: route.lineColor ?? '#f78a21',
         route,
+        isPeakReinforcement,
         tram,
         trip,
+        inService,
         lastPose: initialPose,
+        currentLocalY: slope.localYMeters,
+        currentElevationMetersNhn: slope.elevationMetersNhn,
+        currentPitchRad: slope.pitchRad,
+        currentGradePercent: Math.round(slope.gradeRatio * 1000) / 10,
         blockedByTramId: null,
       };
 
@@ -152,6 +199,14 @@ export class FleetManager {
 
   public getTripSnapshot(unit: FleetTramUnit): TripStatusSnapshot {
     return getTripStatusSnapshot(unit.trip, unit.tram, this.graph);
+  }
+
+  public getActiveUnitCount(): number {
+    let active = 0;
+    for (const u of this.units) {
+      if (u.inService) active++;
+    }
+    return active;
   }
 
   public captureTramSaveStates(): SavedTramStateV1[] {
@@ -202,14 +257,26 @@ export class FleetManager {
         unit.trip.stops[i]!.served = Boolean(saved.servedStopFlags[i]);
       }
 
-      this.reservations.claimCurrentBlock(unit.tram.id, seg);
+      if (unit.inService) {
+        this.reservations.claimCurrentBlock(unit.tram.id, seg);
+      }
       unit.lastPose = stepTramKinematics(unit.tram, this.graph, 0);
+      const slope = this.elevationGrid.sampleSlopeAlongHeading(
+        unit.lastPose.x,
+        unit.lastPose.z,
+        unit.lastPose.headingRad,
+      );
+      unit.currentLocalY = slope.localYMeters;
+      unit.currentElevationMetersNhn = slope.elevationMetersNhn;
+      unit.currentPitchRad = slope.pitchRad;
+      unit.currentGradePercent = Math.round(slope.gradeRatio * 1000) / 10;
     }
   }
 
   /**
    * Deterministically advances all active trams in the fleet with exclusive block
-   * reservations, switch locking, and automatic deadlock breaking.
+   * reservations, switch locking, peak-hour reinforcement scheduling, real terrain
+   * grade physics, and automatic deadlock breaking.
    */
   public step(
     simTimeOfDaySeconds: number,
@@ -219,10 +286,33 @@ export class FleetManager {
   ): void {
     const currentBlockByTram = new Map<string, string>();
     const demandMultiplier = getPassengerDemandMultiplier(simTimeOfDaySeconds, serviceDayType);
+    const peakActive = isPeakReinforcementWindow(simTimeOfDaySeconds, serviceDayType);
 
     for (const unit of this.units) {
       const currSeg = this.graph.getSegment(unit.tram.segmentId);
       if (!currSeg) continue;
+
+      const isManualSelected =
+        unit.id === this.selectedTramId && unit.tram.operatingMode === 'manual';
+
+      // Peak-hour Line 3 Lusan/Brüte reinforcements stand down outside Weekday rush hours
+      // unless actively being driven manually by the player.
+      if (unit.isPeakReinforcement) {
+        const shouldServe = peakActive || isManualSelected;
+        if (!shouldServe) {
+          if (unit.inService) {
+            unit.inService = false;
+            unit.tram.speedMps = 0;
+            unit.tram.doorState = 'closed';
+            unit.blockedByTramId = null;
+            this.reservations.releaseUnusedForTram(unit.tram.id, new Set(), new Set());
+          }
+          continue;
+        }
+        if (!unit.inService) {
+          unit.inService = true;
+        }
+      }
 
       this.reservations.claimCurrentBlock(unit.tram.id, currSeg);
       currentBlockByTram.set(unit.tram.id, currSeg.blockId);
@@ -271,15 +361,32 @@ export class FleetManager {
         demandMultiplier,
       );
 
-      const isManualSelected =
-        unit.id === this.selectedTramId && unit.tram.operatingMode === 'manual';
+      const preSlope = this.elevationGrid.sampleSlopeAlongHeading(
+        unit.lastPose.x,
+        unit.lastPose.z,
+        unit.lastPose.headingRad,
+      );
+      const signedGradeRatio =
+        unit.tram.direction === 'forward' ? preSlope.gradeRatio : -preSlope.gradeRatio;
+
       unit.lastPose = stepTramKinematics(
         unit.tram,
         this.graph,
         simDeltaSeconds,
         isManualSelected ? manualInputForSelected : undefined,
         blockedAheadMeters,
+        signedGradeRatio,
       );
+
+      const postSlope = this.elevationGrid.sampleSlopeAlongHeading(
+        unit.lastPose.x,
+        unit.lastPose.z,
+        unit.lastPose.headingRad,
+      );
+      unit.currentLocalY = postSlope.localYMeters;
+      unit.currentElevationMetersNhn = postSlope.elevationMetersNhn;
+      unit.currentPitchRad = postSlope.pitchRad;
+      unit.currentGradePercent = Math.round(postSlope.gradeRatio * 1000) / 10;
 
       // Re-claim post-step segment in case tram crossed a segment boundary
       const postSeg = this.graph.getSegment(unit.tram.segmentId);
