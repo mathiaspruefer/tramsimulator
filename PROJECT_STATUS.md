@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
 **Active milestone:** M0 — Repository & browser technical foundation  
-**Overall M0 status:** Partially Complete (Environment inspected, browser docs/ADR/conventions/repo structure & Vite+TypeScript+Babylon.js+Vitest scaffold written; **awaiting user approval to run `npm install`** to execute `tsc --noEmit`, `npm test`, and `npm run build`).
+**Overall M0 status:** Complete (TypeScript strict check, Vitest unit tests, and Vite static production build verified; awaiting user approval to begin Milestone M1).
 
 ---
 
@@ -33,13 +33,13 @@
 - [x] Established clean directory layout (`src/`, `public/`, `assets_src/`, `data/raw/`, `data/processed/`, `tools/`, `docs/adr/`).
 - [x] Scaffolded minimal **Vite + TypeScript (strict) + Babylon.js (WebGL 2 baseline / optional WebGPU hook) + Vitest** configuration, minimal M0 canvas bootstrap, and initial unit test.
 - [x] Removed obsolete M0 Unity-only stub files (`docs/UNITY_SETUP_WINDOWS.md`, `unity/README.md`) created prior to pivot (history preserved in Git).
+- [x] Installed local npm dependencies (`@babylonjs/core@8.56.2`, `typescript@5.9.3`, `vite@6.4.6`, `vitest@3.2.7`).
+- [x] Verified `npm run typecheck` (`tsc --noEmit`) passes with exit code `0`.
+- [x] Verified `npm test` (`vitest run`) passes (`1` test file, `4/4` tests passed in `754 ms`).
+- [x] Verified `npm run build` (`tsc --noEmit && vite build`) produces clean static output in `dist/` in `4.42 s` (main bundle `931.11 kB` raw / `222.01 kB` gzip).
 
-### Pending / Blocked on User Approval
-- [ ] Run `npm install` (downloads `@babylonjs/core`, `typescript`, `vite`, `vitest` — **requires user approval & network access**).
-- [ ] Run `npm run typecheck` (`tsc --noEmit`) and verify zero TypeScript errors.
-- [ ] Run `npm test` (Vitest) and verify all M0 smoke tests pass.
-- [ ] Run `npm run build` (Vite) and verify clean static production output in `dist/`.
-- [ ] Optional: Verify M0 minimal canvas opens cleanly in Chrome/Edge/Firefox via Vite dev/preview server.
+### Not Verified Yet (Planned for M1 Browser Smoke Check)
+- [ ] Live visual WebGL 2 canvas render inspection in Chrome, Edge, and Firefox (M0 build compiles cleanly; interactive browser visual check will be performed together with the M1 isometric camera).
 
 ---
 
@@ -47,7 +47,7 @@
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| **M0** | Repository & browser technical foundation (Vite + TypeScript + Babylon.js + Vitest) | **In Progress (Awaiting `npm install` approval)** |
+| **M0** | Repository & browser technical foundation (Vite + TypeScript + Babylon.js + Vitest) | **Complete (Awaiting M1 approval)** |
 | **M1** | Empty browser game with orthographic isometric camera & day/night toggle | Pending M0 completion & approval |
 | **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | Pending |
 | **M3** | First functional tram (`.glb`) and verified central Gera track graph | Pending |
