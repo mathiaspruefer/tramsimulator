@@ -13,9 +13,17 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { LightingController } from '../rendering/lightingController';
 import type { ArticulatedSectionPose, ArticulatedTramPose } from './tramArticulation';
+import {
+  type GeraTramModelId,
+  TRAM_MODULE_GLB_URLS,
+  type TramModuleAssetKey,
+  getTramModelDefinition,
+} from './tramCatalog';
 
 export interface TramVisualInstance {
   readonly id: string;
+  readonly getModelId: () => GeraTramModelId;
+  readonly setModel: (modelId: GeraTramModelId) => void;
   readonly setArticulatedPose: (
     pose: ArticulatedTramPose,
     doorOpenProgress: number,
@@ -30,28 +38,25 @@ export interface TramVisualPool {
     id: string,
     lineColorHex: string,
     lineBadgeLabel: string,
+    modelId: GeraTramModelId,
   ) => TramVisualInstance;
   readonly dispose: () => void;
 }
 
-export interface ArticulatedTramAssetUrls {
-  readonly endCarGlb: string;
-  readonly centerCarGlb: string;
-  readonly bellowsGlb: string;
-}
-
-export const DEFAULT_ARTICULATED_TRAM_URLS: ArticulatedTramAssetUrls = {
-  endCarGlb: './assets/trams/gera_tram_end_car.glb',
-  centerCarGlb: './assets/trams/gera_tram_center_car.glb',
-  bellowsGlb: './assets/trams/gera_tram_bellows.glb',
-};
-
 const RAIL_HEAD_HEIGHT_METERS = 0.3;
 
 interface DoorNodeBinding {
-  readonly node: TransformNode | AbstractMesh;
+  readonly node: AbstractMesh;
   readonly basePos: Vector3;
   readonly sideSign: 1 | -1;
+}
+
+interface MountedSection {
+  readonly root: TransformNode;
+  readonly rightDoors: DoorNodeBinding[];
+  readonly leftDoors: DoorNodeBinding[];
+  readonly extraMeshes: Mesh[];
+  readonly dispose: () => void;
 }
 
 function registerContainerNightEmissives(
@@ -95,31 +100,29 @@ function applySectionPose(node: TransformNode, pose: ArticulatedSectionPose): vo
 }
 
 /**
- * Loads the 3 modular Blender-authored Gera articulated tram .glb parts ONCE into shared
- * Babylon AssetContainers and instantiates multi-section bending trams with per-line GVB
- * livery colors, animated sliding passenger doors, glowing destination bars, and crisp
- * isometric line-number roof badges.
+ * Loads all modular Blender-authored real Gera tram model .glb assets ONCE into shared
+ * Babylon AssetContainers (Stadler TINA 44m, NGT8G 28m, Tatra KTNF8 27m, KT4D Double 38m),
+ * supporting live model hot-swapping in Driver Mode, animated sliding doors, roof line
+ * badges, and flicker-free static contact shadows.
  */
 export async function createTramVisualPool(
-  urls: ArticulatedTramAssetUrls = DEFAULT_ARTICULATED_TRAM_URLS,
   scene: Scene,
   lighting: LightingController,
 ): Promise<TramVisualPool> {
-  const [endContainer, centerContainer, bellowsContainer] = await Promise.all([
-    LoadAssetContainerAsync(urls.endCarGlb, scene),
-    LoadAssetContainerAsync(urls.centerCarGlb, scene),
-    LoadAssetContainerAsync(urls.bellowsGlb, scene),
-  ]);
-
-  registerContainerNightEmissives(endContainer, lighting);
-  registerContainerNightEmissives(centerContainer, lighting);
-  registerContainerNightEmissives(bellowsContainer, lighting);
+  const assetKeys = Object.keys(TRAM_MODULE_GLB_URLS) as TramModuleAssetKey[];
+  const loadedEntries = await Promise.all(
+    assetKeys.map(async (key) => {
+      const container = await LoadAssetContainerAsync(TRAM_MODULE_GLB_URLS[key], scene);
+      registerContainerNightEmissives(container, lighting);
+      return [key, container] as const;
+    }),
+  );
+  const containers = new Map<TramModuleAssetKey, AssetContainer>(loadedEntries);
 
   const perLineLiveryMaterials = new Map<string, PBRMaterial>();
   const badgeMaterials = new Map<string, { mat: StandardMaterial; tex: DynamicTexture }>();
   const instances: TramVisualInstance[] = [];
 
-  // Shared flicker-free static contact shadow material placed softly under each tram car
   const contactShadowMat = new StandardMaterial('tram_static_contact_shadow_mat', scene);
   contactShadowMat.diffuseColor = new Color3(0.04, 0.05, 0.07);
   contactShadowMat.disableLighting = true;
@@ -169,116 +172,117 @@ export async function createTramVisualPool(
   };
 
   return {
-    spawnTram: (id: string, lineColorHex: string, lineBadgeLabel: string): TramVisualInstance => {
+    spawnTram: (
+      id: string,
+      lineColorHex: string,
+      lineBadgeLabel: string,
+      initialModelId: GeraTramModelId,
+    ): TramVisualInstance => {
       const groupRoot = new TransformNode(`tram_art_group_${id}`, scene);
-
-      const mountSection = (
-        container: AssetContainer,
-        suffix: string,
-        invertDoorSides = false,
-      ): {
-        readonly root: TransformNode;
-        readonly rightDoors: DoorNodeBinding[];
-        readonly leftDoors: DoorNodeBinding[];
-        readonly dispose: () => void;
-      } => {
-        const secRoot = new TransformNode(`tram_${id}_${suffix}`, scene);
-        secRoot.parent = groupRoot;
-        const inst = container.instantiateModelsToScene(
-          (sourceName) => `${id}_${suffix}_${sourceName}`,
-          false,
-        );
-
-        const rightDoors: DoorNodeBinding[] = [];
-        const leftDoors: DoorNodeBinding[] = [];
-
-        for (const rn of inst.rootNodes) {
-          rn.parent = secRoot;
-          for (const childMesh of rn.getChildMeshes(false)) {
-            const lower = childMesh.name.toLowerCase();
-            if (lower.includes('door_leaf_right')) {
-              const targetList = invertDoorSides ? leftDoors : rightDoors;
-              targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: 1 });
-            } else if (lower.includes('door_leaf_left')) {
-              const targetList = invertDoorSides ? rightDoors : leftDoors;
-              targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: -1 });
-            }
-
-            if (childMesh.getTotalVertices() > 0) {
-              childMesh.receiveShadows = true;
-              lighting.registerShadowCaster(childMesh, false);
-            }
-            if (
-              childMesh.material instanceof PBRMaterial &&
-              childMesh.material.name.includes('tram_livery_orange')
-            ) {
-              childMesh.material = getLineAccentMaterial(lineColorHex, childMesh.material);
-            }
-          }
-        }
-
-        return {
-          root: secRoot,
-          rightDoors,
-          leftDoors,
-          dispose: () => {
-            inst.dispose();
-            secRoot.dispose();
-          },
-        };
-      };
-
-      const frontSec = mountSection(endContainer, 'front', false);
-      const frontBellowsSec = mountSection(bellowsContainer, 'fbellows', false);
-      const centerSec = mountSection(centerContainer, 'center', false);
-      const rearBellowsSec = mountSection(bellowsContainer, 'rbellows', false);
-      // Rear end car is rotated 180 deg (+PI), so its local left door faces the tram's RIGHT side!
-      const rearSec = mountSection(endContainer, 'rear', true);
-
-      // Crisp GVB line badge mounted cleanly on front roof fairing for instant isometric readability
-      const roofBadge: Mesh = CreateBox(
-        `tram_${id}_roof_badge`,
-        { width: 1.35, height: 0.08, depth: 1.35 },
-        scene,
-      );
-      roofBadge.position.set(0, 3.49, 1.5);
-      roofBadge.material = getRoofBadgeMaterial(lineBadgeLabel, lineColorHex);
-      roofBadge.parent = frontSec.root;
-      roofBadge.isPickable = false;
-
-      // Soft flicker-free static contact shadows grounding each articulated section onto the rails
-      const makeCarShadow = (name: string, parent: TransformNode, depth: number, zOff: number): Mesh => {
-        const s = CreateBox(name, { width: 2.55, height: 0.03, depth }, scene);
-        s.position.set(0, 0.03, zOff);
-        s.material = contactShadowMat;
-        s.parent = parent;
-        s.isPickable = false;
-        return s;
-      };
-      const carShadows: Mesh[] = [
-        makeCarShadow(`tram_${id}_sh_front`, frontSec.root, 7.6, 0.3),
-        makeCarShadow(`tram_${id}_sh_center`, centerSec.root, 6.7, 0),
-        makeCarShadow(`tram_${id}_sh_rear`, rearSec.root, 7.6, 0.3),
-      ];
-
-      const allRightDoors: DoorNodeBinding[] = [
-        ...frontSec.rightDoors,
-        ...centerSec.rightDoors,
-        ...rearSec.rightDoors,
-      ];
-      const allLeftDoors: DoorNodeBinding[] = [
-        ...frontSec.leftDoors,
-        ...centerSec.leftDoors,
-        ...rearSec.leftDoors,
-      ];
-
+      let currentModelId: GeraTramModelId = initialModelId;
+      let mountedSections: MountedSection[] = [];
+      let allRightDoors: DoorNodeBinding[] = [];
+      let allLeftDoors: DoorNodeBinding[] = [];
       let currentlyVisible = true;
       let lastDoorSignature = '';
 
-      const applyDoorSlide = (
-        doors: readonly DoorNodeBinding[],
-        openRatio: number,
-      ): void => {
+      const clearMountedSections = (): void => {
+        for (const sec of mountedSections) {
+          sec.dispose();
+        }
+        mountedSections = [];
+        allRightDoors = [];
+        allLeftDoors = [];
+        lastDoorSignature = '';
+      };
+
+      const mountModel = (modelId: GeraTramModelId): void => {
+        clearMountedSections();
+        currentModelId = modelId;
+        const def = getTramModelDefinition(modelId);
+
+        def.modules.forEach((mod, modIdx) => {
+          const container = containers.get(mod.assetKey);
+          if (!container) return;
+
+          const secRoot = new TransformNode(`tram_${id}_${modelId}_m${modIdx}`, scene);
+          secRoot.parent = groupRoot;
+          const inst = container.instantiateModelsToScene(
+            (sourceName) => `${id}_${modelId}_m${modIdx}_${sourceName}`,
+            false,
+          );
+
+          const rightDoors: DoorNodeBinding[] = [];
+          const leftDoors: DoorNodeBinding[] = [];
+          const extraMeshes: Mesh[] = [];
+
+          for (const rn of inst.rootNodes) {
+            rn.parent = secRoot;
+            for (const childMesh of rn.getChildMeshes(false)) {
+              const lower = childMesh.name.toLowerCase();
+              if (lower.includes('door_leaf_right')) {
+                const targetList = mod.flipOrientation ? leftDoors : rightDoors;
+                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: 1 });
+              } else if (lower.includes('door_leaf_left')) {
+                const targetList = mod.flipOrientation ? rightDoors : leftDoors;
+                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: -1 });
+              }
+
+              if (
+                childMesh.material instanceof PBRMaterial &&
+                childMesh.material.name.includes('tram_livery_orange')
+              ) {
+                childMesh.material = getLineAccentMaterial(lineColorHex, childMesh.material);
+              }
+            }
+          }
+
+          if (mod.mountRoofBadge) {
+            const roofBadge = CreateBox(
+              `tram_${id}_roof_badge_${modIdx}`,
+              { width: 1.4, height: 0.08, depth: 1.4 },
+              scene,
+            );
+            roofBadge.position.set(0, 3.54, 1.8);
+            roofBadge.material = getRoofBadgeMaterial(lineBadgeLabel, lineColorHex);
+            roofBadge.parent = secRoot;
+            roofBadge.isPickable = false;
+            extraMeshes.push(roofBadge);
+          }
+
+          if (mod.isCarBody && mod.shadowLengthMeters) {
+            const shadow = CreateBox(
+              `tram_${id}_sh_${modIdx}`,
+              { width: 2.58, height: 0.03, depth: mod.shadowLengthMeters },
+              scene,
+            );
+            shadow.position.set(0, 0.03, 0.15);
+            shadow.material = contactShadowMat;
+            shadow.parent = secRoot;
+            shadow.isPickable = false;
+            extraMeshes.push(shadow);
+          }
+
+          allRightDoors.push(...rightDoors);
+          allLeftDoors.push(...leftDoors);
+
+          mountedSections.push({
+            root: secRoot,
+            rightDoors,
+            leftDoors,
+            extraMeshes,
+            dispose: () => {
+              for (const m of extraMeshes) m.dispose();
+              inst.dispose();
+              secRoot.dispose();
+            },
+          });
+        });
+
+        groupRoot.setEnabled(currentlyVisible);
+      };
+
+      const applyDoorSlide = (doors: readonly DoorNodeBinding[], openRatio: number): void => {
         const popOut = 0.08 * Math.sin(Math.min(1, openRatio * 2) * (Math.PI / 2));
         const slideZ = 0.92 * openRatio;
         for (const d of doors) {
@@ -287,18 +291,24 @@ export async function createTramVisualPool(
         }
       };
 
+      mountModel(initialModelId);
+
       const instance: TramVisualInstance = {
         id,
+        getModelId: () => currentModelId,
+        setModel: (modelId: GeraTramModelId) => {
+          if (modelId === currentModelId) return;
+          mountModel(modelId);
+        },
         setArticulatedPose: (
           pose: ArticulatedTramPose,
           doorOpenProgress: number,
           activeDoorSide: 'right' | 'left' | 'both' | null,
         ) => {
-          applySectionPose(frontSec.root, pose.frontCar);
-          applySectionPose(frontBellowsSec.root, pose.frontBellows);
-          applySectionPose(centerSec.root, pose.centerCar);
-          applySectionPose(rearBellowsSec.root, pose.rearBellows);
-          applySectionPose(rearSec.root, pose.rearCar);
+          const count = Math.min(mountedSections.length, pose.modulePoses.length);
+          for (let i = 0; i < count; i++) {
+            applySectionPose(mountedSections[i]!.root, pose.modulePoses[i]!);
+          }
 
           const rightOpen =
             activeDoorSide === 'right' || activeDoorSide === 'both' ? doorOpenProgress : 0;
@@ -317,13 +327,7 @@ export async function createTramVisualPool(
           groupRoot.setEnabled(visible);
         },
         dispose: () => {
-          roofBadge.dispose();
-          for (const s of carShadows) s.dispose();
-          frontSec.dispose();
-          frontBellowsSec.dispose();
-          centerSec.dispose();
-          rearBellowsSec.dispose();
-          rearSec.dispose();
+          clearMountedSections();
           groupRoot.dispose();
         },
       };
@@ -332,13 +336,9 @@ export async function createTramVisualPool(
       return instance;
     },
     dispose: () => {
-      for (const inst of instances) {
-        inst.dispose();
-      }
+      for (const inst of instances) inst.dispose();
       instances.length = 0;
-      for (const mat of perLineLiveryMaterials.values()) {
-        mat.dispose();
-      }
+      for (const mat of perLineLiveryMaterials.values()) mat.dispose();
       perLineLiveryMaterials.clear();
       for (const entry of badgeMaterials.values()) {
         entry.mat.dispose();
@@ -346,9 +346,8 @@ export async function createTramVisualPool(
       }
       badgeMaterials.clear();
       contactShadowMat.dispose();
-      endContainer.dispose();
-      centerContainer.dispose();
-      bellowsContainer.dispose();
+      for (const c of containers.values()) c.dispose();
+      containers.clear();
     },
   };
 }

@@ -15,6 +15,7 @@ import {
   isPeakReinforcementWindow,
 } from '../transit/serviceCalendar';
 import type { TramDoorState, TramSignalState } from '../vehicles/tramKinematics';
+import { type GeraTramModelId, getTramModelDefinition } from '../vehicles/tramCatalog';
 
 export interface FleetItemSummary {
   readonly id: string;
@@ -22,6 +23,7 @@ export interface FleetItemSummary {
   readonly lineNumber: string;
   readonly lineColor: string;
   readonly routeName: string;
+  readonly modelId: GeraTramModelId;
   readonly isPeakReinforcement: boolean;
   readonly inService: boolean;
   readonly speedKmh: number;
@@ -38,6 +40,7 @@ export interface TramHudStatus {
   readonly activeMode: ActiveGameMode;
   readonly selectedTramId: string;
   readonly selectedTramName: string;
+  readonly selectedModelId: GeraTramModelId;
   readonly lineNumber: string;
   readonly speedKmh: number;
   readonly speedLimitKmh: number;
@@ -88,6 +91,7 @@ export interface M1HudCallbacks {
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
   readonly onDriverBell: () => void;
+  readonly onChangeTramModel: (modelId: GeraTramModelId) => void;
   readonly onSaveGame: () => void;
   readonly onLoadGame: () => void;
   readonly onDeleteSave: () => void;
@@ -141,6 +145,7 @@ export class M1Hud {
   private readonly lineFilterButtons: ReadonlyMap<LineHighlightFilter, HTMLButtonElement>;
 
   private readonly drvHeaderEl: HTMLElement | null;
+  private readonly drvModelSelectEl: HTMLSelectElement | null;
   private readonly drvSpeedEl: HTMLElement | null;
   private readonly drvLimitEl: HTMLElement | null;
   private readonly drvNextStopEl: HTMLElement | null;
@@ -203,6 +208,7 @@ export class M1Hud {
     this.netRouteHeadingEl = document.getElementById('net-route-heading');
 
     this.drvHeaderEl = document.getElementById('drv-tram-header');
+    this.drvModelSelectEl = document.getElementById('sel-drv-tram-model') as HTMLSelectElement | null;
     this.drvSpeedEl = document.getElementById('drv-speed');
     this.drvLimitEl = document.getElementById('drv-limit');
     this.drvNextStopEl = document.getElementById('drv-next-stop');
@@ -255,6 +261,13 @@ export class M1Hud {
       callbacks.onDriverBell();
       this.flashBellButton();
     });
+    if (this.drvModelSelectEl) {
+      const h = (): void => {
+        callbacks.onChangeTramModel(this.drvModelSelectEl!.value as GeraTramModelId);
+      };
+      this.drvModelSelectEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.drvModelSelectEl?.removeEventListener('change', h));
+    }
 
     // Modals open/close
     this.bindClick(document.getElementById('btn-open-timetable'), () => this.openTimetableModal());
@@ -540,7 +553,7 @@ export class M1Hud {
       status.fleet
         .map(
           (f) =>
-            `${f.id}:${f.inService ? '1' : '0'}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
+            `${f.id}:${f.modelId}:${f.inService ? '1' : '0'}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
         )
         .join('|');
     if (this.netFleetListEl && fleetSig !== this.lastFleetSignature) {
@@ -568,9 +581,10 @@ export class M1Hud {
             : item.isBlocked
               ? 'RED'
               : 'AUTO';
+        const modelShort = getTramModelDefinition(item.modelId).shortLabel;
         text.textContent = item.inService
-          ? `${item.displayName} [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`
-          : `${item.displayName} [PEAK STANDBY] • Lusan/Brüte`;
+          ? `${item.displayName} (${modelShort}) [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`
+          : `${item.displayName} (${modelShort}) [PEAK STANDBY] • Lusan/Brüte`;
 
         btn.appendChild(badge);
         btn.appendChild(text);
@@ -610,6 +624,9 @@ export class M1Hud {
 
     // Driver Mode Cab HUD
     if (this.drvHeaderEl) this.drvHeaderEl.textContent = `${status.selectedTramName} • ${status.trip.routeName}`;
+    if (this.drvModelSelectEl && this.drvModelSelectEl.value !== status.selectedModelId) {
+      this.drvModelSelectEl.value = status.selectedModelId;
+    }
     if (this.drvSpeedEl) this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)} km/h`;
     if (this.drvLimitEl) this.drvLimitEl.textContent = `Limit ${Math.round(status.speedLimitKmh)} km/h`;
     if (this.drvNextStopEl) {

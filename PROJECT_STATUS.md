@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M13 — High-Res Category-Specific Architectural Facades & Flicker-Free Static Shadows  
-**Overall project status:** **All Milestones M0–M13 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring bespoke **512×512 category-specific architectural facades & tiled roofs** with **flicker-free static shadows & baked AO** [49–102 draw calls], full **overhead tram catenary wires & steel support masts**, **hero landmark rooftop signage**, original **3-section bending articulated Gera trams** with animated doors & roof badges, **118 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 65/65 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M14 — Authentic Long Gera Tram Fleet (4 Real Models), Driver Mode Switcher & Sculpted Blender Road Sedans  
+**Overall project status:** **All Milestones M0–M14 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring **4 real-life GVB Gera tram models** built in Blender 5.3.1 — **Stadler TINA `NGT12G` 43.9 m 5-car**, **Alstom `NGT8G` 27.6 m 3-car**, **ČKD Tatra `KTNF8` 26.6 m**, and **ČKD Tatra `KT4DMC` Doppeltraktion 38.0 m** — with live **Driver Mode model switching**, sculpted **4.7 m Blender road sedans**, bespoke **512×512 category-specific architectural facades & tiled roofs** with **flicker-free static shadows & baked AO**, full **overhead catenary wires & masts**, **hero landmark rooftop signage**, **118 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 66/66 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -132,6 +132,17 @@
 - [x] Replaced the flickering dynamic `ShadowGenerator` (`src/rendering/lightingController.ts`) with flicker-free baked static directional sun/shade + lower-wall ambient occlusion vertex colors (`src/geoImport/lod2TileSchema.ts`), static projected drop shadows on non-ortho tiles (`src/rendering/cityTileStreamer.ts`), and soft static contact shadows underneath each articulated tram section (`src/vehicles/tramVisualController.ts`), cutting draw calls from `~401` down to **`49–102`** and trimming `babylon-core` by `105 kB`.
 - [x] Verified M13 QA: `24` test files / `65/65` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 browser QA at `http://127.0.0.1:5173/` (`0` console/page/network errors, `49` draw calls at Gera Arcaden, crisp architectural facades & roofs, and zero shadow flickering across drags).
 
+### Milestone M14 — Authentic Long Gera Tram Fleet (4 Real Models), Driver Mode Switcher & Sculpted Blender Road Sedans (Complete)
+- [x] Authored `docs/M14_IMPLEMENTATION_PLAN.md` and headless **Blender 5.3.1** fleet generator (`tools/generateGeraFleetModelsGlb.py`) exporting editable `assets_src/trams/gera_fleet_models_m14.blend` plus 10 compact `.glb` modules:
+  - **Stadler TINA (`NGT12G`, `43.9 m`, 5-section + 4 bellows, 2.40 m wide, capacity `265`):** `gera_tina_end.glb`, `gera_tina_mid.glb`, `gera_tina_panto.glb`
+  - **Alstom / Bombardier `NGT8G` (`27.6 m`, 3-section + 2 bellows, 2.40 m wide, capacity `170`):** `gera_ngt8g_end.glb`, `gera_ngt8g_center.glb`
+  - **ČKD Tatra `KTNF8` (`26.6 m`, 3-section retro ends + low-floor center C-section, 2.20 m wide, capacity `155`) & `KT4DMC Doppeltraktion` (`38.0 m`, 4-section coupled twin cars + Scharfenberg coupler, dual pantographs, capacity `210`):** `gera_tatra_end.glb`, `gera_tatra_rear.glb`, `gera_tatra_lowmid.glb`, `gera_coupler.glb`
+  - **Sculpted `4.7 m` European Road Sedan (`public/assets/vehicles/ambient_sedan.glb`, `22.2 kB`)** with baked `(0, 0, 0)` sub-mesh origins for GPU `ThinInstance` rendering.
+- [x] Created `src/vehicles/tramCatalog.ts` with verified Gera model specs/module offsets and generalized `src/vehicles/tramArticulation.ts` (+ `tramArticulation.test.ts`) to bend any N-module tram (up to 9 modules for the 43.9 m Stadler TINA) smoothly across rail curves and hills.
+- [x] Upgraded `src/vehicles/tramVisualController.ts` with live `setModel(modelId)` hot-swapping, roof line badges, animated doors across all cars, and contact shadows; assigned an authentic default GVB fleet mix in `src/transit/fleetManager.ts` and added the live **Tram Model** dropdown (`#sel-drv-tram-model`) to Driver Mode (`index.html`, `src/ui/m1Hud.ts`, `src/main.ts`).
+- [x] Upgraded `src/rendering/roadTrafficRenderer.ts` to render all 48 moving street cars via `ambient_sedan.glb` GPU `ThinInstances` with per-car paint colors, positive-determinant orientation, glowing night headlights/taillights, and terrain slope pitching.
+- [x] Verified M14 QA: `24` test files / `66/66` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 browser QA at `http://127.0.0.1:5173/` (`0` console/page/network errors, all 11 `.glb` assets HTTP 200, live Driver Mode swaps verified across `Stadler TINA 43.9 m /265`, `KT4D×2 38.0 m /210`, `KTNF8 26.6 m /155`, and `NGT8G 27.6 m /170`; caught & fixed `ambient_sedan.glb` sub-mesh origin & ThinInstance winding bug on pass 1 and visually verified solid grounded multi-color sedans at `42–84` draw calls on pass 2).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -152,6 +163,7 @@
 | **M11** | Production 3-section bending articulated Gera tram, animated doors & roof line badges | **Complete** |
 | **M12** | Overhead tram catenary wires/masts (3 draw calls) & hero landmark rooftop signage/accents | **Complete** |
 | **M13** | 512×512 category-specific architectural facades, tiled roofs & flicker-free static shadows | **Complete** |
+| **M14** | 4 real-life Gera tram models (up to 43.9 m), Driver Mode model switcher & Blender road sedans | **Complete** |
 
 ---
 
@@ -159,4 +171,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M10 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M14 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |

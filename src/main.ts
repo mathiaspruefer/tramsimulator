@@ -40,8 +40,8 @@ import { RoadTrafficSimulation } from './traffic/roadTrafficSimulation';
 import { FleetManager } from './transit/fleetManager';
 import { type ServiceDayType, computeAutoLightingMode } from './transit/serviceCalendar';
 import { M1Hud } from './ui/m1Hud';
+import { getTramModelDefinition } from './vehicles/tramCatalog';
 import {
-  DEFAULT_ARTICULATED_TRAM_URLS,
   type TramVisualInstance,
   createTramVisualPool,
 } from './vehicles/tramVisualController';
@@ -189,15 +189,11 @@ async function bootstrapApp(): Promise<void> {
   const bellAudio = new TramBellAudio();
   bellAudio.setEnabled(userSettings.audioEnabled);
 
-  const visualPool = await createTramVisualPool(
-    DEFAULT_ARTICULATED_TRAM_URLS,
-    scene,
-    lightingController,
-  );
+  const visualPool = await createTramVisualPool(scene, lightingController);
   const tramVisuals = new Map<string, TramVisualInstance>();
   for (const unit of fleet.units) {
     const badgeLabel = unit.isPeakReinforcement ? `${unit.lineNumber}E` : unit.lineNumber;
-    const visual = visualPool.spawnTram(unit.id, unit.lineColor, badgeLabel);
+    const visual = visualPool.spawnTram(unit.id, unit.lineColor, badgeLabel, unit.modelId);
     visual.setArticulatedPose(
       unit.articulatedPose,
       unit.doorOpenProgress,
@@ -256,6 +252,7 @@ async function bootstrapApp(): Promise<void> {
       activeMode: modeState.activeMode,
       selectedTramId: selected.id,
       selectedTramName: selected.displayName,
+      selectedModelId: selected.modelId,
       lineNumber: selected.lineNumber,
       speedKmh: selected.tram.speedMps * 3.6,
       speedLimitKmh: speedLimitMps * 3.6,
@@ -302,6 +299,7 @@ async function bootstrapApp(): Promise<void> {
           lineNumber: u.lineNumber,
           lineColor: u.lineColor,
           routeName: u.route.name,
+          modelId: u.modelId,
           isPeakReinforcement: u.isPeakReinforcement,
           inService: u.inService,
           speedKmh: u.tram.speedMps * 3.6,
@@ -503,6 +501,22 @@ async function bootstrapApp(): Promise<void> {
       pushTramHud();
     },
     onDriverBell: triggerBell,
+    onChangeTramModel: (modelId) => {
+      const selected = fleet.getSelectedUnit();
+      const updated = fleet.setUnitModel(selected.id, modelId);
+      if (updated) {
+        const vis = tramVisuals.get(updated.id);
+        vis?.setModel(updated.modelId);
+        vis?.setArticulatedPose(
+          updated.articulatedPose,
+          updated.doorOpenProgress,
+          updated.tram.activeDoorSide,
+        );
+        const def = getTramModelDefinition(updated.modelId);
+        hud?.showToast(`Switched ${updated.displayName} to ${def.displayName}`);
+      }
+      pushTramHud();
+    },
     onSaveGame: () => void handleSaveGame(),
     onLoadGame: () => void handleLoadGame(),
     onDeleteSave: () => void handleDeleteSave(),

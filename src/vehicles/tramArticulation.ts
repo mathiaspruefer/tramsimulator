@@ -4,6 +4,10 @@ import {
   sampleSegmentPose,
 } from '../track/trackGraph';
 import { type ElevationGrid, createFlatElevationGrid } from '../world/elevationGrid';
+import {
+  type GeraTramModelDefinition,
+  GERA_TRAM_MODELS,
+} from './tramCatalog';
 import type { TramDoorState, TramVehicleState } from './tramKinematics';
 
 export interface ArticulatedSectionPose {
@@ -15,15 +19,9 @@ export interface ArticulatedSectionPose {
 }
 
 export interface ArticulatedTramPose {
-  readonly frontCar: ArticulatedSectionPose;
-  readonly frontBellows: ArticulatedSectionPose;
-  readonly centerCar: ArticulatedSectionPose;
-  readonly rearBellows: ArticulatedSectionPose;
-  readonly rearCar: ArticulatedSectionPose;
+  /** Ordered 3D poses corresponding 1:1 with modelDef.modules[] */
+  readonly modulePoses: readonly ArticulatedSectionPose[];
 }
-
-export const ARTICULATED_END_CAR_OFFSET_METERS = 7.95;
-export const ARTICULATED_BELLOWS_OFFSET_METERS = 3.95;
 
 /**
  * Walks forward (+offset) or backward (-offset) in meters along a tram's ordered
@@ -44,7 +42,7 @@ export function samplePoseAtRouteOffset(
   }
 
   let dist = tram.distanceAlongSegmentMeters + offsetMeters;
-  let guard = count + 8;
+  let guard = count + 12;
 
   while (dist > seg.lengthMeters && guard-- > 0) {
     const overshoot = dist - seg.lengthMeters;
@@ -134,29 +132,27 @@ function sampleSectionOnTerrain(
 }
 
 /**
- * Computes exact 3D rail-locked poses for all 3 articulated tram cars and 2 flexible
- * bellows joints so the tram bends naturally around curved Gera junctions and hinges
- * smoothly over terrain slopes.
+ * Computes exact 3D rail-locked poses for EVERY articulated car body, bellows joint,
+ * and coupler in the given Gera tram model (supporting 3-car NGT8G/KTNF8, 4-car KT4D
+ * Doppeltraktion, and 5-car 43.9 m Stadler TINA seamlessly).
  */
 export function sampleArticulatedTramPose(
   tram: TramVehicleState,
   graph: TrackGraph,
   elevationGrid: ElevationGrid = createFlatElevationGrid(),
+  modelDef: GeraTramModelDefinition = GERA_TRAM_MODELS.ngt8g,
 ): ArticulatedTramPose {
-  const frontTrack = samplePoseAtRouteOffset(tram, graph, ARTICULATED_END_CAR_OFFSET_METERS);
-  const frontBellowsTrack = samplePoseAtRouteOffset(tram, graph, ARTICULATED_BELLOWS_OFFSET_METERS);
-  const centerTrack = samplePoseAtRouteOffset(tram, graph, 0);
-  const rearBellowsTrack = samplePoseAtRouteOffset(tram, graph, -ARTICULATED_BELLOWS_OFFSET_METERS);
-  const rearTrack = samplePoseAtRouteOffset(tram, graph, -ARTICULATED_END_CAR_OFFSET_METERS);
+  const modulePoses = modelDef.modules.map((mod) => {
+    const trackPose = samplePoseAtRouteOffset(tram, graph, mod.offsetMeters);
+    return sampleSectionOnTerrain(
+      trackPose,
+      elevationGrid,
+      mod.wheelbaseHalfMeters,
+      mod.flipOrientation,
+    );
+  });
 
-  return {
-    frontCar: sampleSectionOnTerrain(frontTrack, elevationGrid, 3.4, false),
-    frontBellows: sampleSectionOnTerrain(frontBellowsTrack, elevationGrid, 1.0, false),
-    centerCar: sampleSectionOnTerrain(centerTrack, elevationGrid, 3.0, false),
-    rearBellows: sampleSectionOnTerrain(rearBellowsTrack, elevationGrid, 1.0, false),
-    // Rear cab end-car points opposite (+PI) so its aerodynamic cab faces the trailing end
-    rearCar: sampleSectionOnTerrain(rearTrack, elevationGrid, 3.4, true),
-  };
+  return { modulePoses };
 }
 
 /**

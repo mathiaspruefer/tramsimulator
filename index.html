@@ -47,6 +47,15 @@
 
         <div id="panel-driver-view" class="mode-section" hidden>
           <div id="drv-tram-header" class="section-heading">Selected Tram</div>
+          <label class="setting-row" style="margin-bottom: 8px;">
+            <span class="cab-label">Tram Model</span>
+            <select id="sel-drv-tram-model" class="hud-select">
+              <option value="stadler_tina">Stadler TINA (43.9 m, 5-Car)</option>
+              <option value="ngt8g">Alstom/Bombardier NGT8G (27.6 m, 3-Car)</option>
+              <option value="tatra_ktnf8">ČKD Tatra KTNF8 (26.6 m, 3-Car)</option>
+              <option value="tatra_kt4d_double">ČKD Tatra KT4D×2 (38.0 m, 4-Car)</option>
+            </select>
+          </label>
           <div class="cab-speed-row">
             <span id="drv-speed" class="cab-speed-value">0.0 km/h</span>
             <span id="drv-limit" class="cab-limit-badge">Limit 40 km/h</span>

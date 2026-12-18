@@ -4,45 +4,49 @@ import rawFullTracks from '../../public/data/gera_tracks_m5.json';
 import { TrackGraph, type TrackNetworkDataset } from '../track/trackGraph';
 import { ElevationGrid, validateElevationDataset } from '../world/elevationGrid';
 import {
-  ARTICULATED_END_CAR_OFFSET_METERS,
   sampleArticulatedTramPose,
   stepDoorOpenProgress,
 } from './tramArticulation';
+import { GERA_TRAM_MODELS } from './tramCatalog';
 import { createTramStateOnRoute } from './tramKinematics';
 
-describe('tramArticulation (3-Section Bending Rail Kinematics & Door Animation)', () => {
+describe('tramArticulation & Multi-Model Gera Fleet Catalog (M14)', () => {
   const graph = new TrackGraph(rawFullTracks as unknown as TrackNetworkDataset);
   const elevationGrid = new ElevationGrid(validateElevationDataset(realGeraElevation));
-  const line1 = graph.getPrototypeRoute('line1_untermhaus_zwoetzen')!;
+  const line3 = graph.getPrototypeRoute('line3_bieblach_lusan')!;
 
-  it('bends front, center, and rear cars independently along curved Gera track segments', () => {
-    const tram = createTramStateOnRoute('tram_art_test', line1.segmentIds);
-    // Position mid-route across real Gera curves/junctions
-    tram.routeSegmentIndex = Math.floor(line1.segmentIds.length * 0.38);
-    tram.segmentId = line1.segmentIds[tram.routeSegmentIndex]!;
-    tram.distanceAlongSegmentMeters = 4.0;
+  it('bends the 43.9 m 5-section Stadler TINA across all 9 articulated modules on Gera tracks', () => {
+    const tina = GERA_TRAM_MODELS.stadler_tina;
+    const tram = createTramStateOnRoute('tram_tina_test', line3.segmentIds, tina.vehicleSpec);
+    tram.routeSegmentIndex = Math.floor(line3.segmentIds.length * 0.42);
+    tram.segmentId = line3.segmentIds[tram.routeSegmentIndex]!;
+    tram.distanceAlongSegmentMeters = 12.0;
 
-    const pose = sampleArticulatedTramPose(tram, graph, elevationGrid);
+    const pose = sampleArticulatedTramPose(tram, graph, elevationGrid, tina);
+    expect(pose.modulePoses).toHaveLength(9); // 5 cars + 4 bellows
 
-    const frontCenterDist = Math.hypot(
-      pose.frontCar.x - pose.centerCar.x,
-      pose.frontCar.z - pose.centerCar.z,
-    );
-    const rearCenterDist = Math.hypot(
-      pose.rearCar.x - pose.centerCar.x,
-      pose.rearCar.z - pose.centerCar.z,
-    );
+    const front = pose.modulePoses[0]!;
+    const center = pose.modulePoses[4]!;
+    const rear = pose.modulePoses[8]!;
 
-    // Chord distance must stay close to nominal 7.95 m articulation offset (slightly shorter on curves)
-    expect(frontCenterDist).toBeGreaterThan(ARTICULATED_END_CAR_OFFSET_METERS - 1.5);
-    expect(frontCenterDist).toBeLessThanOrEqual(ARTICULATED_END_CAR_OFFSET_METERS + 0.05);
-    expect(rearCenterDist).toBeGreaterThan(ARTICULATED_END_CAR_OFFSET_METERS - 1.5);
-    expect(rearCenterDist).toBeLessThanOrEqual(ARTICULATED_END_CAR_OFFSET_METERS + 0.05);
+    const frontToRearChord = Math.hypot(front.x - rear.x, front.z - rear.z);
+    // Nominal center-to-center end car distance is 35.2 m (total length 43.9 m)
+    expect(frontToRearChord).toBeGreaterThan(28);
+    expect(frontToRearChord).toBeLessThanOrEqual(35.3);
 
-    // Rear end-car faces opposite (~PI rad) relative to front/center cab heading
-    let angleDiff = Math.abs(pose.rearCar.headingRad - pose.centerCar.headingRad);
+    let angleDiff = Math.abs(rear.headingRad - center.headingRad);
     if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
-    expect(angleDiff).toBeGreaterThan(Math.PI * 0.7);
+    expect(angleDiff).toBeGreaterThan(Math.PI * 0.65);
+  });
+
+  it('supports all 4 real Gera models (TINA 44m, NGT8G 28m, KTNF8 27m, KT4D Double 38m)', () => {
+    const tram = createTramStateOnRoute('tram_all_models', line3.segmentIds);
+    tram.routeSegmentIndex = 20;
+    tram.segmentId = line3.segmentIds[20]!;
+
+    expect(sampleArticulatedTramPose(tram, graph, elevationGrid, GERA_TRAM_MODELS.ngt8g).modulePoses).toHaveLength(5);
+    expect(sampleArticulatedTramPose(tram, graph, elevationGrid, GERA_TRAM_MODELS.tatra_ktnf8).modulePoses).toHaveLength(5);
+    expect(sampleArticulatedTramPose(tram, graph, elevationGrid, GERA_TRAM_MODELS.tatra_kt4d_double).modulePoses).toHaveLength(7);
   });
 
   it('animates sliding door opening progress smoothly between 0 and 1', () => {

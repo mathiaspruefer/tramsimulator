@@ -13,7 +13,10 @@ import {
   stepDoorOpenProgress,
 } from '../vehicles/tramArticulation';
 import {
-  DEFAULT_PLACEHOLDER_TRAM_SPEC,
+  type GeraTramModelId,
+  getTramModelDefinition,
+} from '../vehicles/tramCatalog';
+import {
   type ManualDriveInput,
   type TramVehicleState,
   createTramStateOnRoute,
@@ -34,6 +37,7 @@ export interface FleetTramUnit {
   readonly lineColor: string;
   readonly route: PrototypeRouteSpec;
   readonly isPeakReinforcement: boolean;
+  modelId: GeraTramModelId;
   readonly tram: TramVehicleState;
   readonly trip: PrototypeTripState;
   inService: boolean;
@@ -55,26 +59,30 @@ export interface FleetSpawnSpec {
   readonly startSegmentFraction: number;
   /** True for Weekday peak-hour short-turn reinforcement runs (e.g. Line 3 Lusan/Brüte) */
   readonly peakOnly?: boolean;
+  /** Real-life Gera GVB tram model assigned to this vehicle */
+  readonly modelId: GeraTramModelId;
 }
 
 /**
  * Default Gera fleet spanning all three real GVB lines (1, 2, and 3) in both directions,
- * plus 2 Weekday peak-hour Line 3 short-turn reinforcements (Bieblach-Ost ↔ Lusan/Brüte)
- * reconstructed from OSM relations #10608303 and #10608302.
+ * plus 2 Weekday peak-hour Line 3 short-turn reinforcements (Bieblach-Ost ↔ Lusan/Brüte),
+ * using authentic real-life GVB rolling stock (Stadler TINA 43.9 m, NGT8G 27.6 m,
+ * Tatra KTNF8 26.6 m, and Tatra KT4DMC Doppeltraktion 38.0 m).
  */
 export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
-  { id: 'tram_101', displayName: 'Tram 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36 },
-  { id: 'tram_102', displayName: 'Tram 102', routeId: 'line1_zwoetzen_untermhaus', startSegmentFraction: 0.42 },
-  { id: 'tram_201', displayName: 'Tram 201', routeId: 'line2_zwoetzen_lusan', startSegmentFraction: 0.1 },
-  { id: 'tram_202', displayName: 'Tram 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2 },
-  { id: 'tram_301', displayName: 'Tram 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42 },
-  { id: 'tram_302', displayName: 'Tram 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44 },
+  { id: 'tram_101', displayName: 'Tram 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36, modelId: 'ngt8g' },
+  { id: 'tram_102', displayName: 'Tram 102', routeId: 'line1_zwoetzen_untermhaus', startSegmentFraction: 0.42, modelId: 'ngt8g' },
+  { id: 'tram_201', displayName: 'Tram 201', routeId: 'line2_zwoetzen_lusan', startSegmentFraction: 0.1, modelId: 'tatra_ktnf8' },
+  { id: 'tram_202', displayName: 'Tram 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2, modelId: 'tatra_ktnf8' },
+  { id: 'tram_301', displayName: 'Tram 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42, modelId: 'stadler_tina' },
+  { id: 'tram_302', displayName: 'Tram 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44, modelId: 'stadler_tina' },
   {
     id: 'tram_303e',
     displayName: 'Tram 303E',
     routeId: 'line3_bieblach_bruete',
     startSegmentFraction: 0.22,
     peakOnly: true,
+    modelId: 'tatra_kt4d_double',
   },
   {
     id: 'tram_304e',
@@ -82,6 +90,7 @@ export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
     routeId: 'line3_bruete_bieblach',
     startSegmentFraction: 0.62,
     peakOnly: true,
+    modelId: 'tatra_kt4d_double',
   },
 ];
 
@@ -111,10 +120,11 @@ export class FleetManager {
         continue;
       }
 
+      const modelDef = getTramModelDefinition(spec.modelId);
       const tram = createTramStateOnRoute(
         spec.id,
         route.segmentIds,
-        DEFAULT_PLACEHOLDER_TRAM_SPEC,
+        modelDef.vehicleSpec,
         true,
       );
       const startSegIdx = Math.max(
@@ -153,7 +163,7 @@ export class FleetManager {
         this.reservations.claimCurrentBlock(tram.id, currentSeg);
       }
       const initialPose = stepTramKinematics(tram, graph, 0);
-      const initialArticulated = sampleArticulatedTramPose(tram, graph, this.elevationGrid);
+      const initialArticulated = sampleArticulatedTramPose(tram, graph, this.elevationGrid, modelDef);
       const slope = this.elevationGrid.sampleSlopeAlongHeading(
         initialPose.x,
         initialPose.z,
@@ -167,6 +177,7 @@ export class FleetManager {
         lineColor: route.lineColor ?? '#f78a21',
         route,
         isPeakReinforcement,
+        modelId: modelDef.id,
         tram,
         trip,
         inService,
@@ -204,6 +215,21 @@ export class FleetManager {
     if (unit) {
       this.selectedTramId = unit.id;
     }
+    return unit;
+  }
+
+  /**
+   * Hot-swaps a tram's rolling stock model live (e.g. from Driver Mode),
+   * updating kinematics spec, passenger capacity, and articulated multi-car pose immediately.
+   */
+  public setUnitModel(tramId: string, modelId: GeraTramModelId): FleetTramUnit | undefined {
+    const unit = this.unitById.get(tramId);
+    if (!unit) return undefined;
+    const nextDef = getTramModelDefinition(modelId);
+    unit.modelId = nextDef.id;
+    (unit.tram as { spec: typeof nextDef.vehicleSpec }).spec = nextDef.vehicleSpec;
+    unit.tram.passengerCount = Math.min(unit.tram.passengerCount, nextDef.vehicleSpec.passengerCapacity);
+    unit.articulatedPose = sampleArticulatedTramPose(unit.tram, this.graph, this.elevationGrid, nextDef);
     return unit;
   }
 
@@ -271,7 +297,12 @@ export class FleetManager {
         this.reservations.claimCurrentBlock(unit.tram.id, seg);
       }
       unit.lastPose = stepTramKinematics(unit.tram, this.graph, 0);
-      unit.articulatedPose = sampleArticulatedTramPose(unit.tram, this.graph, this.elevationGrid);
+      unit.articulatedPose = sampleArticulatedTramPose(
+        unit.tram,
+        this.graph,
+        this.elevationGrid,
+        getTramModelDefinition(unit.modelId),
+      );
       unit.doorOpenProgress = 0;
       const slope = this.elevationGrid.sampleSlopeAlongHeading(
         unit.lastPose.x,
@@ -389,7 +420,12 @@ export class FleetManager {
         blockedAheadMeters,
         signedGradeRatio,
       );
-      unit.articulatedPose = sampleArticulatedTramPose(unit.tram, this.graph, this.elevationGrid);
+      unit.articulatedPose = sampleArticulatedTramPose(
+        unit.tram,
+        this.graph,
+        this.elevationGrid,
+        getTramModelDefinition(unit.modelId),
+      );
       unit.doorOpenProgress = stepDoorOpenProgress(
         unit.doorOpenProgress,
         unit.tram.doorState,
