@@ -2,7 +2,6 @@ import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -17,8 +16,12 @@ import {
   toggleLightingMode,
 } from './lightingState';
 
+export interface EmissiveMaterialLike {
+  emissiveColor: Color3;
+}
+
 export interface NightEmissiveTarget {
-  readonly material: StandardMaterial;
+  readonly material: EmissiveMaterialLike;
   readonly nightEmissiveColor: Color3;
   readonly dayEmissiveColor?: Color3;
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — M2 Central Gera</title>
+    <title>Gera Tram Simulator — M3 Central Gera Tracks & Tram</title>
   </head>
   <body>
     <div id="app">
@@ -12,9 +12,10 @@
       <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
         <div class="hud-header-row">
           <span class="hud-title">Gera Tram Simulator</span>
-          <span class="hud-badge">M2 • Central Gera (EPSG:25832)</span>
+          <span class="hud-badge">M3 • 1,000 mm Tracks & Placeholder Tram</span>
         </div>
-        <div id="hud-telemetry" class="hud-meta">Loading central Gera dataset...</div>
+        <div id="hud-telemetry" class="hud-meta">Loading Central Gera city & track graph...</div>
+        <div id="hud-tram-status" class="hud-tram-status">Initializing Line 1 Prototype Tram...</div>
         <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
       </header>
 
@@ -23,7 +24,7 @@
         <div id="hud-landmarks" class="landmarks-row"></div>
       </nav>
 
-      <section id="hud-controls" class="hud-panel" aria-label="Camera and Lighting Controls">
+      <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, and Simulation Controls">
         <div class="control-group">
           <span class="control-label">Rotation</span>
           <button id="btn-rotate-ccw" class="hud-btn" type="button" title="Rotate 90° Counter-Clockwise (Q)">↺ Q</button>
@@ -43,6 +44,17 @@
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
+          <span class="control-label">Tram & Sim</span>
+          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Prototype Tram (F)">Following Tram (F)</button>
+          <button id="btn-sim-0" class="hud-btn" type="button" title="Pause Simulation (Space)">❚❚</button>
+          <button id="btn-sim-1" class="hud-btn is-active" type="button" title="1x Simulation Speed">1×</button>
+          <button id="btn-sim-2" class="hud-btn" type="button" title="2x Simulation Speed">2×</button>
+          <button id="btn-sim-5" class="hud-btn" type="button" title="5x Simulation Speed">5×</button>
+        </div>
+
+        <div class="control-divider" aria-hidden="true"></div>
+
+        <div class="control-group">
           <span class="control-label">Lighting</span>
           <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day Mode (N)</button>
           <button id="btn-reset" class="hud-btn" type="button" title="Reset Camera (R)">Reset (R)</button>
@@ -50,7 +62,7 @@
 
         <div class="control-footer">
           <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
-          <span class="hud-hint">WASD / Arrows / Right-Drag: Pan • Wheel: Zoom</span>
+          <span class="hud-hint">WASD / Right-Drag: Pan • F: Follow Tram • Space: Pause • N: Day/Night</span>
         </div>
       </section>
     </div>

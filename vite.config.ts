@@ -14,6 +14,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: (id) => {
+          if (id.includes('node_modules/@babylonjs/loaders')) {
+            return 'babylon-loaders';
+          }
           if (id.includes('node_modules/@babylonjs/core')) {
             return 'babylon-core';
           }

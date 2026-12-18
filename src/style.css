@@ -81,6 +81,14 @@ body,
   color: var(--text-muted);
 }
 
+.hud-tram-status {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #f3b562;
+}
+
 .hud-attribution {
   margin-top: 3px;
   font-size: 11px;

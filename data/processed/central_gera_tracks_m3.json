@@ -1,0 +1,2991 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "central-gera-tracks-m3",
+  "attribution": "© OpenStreetMap contributors (ODbL 1.0); corridor stops verified via GVB Gera (2026-12-18)",
+  "verificationDate": "2026-12-18",
+  "gaugeMillimeters": 1000,
+  "nodes": [
+    {
+      "id": "tn_1974807183",
+      "x": 207.23,
+      "z": -643.29,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_290284268",
+      "x": 88.59,
+      "z": -419.45,
+      "kind": "switch"
+    },
+    {
+      "id": "tn_255718118",
+      "x": 76.5,
+      "z": -421.75,
+      "kind": "switch"
+    },
+    {
+      "id": "tn_1549757077",
+      "x": 146.97,
+      "z": -372.71,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974133415",
+      "x": 99.63,
+      "z": -408.33,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974133386",
+      "x": 71.77,
+      "z": -424.36,
+      "kind": "switch"
+    },
+    {
+      "id": "tn_1974133361",
+      "x": 56.15,
+      "z": -436.01,
+      "kind": "switch"
+    },
+    {
+      "id": "tn_1549757078",
+      "x": 213.52,
+      "z": -322.84,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097806",
+      "x": 225.93,
+      "z": -314.74,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097812",
+      "x": 239.41,
+      "z": -306.47,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097803",
+      "x": 225.82,
+      "z": -320.34,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097809",
+      "x": 239.31,
+      "z": -311.93,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097849",
+      "x": 404.51,
+      "z": -204.46,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097743",
+      "x": 148.32,
+      "z": -377.92,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974097797",
+      "x": 213.54,
+      "z": -329.17,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974133363",
+      "x": 66.45,
+      "z": -431.32,
+      "kind": "switch"
+    },
+    {
+      "id": "tn_12343340298",
+      "x": 72.82,
+      "z": -390.5,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974755003",
+      "x": -65.85,
+      "z": -572.35,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_276534248",
+      "x": -50.39,
+      "z": -543.98,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_3255695909",
+      "x": 101.2,
+      "z": -411.88,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538545",
+      "x": -518.82,
+      "z": 268.24,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_297017253",
+      "x": -642.29,
+      "z": 270.12,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_3077538546",
+      "x": -403.19,
+      "z": 297.56,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538542",
+      "x": -224.62,
+      "z": 274.1,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538544",
+      "x": -223.72,
+      "z": 277.36,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538547",
+      "x": -403.58,
+      "z": 300.5,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852306",
+      "x": -79.6,
+      "z": -237.71,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343340300",
+      "x": -90.08,
+      "z": -220.24,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852323",
+      "x": -9.12,
+      "z": -92.64,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343359304",
+      "x": -29.66,
+      "z": 17.15,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538541",
+      "x": -128.38,
+      "z": 132.77,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_5316212214",
+      "x": -152.59,
+      "z": 252.33,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_8313300061",
+      "x": 437.03,
+      "z": -127.16,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1179567320",
+      "x": 441.17,
+      "z": -173.09,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_5316212183",
+      "x": -153.9,
+      "z": 248.13,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_7174464403",
+      "x": 33.74,
+      "z": 1417.89,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_3077538538",
+      "x": 380.52,
+      "z": -22.87,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974037387",
+      "x": 326.59,
+      "z": 120.18,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_13749139645",
+      "x": 68.42,
+      "z": 1278.35,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_3399991276",
+      "x": -656.82,
+      "z": 300.85,
+      "kind": "endpoint"
+    },
+    {
+      "id": "tn_3077538543",
+      "x": -519.35,
+      "z": 264.9,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343359303",
+      "x": -32.67,
+      "z": 15.68,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_253835194",
+      "x": -9.72,
+      "z": -56.73,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852305",
+      "x": -81.86,
+      "z": -239.93,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974133434",
+      "x": 64.67,
+      "z": -386.31,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974133436",
+      "x": 67.67,
+      "z": -383.45,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1139252889",
+      "x": -36.12,
+      "z": 26.59,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538540",
+      "x": -130.66,
+      "z": 130.73,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852334",
+      "x": -50.74,
+      "z": 39.96,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343340299",
+      "x": 69.28,
+      "z": -393.1,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_8313300067",
+      "x": 440.3,
+      "z": -127.32,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974066403",
+      "x": 436.25,
+      "z": -119.56,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_3077538539",
+      "x": 383.38,
+      "z": -21.46,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_253833353",
+      "x": -94.52,
+      "z": -218,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_253833740",
+      "x": -29.88,
+      "z": -113.97,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343359302",
+      "x": -49.02,
+      "z": -138.91,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852344",
+      "x": -144.07,
+      "z": 223.06,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343359301",
+      "x": -46.18,
+      "z": -141.99,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_12343340297",
+      "x": 399.97,
+      "z": -203.99,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_8526391946",
+      "x": -89.85,
+      "z": -204.01,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_8526391945",
+      "x": -92.5,
+      "z": -198.28,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852314",
+      "x": -82.44,
+      "z": -189.33,
+      "kind": "connector"
+    },
+    {
+      "id": "tn_1974852315",
+      "x": -84.69,
+      "z": -185.06,
+      "kind": "connector"
+    }
+  ],
+  "segments": [
+    {
+      "id": "ts_23610742_0",
+      "startNodeId": "tn_1974807183",
+      "endNodeId": "tn_290284268",
+      "points": [
+        207.23,
+        -643.29,
+        204.07,
+        -632.55,
+        199.33,
+        -616.92,
+        196.68,
+        -608.81,
+        192.51,
+        -596.05,
+        187.99,
+        -581.95,
+        180.51,
+        -560.68,
+        171.78,
+        -541.32,
+        158.63,
+        -513.59,
+        143.35,
+        -485.78,
+        127.63,
+        -460.16,
+        118.04,
+        -445.9,
+        106.66,
+        -428.97,
+        103.82,
+        -425.8,
+        102.57,
+        -424.91,
+        99.88,
+        -422.98,
+        96.25,
+        -421.14,
+        94.63,
+        -420.84,
+        88.59,
+        -419.45
+      ],
+      "lengthMeters": 259.16,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_23610742_0",
+      "connectedForwardIds": [
+        "ts_23610742_1",
+        "ts_186733161_1"
+      ],
+      "connectedBackwardIds": [],
+      "osmWayId": 23610742
+    },
+    {
+      "id": "ts_23610742_1",
+      "startNodeId": "tn_290284268",
+      "endNodeId": "tn_255718118",
+      "points": [
+        88.59,
+        -419.45,
+        85.77,
+        -419.52,
+        82.92,
+        -419.88,
+        80.28,
+        -420.48,
+        76.5,
+        -421.75
+      ],
+      "lengthMeters": 12.39,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_23610742_1",
+      "connectedForwardIds": [
+        "ts_31114181_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_23610742_0",
+        "ts_186733161_0"
+      ],
+      "osmWayId": 23610742
+    },
+    {
+      "id": "ts_31114180_0",
+      "startNodeId": "tn_1549757077",
+      "endNodeId": "tn_1974133415",
+      "points": [
+        146.97,
+        -372.71,
+        134.44,
+        -382.27,
+        112.08,
+        -399.36,
+        105.7,
+        -404.23,
+        99.63,
+        -408.33
+      ],
+      "lengthMeters": 59.25,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_31114180_0",
+      "connectedForwardIds": [
+        "ts_303397269_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_141583562_0"
+      ],
+      "osmWayId": 31114180
+    },
+    {
+      "id": "ts_31114181_0",
+      "startNodeId": "tn_255718118",
+      "endNodeId": "tn_1974133386",
+      "points": [
+        76.5,
+        -421.75,
+        71.77,
+        -424.36
+      ],
+      "lengthMeters": 5.4,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_31114181_0",
+      "connectedForwardIds": [
+        "ts_31114181_1",
+        "ts_186666838_1"
+      ],
+      "connectedBackwardIds": [
+        "ts_23610742_1",
+        "ts_303397269_0"
+      ],
+      "osmWayId": 31114181
+    },
+    {
+      "id": "ts_31114181_1",
+      "startNodeId": "tn_1974133386",
+      "endNodeId": "tn_1974133361",
+      "points": [
+        71.77,
+        -424.36,
+        66.78,
+        -427.25,
+        63.48,
+        -429.83,
+        56.15,
+        -436.01
+      ],
+      "lengthMeters": 19.54,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_31114181_1",
+      "connectedForwardIds": [
+        "ts_186733160_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_31114181_0",
+        "ts_186666838_0"
+      ],
+      "osmWayId": 31114181
+    },
+    {
+      "id": "ts_141583562_0",
+      "startNodeId": "tn_1549757078",
+      "endNodeId": "tn_1549757077",
+      "points": [
+        213.52,
+        -322.84,
+        146.97,
+        -372.71
+      ],
+      "lengthMeters": 83.16,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_141583562_0",
+      "connectedForwardIds": [
+        "ts_31114180_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_141583563_0"
+      ],
+      "osmWayId": 141583562
+    },
+    {
+      "id": "ts_141583563_0",
+      "startNodeId": "tn_1974097806",
+      "endNodeId": "tn_1549757078",
+      "points": [
+        225.93,
+        -314.74,
+        220.16,
+        -318.54,
+        213.52,
+        -322.84
+      ],
+      "lengthMeters": 14.82,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_141583563_0",
+      "connectedForwardIds": [
+        "ts_141583562_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186665764_0"
+      ],
+      "osmWayId": 141583563
+    },
+    {
+      "id": "ts_186665764_0",
+      "startNodeId": "tn_1974097812",
+      "endNodeId": "tn_1974097806",
+      "points": [
+        239.41,
+        -306.47,
+        225.93,
+        -314.74
+      ],
+      "lengthMeters": 15.81,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186665764_0",
+      "connectedForwardIds": [
+        "ts_141583563_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_358319174_0"
+      ],
+      "osmWayId": 186665764
+    },
+    {
+      "id": "ts_186665765_0",
+      "startNodeId": "tn_1974097803",
+      "endNodeId": "tn_1974097809",
+      "points": [
+        225.82,
+        -320.34,
+        239.31,
+        -311.93
+      ],
+      "lengthMeters": 15.9,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186665765_0",
+      "connectedForwardIds": [
+        "ts_186665767_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186666836_0"
+      ],
+      "osmWayId": 186665765
+    },
+    {
+      "id": "ts_186665767_0",
+      "startNodeId": "tn_1974097809",
+      "endNodeId": "tn_1974097849",
+      "points": [
+        239.31,
+        -311.93,
+        249.17,
+        -305.5,
+        270.24,
+        -292.75,
+        284.78,
+        -283.94,
+        314.01,
+        -264.98,
+        334.36,
+        -252.24,
+        404.51,
+        -204.46
+      ],
+      "lengthMeters": 197.13,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186665767_0",
+      "connectedForwardIds": [
+        "ts_321737856_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186665765_0"
+      ],
+      "osmWayId": 186665767
+    },
+    {
+      "id": "ts_186666835_0",
+      "startNodeId": "tn_1974097743",
+      "endNodeId": "tn_1974097797",
+      "points": [
+        148.32,
+        -377.92,
+        213.54,
+        -329.17
+      ],
+      "lengthMeters": 81.43,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186666835_0",
+      "connectedForwardIds": [
+        "ts_186666836_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397274_0"
+      ],
+      "osmWayId": 186666835
+    },
+    {
+      "id": "ts_186666836_0",
+      "startNodeId": "tn_1974097797",
+      "endNodeId": "tn_1974097803",
+      "points": [
+        213.54,
+        -329.17,
+        220.07,
+        -324.56,
+        225.82,
+        -320.34
+      ],
+      "lengthMeters": 15.13,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186666836_0",
+      "connectedForwardIds": [
+        "ts_186665765_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186666835_0"
+      ],
+      "osmWayId": 186666836
+    },
+    {
+      "id": "ts_186666838_0",
+      "startNodeId": "tn_1974133363",
+      "endNodeId": "tn_1974133386",
+      "points": [
+        66.45,
+        -431.32,
+        68.4,
+        -428.95,
+        69.87,
+        -427.08,
+        71.77,
+        -424.36
+      ],
+      "lengthMeters": 8.77,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186666838_0",
+      "connectedForwardIds": [
+        "ts_31114181_1",
+        "ts_186666838_1"
+      ],
+      "connectedBackwardIds": [
+        "ts_186733159_0"
+      ],
+      "osmWayId": 186666838
+    },
+    {
+      "id": "ts_186666838_1",
+      "startNodeId": "tn_1974133386",
+      "endNodeId": "tn_12343340298",
+      "points": [
+        71.77,
+        -424.36,
+        74.71,
+        -418.81,
+        76.16,
+        -414.25,
+        76.88,
+        -410.33,
+        77.14,
+        -406.1,
+        76.94,
+        -403.05,
+        76.48,
+        -400.05,
+        75.52,
+        -396.15,
+        74.09,
+        -392.63,
+        72.82,
+        -390.5
+      ],
+      "lengthMeters": 35.68,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186666838_1",
+      "connectedForwardIds": [
+        "ts_1334178117_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_31114181_0",
+        "ts_186666838_0"
+      ],
+      "osmWayId": 186666838
+    },
+    {
+      "id": "ts_186733159_0",
+      "startNodeId": "tn_1974755003",
+      "endNodeId": "tn_1974133363",
+      "points": [
+        -65.85,
+        -572.35,
+        -63.55,
+        -569.11,
+        -60.52,
+        -564.96,
+        -56.68,
+        -559.54,
+        -53.64,
+        -555.36,
+        -40.56,
+        -537.39,
+        -34.4,
+        -528.66,
+        -24.5,
+        -518.88,
+        -17.18,
+        -511.48,
+        15.15,
+        -480.23,
+        21.15,
+        -474.43,
+        22.31,
+        -473.32,
+        31.51,
+        -464.42,
+        39.05,
+        -457.13,
+        56.89,
+        -439.89,
+        66.45,
+        -431.32
+      ],
+      "lengthMeters": 194.01,
+      "maxSpeedMps": 11.11,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186733159_0",
+      "connectedForwardIds": [
+        "ts_186666838_0",
+        "ts_186733161_0"
+      ],
+      "connectedBackwardIds": [],
+      "osmWayId": 186733159
+    },
+    {
+      "id": "ts_186733160_0",
+      "startNodeId": "tn_1974133361",
+      "endNodeId": "tn_276534248",
+      "points": [
+        56.15,
+        -436.01,
+        29.14,
+        -461.87,
+        19.78,
+        -470.84,
+        18.74,
+        -471.84,
+        1,
+        -488.82,
+        -17.38,
+        -506.42,
+        -21.15,
+        -510.03,
+        -24.21,
+        -512.95,
+        -37.06,
+        -525.82,
+        -42.76,
+        -533.48,
+        -50.39,
+        -543.98
+      ],
+      "lengthMeters": 151.97,
+      "maxSpeedMps": 11.11,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186733160_0",
+      "connectedForwardIds": [],
+      "connectedBackwardIds": [
+        "ts_31114181_1",
+        "ts_303397296_0"
+      ],
+      "osmWayId": 186733160
+    },
+    {
+      "id": "ts_186733161_0",
+      "startNodeId": "tn_1974133363",
+      "endNodeId": "tn_290284268",
+      "points": [
+        66.45,
+        -431.32,
+        69.11,
+        -429.7,
+        75.91,
+        -426.16,
+        88.59,
+        -419.45
+      ],
+      "lengthMeters": 25.13,
+      "maxSpeedMps": 11.11,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186733161_0",
+      "connectedForwardIds": [
+        "ts_23610742_1",
+        "ts_186733161_1"
+      ],
+      "connectedBackwardIds": [
+        "ts_186733159_0"
+      ],
+      "osmWayId": 186733161
+    },
+    {
+      "id": "ts_186733161_1",
+      "startNodeId": "tn_290284268",
+      "endNodeId": "tn_3255695909",
+      "points": [
+        88.59,
+        -419.45,
+        95.65,
+        -415.28,
+        101.2,
+        -411.88
+      ],
+      "lengthMeters": 14.71,
+      "maxSpeedMps": 11.11,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_186733161_1",
+      "connectedForwardIds": [
+        "ts_303397274_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_23610742_0",
+        "ts_186733161_0"
+      ],
+      "osmWayId": 186733161
+    },
+    {
+      "id": "ts_303397213_0",
+      "startNodeId": "tn_3077538545",
+      "endNodeId": "tn_297017253",
+      "points": [
+        -518.82,
+        268.24,
+        -525.22,
+        266.49,
+        -564.22,
+        255.36,
+        -573.67,
+        252.67,
+        -583.26,
+        249.82,
+        -588.45,
+        248.52,
+        -593.29,
+        247.59,
+        -596.12,
+        247.32,
+        -599.33,
+        247.17,
+        -604.06,
+        247.28,
+        -608.19,
+        247.76,
+        -612.17,
+        248.59,
+        -617.19,
+        250.1,
+        -621.62,
+        252.06,
+        -625.73,
+        254.25,
+        -630.34,
+        257.26,
+        -635.02,
+        261.31,
+        -639.12,
+        265.68,
+        -642.29,
+        270.12
+      ],
+      "lengthMeters": 134.2,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397213_0",
+      "connectedForwardIds": [],
+      "connectedBackwardIds": [
+        "ts_303397279_0"
+      ],
+      "osmWayId": 303397213
+    },
+    {
+      "id": "ts_303397217_0",
+      "startNodeId": "tn_3077538546",
+      "endNodeId": "tn_3077538542",
+      "points": [
+        -403.19,
+        297.56,
+        -396.7,
+        298.88,
+        -388.72,
+        300.05,
+        -377.91,
+        301.17,
+        -368.93,
+        301.75,
+        -358.62,
+        301.85,
+        -351.98,
+        301.55,
+        -345.92,
+        301.09,
+        -333.92,
+        299.8,
+        -323.37,
+        297.96,
+        -313.54,
+        296.07,
+        -306.67,
+        294.61,
+        -294.67,
+        292.14,
+        -288.6,
+        290.77,
+        -282.06,
+        289.45,
+        -270.36,
+        287.04,
+        -258.19,
+        284.14,
+        -236.85,
+        278.06,
+        -224.62,
+        274.1
+      ],
+      "lengthMeters": 182.05,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397217_0",
+      "connectedForwardIds": [
+        "ts_303397236_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397278_0"
+      ],
+      "osmWayId": 303397217
+    },
+    {
+      "id": "ts_303397219_0",
+      "startNodeId": "tn_3077538544",
+      "endNodeId": "tn_3077538547",
+      "points": [
+        -223.72,
+        277.36,
+        -235.78,
+        281.04,
+        -258.17,
+        287.37,
+        -271.3,
+        290.38,
+        -282.83,
+        292.66,
+        -291.76,
+        294.67,
+        -296.27,
+        295.52,
+        -314.15,
+        299.31,
+        -322.86,
+        300.86,
+        -333.17,
+        302.68,
+        -344.77,
+        304.04,
+        -351.71,
+        304.55,
+        -358.17,
+        304.82,
+        -368.44,
+        304.77,
+        -377.72,
+        304.33,
+        -387.04,
+        303.38,
+        -396.66,
+        301.93,
+        -403.58,
+        300.5
+      ],
+      "lengthMeters": 183.26,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397219_0",
+      "connectedForwardIds": [
+        "ts_303397279_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1010941777_0"
+      ],
+      "osmWayId": 303397219
+    },
+    {
+      "id": "ts_303397222_0",
+      "startNodeId": "tn_1974852306",
+      "endNodeId": "tn_12343340300",
+      "points": [
+        -79.6,
+        -237.71,
+        -83.58,
+        -233.08,
+        -86.13,
+        -229.51,
+        -88.1,
+        -225.94,
+        -89.65,
+        -222.17,
+        -90.08,
+        -220.24
+      ],
+      "lengthMeters": 20.62,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397222_0",
+      "connectedForwardIds": [
+        "ts_1334178119_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397277_0"
+      ],
+      "osmWayId": 303397222
+    },
+    {
+      "id": "ts_303397224_0",
+      "startNodeId": "tn_1974852323",
+      "endNodeId": "tn_12343359304",
+      "points": [
+        -9.12,
+        -92.64,
+        -4.17,
+        -86.02,
+        -0.13,
+        -80.83,
+        2.34,
+        -76.66,
+        3.88,
+        -73.89,
+        5.07,
+        -71.05,
+        7.72,
+        -59.66,
+        7.63,
+        -54.91,
+        7.3,
+        -51.79,
+        6.55,
+        -48.27,
+        6.11,
+        -46.18,
+        3.79,
+        -38.35,
+        -1.12,
+        -29.84,
+        -12.32,
+        -11.91,
+        -19.71,
+        0.78,
+        -24.85,
+        9.58,
+        -28.52,
+        15.47,
+        -29.66,
+        17.15
+      ],
+      "lengthMeters": 124.23,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397224_0",
+      "connectedForwardIds": [
+        "ts_1334178125_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321814639_0"
+      ],
+      "osmWayId": 303397224
+    },
+    {
+      "id": "ts_303397230_0",
+      "startNodeId": "tn_3077538541",
+      "endNodeId": "tn_5316212214",
+      "points": [
+        -128.38,
+        132.77,
+        -136.25,
+        141.73,
+        -141.8,
+        148.33,
+        -142.85,
+        149.87,
+        -144.42,
+        152.21,
+        -145.64,
+        154.15,
+        -146.72,
+        156.37,
+        -147.49,
+        158,
+        -148.07,
+        159.85,
+        -148.6,
+        162.28,
+        -149.11,
+        164.99,
+        -149.39,
+        168.37,
+        -149.41,
+        171.12,
+        -149.03,
+        174.35,
+        -148.44,
+        178.28,
+        -144.98,
+        197.86,
+        -141.01,
+        220.38,
+        -140.46,
+        225.24,
+        -140.6,
+        228.76,
+        -141.2,
+        233.1,
+        -142.06,
+        236.61,
+        -142.97,
+        239.19,
+        -144.22,
+        241.83,
+        -145.88,
+        244.88,
+        -148.42,
+        248.22,
+        -150.6,
+        250.57,
+        -152.59,
+        252.33
+      ],
+      "lengthMeters": 130.69,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397230_0",
+      "connectedForwardIds": [
+        "ts_1010941777_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397280_0"
+      ],
+      "osmWayId": 303397230
+    },
+    {
+      "id": "ts_303397234_0",
+      "startNodeId": "tn_8313300061",
+      "endNodeId": "tn_1179567320",
+      "points": [
+        437.03,
+        -127.16,
+        441.91,
+        -136.52,
+        446.88,
+        -148.64,
+        447.59,
+        -155.61,
+        446.51,
+        -162.47,
+        445.28,
+        -167.33,
+        444.71,
+        -167.83,
+        441.17,
+        -173.09
+      ],
+      "lengthMeters": 49.72,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397234_0",
+      "connectedForwardIds": [
+        "ts_1334178116_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334175317_0"
+      ],
+      "osmWayId": 303397234
+    },
+    {
+      "id": "ts_303397236_0",
+      "startNodeId": "tn_3077538542",
+      "endNodeId": "tn_5316212183",
+      "points": [
+        -224.62,
+        274.1,
+        -184.17,
+        259.98,
+        -159.98,
+        251.53,
+        -156.45,
+        249.82,
+        -153.9,
+        248.13
+      ],
+      "lengthMeters": 75.45,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397236_0",
+      "connectedForwardIds": [
+        "ts_1010941778_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397217_0"
+      ],
+      "osmWayId": 303397236
+    },
+    {
+      "id": "ts_303397245_0",
+      "startNodeId": "tn_7174464403",
+      "endNodeId": "tn_3077538538",
+      "points": [
+        33.74,
+        1417.89,
+        38.53,
+        1396.39,
+        40.63,
+        1386.96,
+        58.16,
+        1308.83,
+        61.41,
+        1293.7,
+        64.98,
+        1277.68,
+        89.32,
+        1168.46,
+        90.62,
+        1162.61,
+        117.81,
+        1040.64,
+        120.23,
+        1029.78,
+        131.36,
+        979.85,
+        152.85,
+        884.12,
+        163.42,
+        836.71,
+        174.85,
+        785.79,
+        181.66,
+        755.22,
+        194.82,
+        696.08,
+        219.98,
+        584.17,
+        228.27,
+        548.12,
+        252.54,
+        437.98,
+        256.34,
+        421.29,
+        261.09,
+        399.99,
+        271.78,
+        351.9,
+        272.98,
+        346.88,
+        277.52,
+        326.36,
+        291.15,
+        266.22,
+        318.22,
+        143.47,
+        322.07,
+        125.73,
+        323.55,
+        119.39,
+        326.12,
+        110.11,
+        333.34,
+        89.09,
+        349.08,
+        47.99,
+        360,
+        21.33,
+        376.58,
+        -14.46,
+        380.52,
+        -22.87
+      ],
+      "lengthMeters": 1483.86,
+      "maxSpeedMps": 13.89,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397245_0",
+      "connectedForwardIds": [
+        "ts_1334175317_0"
+      ],
+      "connectedBackwardIds": [],
+      "osmWayId": 303397245
+    },
+    {
+      "id": "ts_303397255_0",
+      "startNodeId": "tn_1974037387",
+      "endNodeId": "tn_13749139645",
+      "points": [
+        326.59,
+        120.18,
+        324.86,
+        126.46,
+        320.89,
+        144.39,
+        293.81,
+        266.82,
+        280.51,
+        326.96,
+        275.97,
+        347.52,
+        274.9,
+        352.33,
+        264.21,
+        400.68,
+        253.22,
+        450.38,
+        230.93,
+        548.71,
+        222.83,
+        584.67,
+        196.95,
+        696.56,
+        184.55,
+        755.92,
+        175.3,
+        796.3,
+        171.59,
+        812.74,
+        166.15,
+        837.24,
+        155.49,
+        885.06,
+        134.41,
+        980.53,
+        123.26,
+        1030.37,
+        120.82,
+        1041.27,
+        93.55,
+        1163.27,
+        92.3,
+        1169.11,
+        68.42,
+        1278.35
+      ],
+      "lengthMeters": 1186.62,
+      "maxSpeedMps": 13.89,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397255_0",
+      "connectedForwardIds": [],
+      "connectedBackwardIds": [
+        "ts_1501829718_0"
+      ],
+      "osmWayId": 303397255
+    },
+    {
+      "id": "ts_303397263_0",
+      "startNodeId": "tn_3399991276",
+      "endNodeId": "tn_3077538543",
+      "points": [
+        -656.82,
+        300.85,
+        -653.25,
+        288.62,
+        -651.2,
+        281.88,
+        -649.53,
+        277.42,
+        -647.77,
+        273.58,
+        -645.97,
+        270.32,
+        -644,
+        267.21,
+        -641.84,
+        264.25,
+        -638.97,
+        260.97,
+        -635.9,
+        257.9,
+        -631.51,
+        254.34,
+        -626.81,
+        251.18,
+        -622.93,
+        249.18,
+        -619.44,
+        247.6,
+        -615.14,
+        246.16,
+        -611.56,
+        245.3,
+        -608.43,
+        244.67,
+        -602.79,
+        244.11,
+        -598.63,
+        244.02,
+        -593.52,
+        244.5,
+        -588.13,
+        245.52,
+        -582.17,
+        246.88,
+        -572.75,
+        249.66,
+        -540.88,
+        258.8,
+        -524.28,
+        263.52,
+        -519.35,
+        264.9
+      ],
+      "lengthMeters": 171.38,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397263_0",
+      "connectedForwardIds": [
+        "ts_303397278_0"
+      ],
+      "connectedBackwardIds": [],
+      "osmWayId": 303397263
+    },
+    {
+      "id": "ts_303397265_0",
+      "startNodeId": "tn_12343359303",
+      "endNodeId": "tn_253835194",
+      "points": [
+        -32.67,
+        15.68,
+        -31.42,
+        13.72,
+        -28.72,
+        8.09,
+        -25.83,
+        -1.33,
+        -21.57,
+        -14.69,
+        -17.53,
+        -29.97,
+        -9.72,
+        -56.73
+      ],
+      "lengthMeters": 76.13,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397265_0",
+      "connectedForwardIds": [
+        "ts_321800984_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178126_0"
+      ],
+      "osmWayId": 303397265
+    },
+    {
+      "id": "ts_303397269_0",
+      "startNodeId": "tn_1974133415",
+      "endNodeId": "tn_255718118",
+      "points": [
+        99.63,
+        -408.33,
+        93.96,
+        -411.92,
+        76.5,
+        -421.75
+      ],
+      "lengthMeters": 26.75,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397269_0",
+      "connectedForwardIds": [
+        "ts_31114181_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_31114180_0"
+      ],
+      "osmWayId": 303397269
+    },
+    {
+      "id": "ts_303397274_0",
+      "startNodeId": "tn_3255695909",
+      "endNodeId": "tn_1974097743",
+      "points": [
+        101.2,
+        -411.88,
+        108.18,
+        -407.26,
+        114.8,
+        -402.47,
+        134.93,
+        -387.96,
+        148.32,
+        -377.92
+      ],
+      "lengthMeters": 58.09,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397274_0",
+      "connectedForwardIds": [
+        "ts_186666835_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186733161_1"
+      ],
+      "osmWayId": 303397274
+    },
+    {
+      "id": "ts_303397276_0",
+      "startNodeId": "tn_1974852305",
+      "endNodeId": "tn_1974133434",
+      "points": [
+        -81.86,
+        -239.93,
+        -47.99,
+        -272.11,
+        -8.11,
+        -311.81,
+        -6.42,
+        -313.44,
+        64.67,
+        -386.31
+      ],
+      "lengthMeters": 207.14,
+      "maxSpeedMps": 13.89,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397276_0",
+      "connectedForwardIds": [
+        "ts_1334178118_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321800971_0"
+      ],
+      "osmWayId": 303397276
+    },
+    {
+      "id": "ts_303397277_0",
+      "startNodeId": "tn_1974133436",
+      "endNodeId": "tn_1974852306",
+      "points": [
+        67.67,
+        -383.45,
+        58.63,
+        -373.57,
+        -3.87,
+        -310.9,
+        -5.61,
+        -309.2,
+        -45.93,
+        -269.84,
+        -79.6,
+        -237.71
+      ],
+      "lengthMeters": 207.22,
+      "maxSpeedMps": 13.89,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397277_0",
+      "connectedForwardIds": [
+        "ts_303397222_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178117_0"
+      ],
+      "osmWayId": 303397277
+    },
+    {
+      "id": "ts_303397278_0",
+      "startNodeId": "tn_3077538543",
+      "endNodeId": "tn_3077538546",
+      "points": [
+        -519.35,
+        264.9,
+        -451,
+        284.5,
+        -420.03,
+        293.44,
+        -411.5,
+        295.79,
+        -403.19,
+        297.56
+      ],
+      "lengthMeters": 120.68,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397278_0",
+      "connectedForwardIds": [
+        "ts_303397217_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397263_0"
+      ],
+      "osmWayId": 303397278
+    },
+    {
+      "id": "ts_303397279_0",
+      "startNodeId": "tn_3077538547",
+      "endNodeId": "tn_3077538545",
+      "points": [
+        -403.58,
+        300.5,
+        -412.18,
+        298.49,
+        -420.79,
+        296.02,
+        -451.91,
+        287.13,
+        -518.82,
+        268.24
+      ],
+      "lengthMeters": 119.68,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397279_0",
+      "connectedForwardIds": [
+        "ts_303397213_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397219_0"
+      ],
+      "osmWayId": 303397279
+    },
+    {
+      "id": "ts_303397280_0",
+      "startNodeId": "tn_1139252889",
+      "endNodeId": "tn_3077538541",
+      "points": [
+        -36.12,
+        26.59,
+        -43.91,
+        35.14,
+        -79.61,
+        77.13,
+        -109.52,
+        111.45,
+        -128.38,
+        132.77
+      ],
+      "lengthMeters": 140.67,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397280_0",
+      "connectedForwardIds": [
+        "ts_303397230_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178125_0"
+      ],
+      "osmWayId": 303397280
+    },
+    {
+      "id": "ts_303397281_0",
+      "startNodeId": "tn_3077538540",
+      "endNodeId": "tn_1974852334",
+      "points": [
+        -130.66,
+        130.73,
+        -112.28,
+        109.92,
+        -82.28,
+        76.09,
+        -50.74,
+        39.96
+      ],
+      "lengthMeters": 120.94,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397281_0",
+      "connectedForwardIds": [
+        "ts_1334178126_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321800990_0"
+      ],
+      "osmWayId": 303397281
+    },
+    {
+      "id": "ts_303397296_0",
+      "startNodeId": "tn_12343340299",
+      "endNodeId": "tn_1974133361",
+      "points": [
+        69.28,
+        -393.1,
+        70.61,
+        -395.65,
+        71.63,
+        -398.73,
+        72.24,
+        -401.54,
+        72.64,
+        -404.5,
+        72.61,
+        -408.53,
+        72.04,
+        -412.5,
+        70.96,
+        -416.33,
+        68.63,
+        -421.37,
+        65.46,
+        -425.87,
+        56.15,
+        -436.01
+      ],
+      "lengthMeters": 48.83,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_303397296_0",
+      "connectedForwardIds": [
+        "ts_186733160_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178118_0"
+      ],
+      "osmWayId": 303397296
+    },
+    {
+      "id": "ts_321737856_0",
+      "startNodeId": "tn_1974097849",
+      "endNodeId": "tn_8313300067",
+      "points": [
+        404.51,
+        -204.46,
+        435.37,
+        -183.13,
+        444.07,
+        -175.45,
+        447.7,
+        -170.21,
+        450.29,
+        -164.48,
+        451.38,
+        -157.56,
+        451.29,
+        -155.86,
+        450.5,
+        -149.08,
+        444.75,
+        -135.43,
+        440.3,
+        -127.32
+      ],
+      "lengthMeters": 101.38,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321737856_0",
+      "connectedForwardIds": [
+        "ts_1334175316_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186665767_0"
+      ],
+      "osmWayId": 321737856
+    },
+    {
+      "id": "ts_321737857_0",
+      "startNodeId": "tn_1974066403",
+      "endNodeId": "tn_3077538539",
+      "points": [
+        436.25,
+        -119.56,
+        411.48,
+        -73.05,
+        407.22,
+        -64.32,
+        393.44,
+        -40.56,
+        386.69,
+        -28.27,
+        383.38,
+        -21.46
+      ],
+      "lengthMeters": 111.47,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321737857_0",
+      "connectedForwardIds": [
+        "ts_1501829718_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334175316_0"
+      ],
+      "osmWayId": 321737857
+    },
+    {
+      "id": "ts_321800971_0",
+      "startNodeId": "tn_253833353",
+      "endNodeId": "tn_1974852305",
+      "points": [
+        -94.52,
+        -218,
+        -93.22,
+        -223.09,
+        -91.13,
+        -228.25,
+        -88.72,
+        -232.16,
+        -86.03,
+        -235.39,
+        -81.86,
+        -239.93
+      ],
+      "lengthMeters": 25.78,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321800971_0",
+      "connectedForwardIds": [
+        "ts_303397276_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178120_0"
+      ],
+      "osmWayId": 321800971
+    },
+    {
+      "id": "ts_321800974_0",
+      "startNodeId": "tn_253833740",
+      "endNodeId": "tn_12343359302",
+      "points": [
+        -29.88,
+        -113.97,
+        -40.52,
+        -127.82,
+        -47.55,
+        -137.01,
+        -49.02,
+        -138.91
+      ],
+      "lengthMeters": 31.44,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321800974_0",
+      "connectedForwardIds": [
+        "ts_1334178124_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321800984_0"
+      ],
+      "osmWayId": 321800974
+    },
+    {
+      "id": "ts_321800984_0",
+      "startNodeId": "tn_253835194",
+      "endNodeId": "tn_253833740",
+      "points": [
+        -9.72,
+        -56.73,
+        -7.52,
+        -65.14,
+        -6.71,
+        -69.64,
+        -6.46,
+        -72.2,
+        -6.66,
+        -76.14,
+        -7.06,
+        -79.23,
+        -7.7,
+        -81.58,
+        -8.76,
+        -84.1,
+        -10.8,
+        -87.86,
+        -12.22,
+        -90.22,
+        -16.94,
+        -96.66,
+        -21.82,
+        -103.31,
+        -29.88,
+        -113.97
+      ],
+      "lengthMeters": 64.7,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321800984_0",
+      "connectedForwardIds": [
+        "ts_321800974_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397265_0"
+      ],
+      "osmWayId": 321800984
+    },
+    {
+      "id": "ts_321800990_0",
+      "startNodeId": "tn_1974852344",
+      "endNodeId": "tn_3077538540",
+      "points": [
+        -144.07,
+        223.06,
+        -144.76,
+        218.14,
+        -145.71,
+        212.12,
+        -148.27,
+        198.08,
+        -151.54,
+        178.73,
+        -152.13,
+        175.49,
+        -152.58,
+        171.61,
+        -152.61,
+        167.44,
+        -152.28,
+        163.88,
+        -151.92,
+        161.72,
+        -151.23,
+        159.01,
+        -150.01,
+        155.47,
+        -148.93,
+        153.17,
+        -147.1,
+        150.28,
+        -144.69,
+        146.88,
+        -142.28,
+        144,
+        -138.6,
+        139.81,
+        -130.66,
+        130.73
+      ],
+      "lengthMeters": 100.16,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321800990_0",
+      "connectedForwardIds": [
+        "ts_303397281_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1010941778_0"
+      ],
+      "osmWayId": 321800990
+    },
+    {
+      "id": "ts_321814639_0",
+      "startNodeId": "tn_12343359301",
+      "endNodeId": "tn_1974852323",
+      "points": [
+        -46.18,
+        -141.99,
+        -44.46,
+        -139.74,
+        -29.09,
+        -119.4,
+        -19.1,
+        -105.94,
+        -14,
+        -99.15,
+        -9.12,
+        -92.64
+      ],
+      "lengthMeters": 61.72,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_321814639_0",
+      "connectedForwardIds": [
+        "ts_303397224_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178123_0"
+      ],
+      "osmWayId": 321814639
+    },
+    {
+      "id": "ts_358319174_0",
+      "startNodeId": "tn_12343340297",
+      "endNodeId": "tn_1974097812",
+      "points": [
+        399.97,
+        -203.99,
+        332.05,
+        -249.08,
+        331.03,
+        -249.75,
+        312.28,
+        -261.71,
+        290.49,
+        -275.16,
+        284.73,
+        -278.82,
+        282.31,
+        -280.14,
+        246.88,
+        -301.96,
+        239.41,
+        -306.47
+      ],
+      "lengthMeters": 190.51,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_358319174_0",
+      "connectedForwardIds": [
+        "ts_186665764_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178116_0"
+      ],
+      "osmWayId": 358319174
+    },
+    {
+      "id": "ts_1010941777_0",
+      "startNodeId": "tn_5316212214",
+      "endNodeId": "tn_3077538544",
+      "points": [
+        -152.59,
+        252.33,
+        -154.28,
+        253.41,
+        -158.99,
+        255.06,
+        -182.44,
+        263.3,
+        -210.56,
+        273.18,
+        -223.72,
+        277.36
+      ],
+      "lengthMeters": 75.46,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1010941777_0",
+      "connectedForwardIds": [
+        "ts_303397219_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397230_0"
+      ],
+      "osmWayId": 1010941777
+    },
+    {
+      "id": "ts_1010941778_0",
+      "startNodeId": "tn_5316212183",
+      "endNodeId": "tn_1974852344",
+      "points": [
+        -153.9,
+        248.13,
+        -152.38,
+        246.85,
+        -150.82,
+        245.55,
+        -149.14,
+        243.74,
+        -147.84,
+        241.56,
+        -146.46,
+        238.91,
+        -145.42,
+        236.21,
+        -144.52,
+        232.7,
+        -144.07,
+        229.84,
+        -143.87,
+        227.26,
+        -144.07,
+        223.06
+      ],
+      "lengthMeters": 28.22,
+      "maxSpeedMps": 2.78,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1010941778_0",
+      "connectedForwardIds": [
+        "ts_321800990_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397236_0"
+      ],
+      "osmWayId": 1010941778
+    },
+    {
+      "id": "ts_1334175316_0",
+      "startNodeId": "tn_8313300067",
+      "endNodeId": "tn_1974066403",
+      "points": [
+        440.3,
+        -127.32,
+        436.25,
+        -119.56
+      ],
+      "lengthMeters": 8.75,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334175316_0",
+      "connectedForwardIds": [
+        "ts_321737857_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321737856_0"
+      ],
+      "osmWayId": 1334175316
+    },
+    {
+      "id": "ts_1334175317_0",
+      "startNodeId": "tn_3077538538",
+      "endNodeId": "tn_8313300061",
+      "points": [
+        380.52,
+        -22.87,
+        383.63,
+        -29.63,
+        390.73,
+        -41.84,
+        404.35,
+        -65.46,
+        408.5,
+        -74.41,
+        433.7,
+        -120.84,
+        437.03,
+        -127.16
+      ],
+      "lengthMeters": 118.67,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334175317_0",
+      "connectedForwardIds": [
+        "ts_303397234_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397245_0"
+      ],
+      "osmWayId": 1334175317
+    },
+    {
+      "id": "ts_1334178116_0",
+      "startNodeId": "tn_1179567320",
+      "endNodeId": "tn_12343340297",
+      "points": [
+        441.17,
+        -173.09,
+        432.91,
+        -181.22,
+        402.86,
+        -202.08,
+        399.97,
+        -203.99
+      ],
+      "lengthMeters": 51.63,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178116_0",
+      "connectedForwardIds": [
+        "ts_358319174_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397234_0"
+      ],
+      "osmWayId": 1334178116
+    },
+    {
+      "id": "ts_1334178117_0",
+      "startNodeId": "tn_12343340298",
+      "endNodeId": "tn_1974133436",
+      "points": [
+        72.82,
+        -390.5,
+        71.24,
+        -387.86,
+        67.67,
+        -383.45
+      ],
+      "lengthMeters": 8.75,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178117_0",
+      "connectedForwardIds": [
+        "ts_303397277_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_186666838_1"
+      ],
+      "osmWayId": 1334178117
+    },
+    {
+      "id": "ts_1334178118_0",
+      "startNodeId": "tn_1974133434",
+      "endNodeId": "tn_12343340299",
+      "points": [
+        64.67,
+        -386.31,
+        67.97,
+        -390.58,
+        69.28,
+        -393.1
+      ],
+      "lengthMeters": 8.24,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178118_0",
+      "connectedForwardIds": [
+        "ts_303397296_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397276_0"
+      ],
+      "osmWayId": 1334178118
+    },
+    {
+      "id": "ts_1334178119_0",
+      "startNodeId": "tn_12343340300",
+      "endNodeId": "tn_8526391946",
+      "points": [
+        -90.08,
+        -220.24,
+        -90.55,
+        -218.11,
+        -91.01,
+        -213.38,
+        -90.96,
+        -208.63,
+        -89.85,
+        -204.01
+      ],
+      "lengthMeters": 16.44,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178119_0",
+      "connectedForwardIds": [
+        "ts_1334178121_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397222_0"
+      ],
+      "osmWayId": 1334178119
+    },
+    {
+      "id": "ts_1334178120_0",
+      "startNodeId": "tn_8526391945",
+      "endNodeId": "tn_253833353",
+      "points": [
+        -92.5,
+        -198.28,
+        -94.02,
+        -202.56,
+        -95.05,
+        -209.6,
+        -94.98,
+        -213.95,
+        -94.52,
+        -218
+      ],
+      "lengthMeters": 20.08,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178120_0",
+      "connectedForwardIds": [
+        "ts_321800971_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178122_0"
+      ],
+      "osmWayId": 1334178120
+    },
+    {
+      "id": "ts_1334178121_0",
+      "startNodeId": "tn_8526391946",
+      "endNodeId": "tn_1974852314",
+      "points": [
+        -89.85,
+        -204.01,
+        -88.67,
+        -200.47,
+        -85.94,
+        -194.73,
+        -82.44,
+        -189.33
+      ],
+      "lengthMeters": 16.52,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178121_0",
+      "connectedForwardIds": [
+        "ts_1334178123_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178119_0"
+      ],
+      "osmWayId": 1334178121
+    },
+    {
+      "id": "ts_1334178122_0",
+      "startNodeId": "tn_1974852315",
+      "endNodeId": "tn_8526391945",
+      "points": [
+        -84.69,
+        -185.06,
+        -89.07,
+        -191.66,
+        -92.5,
+        -198.28
+      ],
+      "lengthMeters": 15.38,
+      "maxSpeedMps": 4.17,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178122_0",
+      "connectedForwardIds": [
+        "ts_1334178120_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178124_0"
+      ],
+      "osmWayId": 1334178122
+    },
+    {
+      "id": "ts_1334178123_0",
+      "startNodeId": "tn_1974852314",
+      "endNodeId": "tn_12343359301",
+      "points": [
+        -82.44,
+        -189.33,
+        -46.18,
+        -141.99
+      ],
+      "lengthMeters": 59.63,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178123_0",
+      "connectedForwardIds": [
+        "ts_321814639_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_1334178121_0"
+      ],
+      "osmWayId": 1334178123
+    },
+    {
+      "id": "ts_1334178124_0",
+      "startNodeId": "tn_12343359302",
+      "endNodeId": "tn_1974852315",
+      "points": [
+        -49.02,
+        -138.91,
+        -84.69,
+        -185.06
+      ],
+      "lengthMeters": 58.33,
+      "maxSpeedMps": 9.72,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178124_0",
+      "connectedForwardIds": [
+        "ts_1334178122_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321800974_0"
+      ],
+      "osmWayId": 1334178124
+    },
+    {
+      "id": "ts_1334178125_0",
+      "startNodeId": "tn_12343359304",
+      "endNodeId": "tn_1139252889",
+      "points": [
+        -29.66,
+        17.15,
+        -36.12,
+        26.59
+      ],
+      "lengthMeters": 11.44,
+      "maxSpeedMps": 5.56,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178125_0",
+      "connectedForwardIds": [
+        "ts_303397280_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397224_0"
+      ],
+      "osmWayId": 1334178125
+    },
+    {
+      "id": "ts_1334178126_0",
+      "startNodeId": "tn_1974852334",
+      "endNodeId": "tn_12343359303",
+      "points": [
+        -50.74,
+        39.96,
+        -39.1,
+        25.75,
+        -32.67,
+        15.68
+      ],
+      "lengthMeters": 30.32,
+      "maxSpeedMps": 8.33,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1334178126_0",
+      "connectedForwardIds": [
+        "ts_303397265_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_303397281_0"
+      ],
+      "osmWayId": 1334178126
+    },
+    {
+      "id": "ts_1501829718_0",
+      "startNodeId": "tn_3077538539",
+      "endNodeId": "tn_1974037387",
+      "points": [
+        383.38,
+        -21.46,
+        365.54,
+        17.12,
+        362.86,
+        22.9,
+        351.93,
+        49.02,
+        329.24,
+        111.17,
+        326.59,
+        120.18
+      ],
+      "lengthMeters": 152.74,
+      "maxSpeedMps": 13.89,
+      "allowedDirections": [
+        "forward"
+      ],
+      "trackType": "tram_double_track",
+      "blockId": "blk_ts_1501829718_0",
+      "connectedForwardIds": [
+        "ts_303397255_0"
+      ],
+      "connectedBackwardIds": [
+        "ts_321737857_0"
+      ],
+      "osmWayId": 1501829718
+    }
+  ],
+  "stops": [
+    {
+      "id": "stop_255856498",
+      "name": "Leipziger Straße/Metropol",
+      "segmentId": "ts_1501829718_0",
+      "distanceAlongSegmentMeters": 42.51,
+      "x": 365.54,
+      "z": 17.12,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/255856498"
+    },
+    {
+      "id": "stop_306652937",
+      "name": "Otto Dix",
+      "segmentId": "ts_303397213_0",
+      "distanceAlongSegmentMeters": 47.19,
+      "x": -564.22,
+      "z": 255.36,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/306652937"
+    },
+    {
+      "id": "stop_413333365",
+      "name": "Sorge/Markt",
+      "segmentId": "ts_186665767_0",
+      "distanceAlongSegmentMeters": 36.4,
+      "x": 270.24,
+      "z": -292.75,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/413333365"
+    },
+    {
+      "id": "stop_2168749049",
+      "name": "Sorge/Markt",
+      "segmentId": "ts_358319174_0",
+      "distanceAlongSegmentMeters": 130.59,
+      "x": 290.49,
+      "z": -275.16,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2168749049"
+    },
+    {
+      "id": "stop_2273730239",
+      "name": "Friedrich-Engels-Straße",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 1021.16,
+      "x": 256.34,
+      "z": 421.29,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730239"
+    },
+    {
+      "id": "stop_2273730243",
+      "name": "Friedrich-Engels-Straße",
+      "segmentId": "ts_303397255_0",
+      "distanceAlongSegmentMeters": 338.26,
+      "x": 253.22,
+      "z": 450.38,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730243"
+    },
+    {
+      "id": "stop_2273730257",
+      "name": "Heinrichstraße",
+      "segmentId": "ts_186733159_0",
+      "distanceAlongSegmentMeters": 156.36,
+      "x": 39.05,
+      "z": -457.13,
+      "platformSide": "right",
+      "servedLines": [
+        "1",
+        "3"
+      ],
+      "osmRef": "node/2273730257"
+    },
+    {
+      "id": "stop_2273730267",
+      "name": "Leipziger Straße/Metropol",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 1474.57,
+      "x": 376.58,
+      "z": -14.46,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/2273730267"
+    },
+    {
+      "id": "stop_2967583473",
+      "name": "Otto Dix",
+      "segmentId": "ts_303397263_0",
+      "distanceAlongSegmentMeters": 149,
+      "x": -540.88,
+      "z": 258.8,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/2967583473"
+    },
+    {
+      "id": "stop_3284700732",
+      "name": "Herderstraße/Stadtarchiv",
+      "segmentId": "ts_303397245_0",
+      "distanceAlongSegmentMeters": 647.66,
+      "x": 174.85,
+      "z": 785.79,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3284700732"
+    },
+    {
+      "id": "stop_3284700739",
+      "name": "Herderstraße/Stadtarchiv",
+      "segmentId": "ts_303397255_0",
+      "distanceAlongSegmentMeters": 709.71,
+      "x": 171.59,
+      "z": 812.74,
+      "platformSide": "right",
+      "servedLines": [
+        "3"
+      ],
+      "osmRef": "node/3284700739"
+    },
+    {
+      "id": "stop_3285695665",
+      "name": "Puschkinplatz/Bibliothek",
+      "segmentId": "ts_321800974_0",
+      "distanceAlongSegmentMeters": 17.47,
+      "x": -40.52,
+      "z": -127.82,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/3285695665"
+    },
+    {
+      "id": "stop_3399986350",
+      "name": "Puschkinplatz/Bibliothek",
+      "segmentId": "ts_321814639_0",
+      "distanceAlongSegmentMeters": 45.09,
+      "x": -19.1,
+      "z": -105.94,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/3399986350"
+    },
+    {
+      "id": "stop_5051630183",
+      "name": "Heinrichstraße",
+      "segmentId": "ts_186733160_0",
+      "distanceAlongSegmentMeters": 76.36,
+      "x": 1,
+      "z": -488.82,
+      "platformSide": "right",
+      "servedLines": [
+        "1",
+        "3"
+      ],
+      "osmRef": "node/5051630183"
+    },
+    {
+      "id": "stop_5316212146",
+      "name": "Hauptbahnhof/Theater",
+      "segmentId": "ts_303397236_0",
+      "distanceAlongSegmentMeters": 42.84,
+      "x": -184.17,
+      "z": 259.98,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/5316212146"
+    },
+    {
+      "id": "stop_5316212181",
+      "name": "Hauptbahnhof/Theater",
+      "segmentId": "ts_1010941777_0",
+      "distanceAlongSegmentMeters": 31.85,
+      "x": -182.44,
+      "z": 263.3,
+      "platformSide": "right",
+      "servedLines": [
+        "1"
+      ],
+      "osmRef": "node/5316212181"
+    }
+  ],
+  "prototypeRoutes": [
+    {
+      "id": "proto_line1_central",
+      "lineNumber": "1",
+      "name": "Line 1 Central Prototype (Heinrichstraße → Otto Dix)",
+      "description": "Verified real OSM 1,000 mm central Gera Line 1 corridor cross-checked with GVB Gera (2026-12-18).",
+      "isPrototype": true,
+      "segmentIds": [
+        "ts_186733159_0",
+        "ts_186666838_0",
+        "ts_186666838_1",
+        "ts_1334178117_0",
+        "ts_303397277_0",
+        "ts_303397222_0",
+        "ts_1334178119_0",
+        "ts_1334178121_0",
+        "ts_1334178123_0",
+        "ts_321814639_0",
+        "ts_303397224_0",
+        "ts_1334178125_0",
+        "ts_303397280_0",
+        "ts_303397230_0",
+        "ts_1010941777_0",
+        "ts_303397219_0",
+        "ts_303397279_0",
+        "ts_303397213_0"
+      ],
+      "stopIds": [
+        "stop_2273730257",
+        "stop_3399986350",
+        "stop_5316212181",
+        "stop_306652937"
+      ]
+    },
+    {
+      "id": "proto_line3_central",
+      "lineNumber": "3",
+      "name": "Line 3 Central Prototype (Herderstraße/Stadtarchiv → Heinrichstraße)",
+      "description": "Verified real OSM 1,000 mm central Gera Line 3 corridor cross-checked with GVB Gera (2026-12-18).",
+      "isPrototype": true,
+      "segmentIds": [
+        "ts_303397245_0",
+        "ts_1334175317_0",
+        "ts_303397234_0",
+        "ts_1334178116_0",
+        "ts_358319174_0",
+        "ts_186665764_0",
+        "ts_141583563_0",
+        "ts_141583562_0",
+        "ts_31114180_0",
+        "ts_303397269_0",
+        "ts_31114181_0",
+        "ts_31114181_1",
+        "ts_186733160_0"
+      ],
+      "stopIds": [
+        "stop_3284700732",
+        "stop_2273730239",
+        "stop_2273730267",
+        "stop_2168749049",
+        "stop_5051630183"
+      ]
+    }
+  ]
+}

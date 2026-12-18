@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M2 (2026-12-18):** One verified OpenStreetMap central Gera extract (`[DS-001]`) has been acquired for Milestone M2 and logged below with full SHA-256 checksum and ODbL 1.0 attribution. Official Thuringia geodata and authoritative GVB tram route/stop verification remain pending for M3–M6.
+> **Status as of M3 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`) and cross-verified central Gera 1,000 mm tram corridor & stop references (`[DS-002]` via GVB Gera `gvbgera.de`, verified `2026-12-18`) are logged below. Full-city municipal datasets and official timetable redistribution checks remain pending for M5–M7.
 
 ---
 
@@ -57,11 +57,11 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Dataset name / Provider:** Official GVB Gera / VMT publications for **tram lines 1, 2, and 3** (network maps, stop sequences, route variants, service patterns, timetables) and any official open GTFS / DELFI transit feed if available.
 - **Planned usage:** Authoritative verification of current Gera tram lines 1, 2, and 3, stop names, platform sides, track corridors, and schedules (M3/M4 central Gera prototype, M5 full lines, M7 timetables).
 - **Expected License:** Website PDFs/timetables are typically copyrighted reference material; check whether an openly licensed VMT/DELFI GTFS feed permits static web redistribution. If official timetables cannot be redistributed directly, build clearly labeled **prototype schedules** rather than misrepresenting them as official GVB timetables.
-- **Verification Status:** `Pending verification` (not yet acquired).
+- **Verification Status:** `Central Gera corridor verified (2026-12-18)` — full network lines 1, 2, 3 and timetable redistribution license pending M5/M7.
 - **Verification Checklist:**
-  - [ ] Verify active routes, termini, and stop lists for Gera tram lines 1, 2, and 3 with exact verification date.
-  - [ ] Verify central Gera (Heinrichstraße, Gera Hauptbahnhof, Theater) track layout and line assignments before M3 encoding.
-  - [ ] Verify redistribution license before shipping any timetable data in static JSON files.
+  - [x] Verified Gera tram gauge (`1,000 mm` metre gauge) and central Gera Line 1 (`Untermhaus – Hauptbahnhof/Theater – Puschkinplatz/Bibliothek – Heinrichstraße – Zwötzen`) and Line 3 (`Bieblach-Ost – Friedrich-Engels-Straße – Leipziger Straße/Metropol – Sorge/Markt – Heinrichstraße – Lusan/Zeulsdorf`) stop alignments on `2026-12-18` against `gvbgera.de`.
+  - [ ] Verify full end-to-end stop sequences and route variants for lines 1, 2, and 3 before M5 encoding.
+  - [ ] Verify redistribution license before shipping any official timetable data in static JSON files (otherwise use clearly labeled prototype schedules).
 
 ### 2.5 Visual Reference Only (Non-Extractable)
 - **Sources:** Public map viewers and public photography inspected **manually by humans only** for architectural style, roof shapes, and street character.
@@ -86,7 +86,15 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Public Static Web Redistribution & Modification Allowed:** Yes, under ODbL 1.0 with visible attribution and clear provenance.
 - **Modifications Made:** Reprojected via `tools/buildCentralGeraData.mjs` from `EPSG:4326` to `EPSG:25832` and shifted to local Gera meter origin; normalized polygon rings to CCW; removed degenerate rings (`< 4 m²`); classified building/road/area styles; computed heights from `height` / `building:levels` or documented defaults; exported compact JSON.
 
-When acquiring any additional dataset in M3+, record it using this template:
+### [DS-002] Central Gera 1,000 mm Tram Track Network & Verified Stops (Milestone M3)
+- **Provider:** Geometry derived from OpenStreetMap contributors (`[DS-001]`, ODbL 1.0); track gauge (`1,000 mm`), line assignments (`Line 1`, `Line 3`), and central stop corridors cross-verified against official GVB Verkehrs- und Betriebsgesellschaft Gera mbH public network information (`gvbgera.de`).
+- **Verification Date:** `2026-12-18`
+- **Local Processed / Static Web Path:** `data/processed/central_gera_tracks_m3.json` -> `public/data/central_gera_tracks_m3.json` (`36.3 kB`)
+- **Coverage & Known Gaps:** Central Gera prototype track network (`63` TrackNodes including `5` switches, `63` TrackSegments totaling `7,445.36 m`, `16` stop positions, and 2 contiguous prototype corridors: Line 1 `Heinrichstraße -> Puschkinplatz/Bibliothek -> Hauptbahnhof/Theater -> Otto Dix` [`1,548.99 m`] and Line 3 `Herderstraße/Stadtarchiv -> Friedrich-Engels-Straße -> Leipziger Straße/Metropol -> Sorge/Markt -> Heinrichstraße` [`2,271.09 m`]). Does not yet include outer termini or Line 2 (planned for M5).
+- **License & Attribution:** Geometry under ODbL 1.0 (`© OpenStreetMap contributors (ODbL 1.0)`); no copyrighted GVB timetable PDFs or graphics are redistributed.
+- **Modifications Made:** Extracted `59` OSM `railway=tram` ways via `tools/buildCentralGeraTracks.mjs`, split at shared nodes into directed `TrackSegment`s, bound stops to exact segment distances, and validated full graph connectivity.
+
+When acquiring any additional dataset in M4+, record it using this template:
 
 ```markdown
 ### [DS-001] <Dataset Name>
