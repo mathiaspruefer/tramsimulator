@@ -8,13 +8,16 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import { type Lod2TileData, expandLod2BucketToBuffers } from '../geoImport/lod2TileSchema';
 import type { TrackGraph } from '../track/trackGraph';
 import { localToWgs84 } from '../world/coordinateConverter';
 import type { ElevationGrid } from '../world/elevationGrid';
+import { createGoogle3dNightWindowTexture } from './facadeTextureAtlas';
 
 const WGS84_A = 6378137.0;
 const WGS84_E2 = 0.0066943799901413165;
@@ -186,6 +189,10 @@ export class GooglePhotorealistic3dPatch {
   private readonly nightGlowMeshes: Mesh[] = [];
   private readonly nightGlowMaterials: StandardMaterial[] = [];
   private readonly nightGlowTextures: DynamicTexture[] = [];
+  private nightWindowMesh: Mesh | null = null;
+  private nightWindowMat: StandardMaterial | null = null;
+  private nightWindowTex: DynamicTexture | null = null;
+  private nightWindowsLoaded = false;
   private readonly onStatusChange: (status: Google3dPatchStatus) => void;
 
   private active = false;
@@ -318,6 +325,10 @@ export class GooglePhotorealistic3dPatch {
     }
 
     this.rootNode.setEnabled(true);
+    if (!this.nightWindowsLoaded) {
+      this.nightWindowsLoaded = true;
+      void this.loadNightBuildingWindowOverlay();
+    }
     if (
       (this.loadedKey === cleanKey || (cleanFallback && this.loadedKey === cleanFallback)) &&
       this.containers.length > 0
@@ -340,6 +351,9 @@ export class GooglePhotorealistic3dPatch {
     for (const m of this.nightGlowMeshes) m.dispose();
     for (const mat of this.nightGlowMaterials) mat.dispose();
     for (const tex of this.nightGlowTextures) tex.dispose();
+    this.nightWindowMesh?.dispose();
+    this.nightWindowMat?.dispose();
+    this.nightWindowTex?.dispose();
     this.nightGlowMeshes.length = 0;
     this.nightGlowMaterials.length = 0;
     this.nightGlowTextures.length = 0;
@@ -520,6 +534,138 @@ export class GooglePhotorealistic3dPatch {
       const mat = this.nightGlowMaterials[i]!;
       m.isVisible = visible;
       mat.alpha = this.nightBlend * (i === 0 ? 0.58 : 0.68);
+    }
+    if (this.nightWindowMesh && this.nightWindowMat && this.nightWindowTex) {
+      this.nightWindowMesh.isVisible = visible;
+      this.nightWindowTex.level = this.nightBlend * 0.95;
+      this.nightWindowMat.alpha = this.nightBlend;
+    }
+  }
+
+  /**
+   * Builds a 1-draw-call additive glowing window overlay directly from Gera's official
+   * TLBG LoD2 building facades inside the central Google 3D patch so hundreds of buildings
+   * illuminate realistically with warm lit apartment & retail windows at Night!
+   */
+  private async loadNightBuildingWindowOverlay(): Promise<void> {
+    try {
+      const cx = GOOGLE_3D_PATCH_CENTER_LOCAL.x;
+      const cz = GOOGLE_3D_PATCH_CENTER_LOCAL.z;
+      const MAX_WIN_RADIUS = 560;
+      const WALL_PUSH_OUT_METERS = 0.44;
+
+      const results = await Promise.all(
+        GOOGLE_3D_SUPPRESSED_TILE_KEYS.map(async (key) => {
+          const res = await fetch(`./data/lod2/lod2_${key}.json`).catch(() => null);
+          if (!res || !res.ok) return null;
+          return (await res.json()) as Lod2TileData;
+        }),
+      );
+      if (this.isDisposed) return;
+
+      const positions: number[] = [];
+      const normals: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      let vCursor = 0;
+
+      const categories = ['residential', 'commercial', 'landmark', 'civic'] as const;
+      for (const tile of results) {
+        if (!tile) continue;
+        for (const cat of categories) {
+          const bucket = tile.walls[cat];
+          if (!bucket) continue;
+          const expanded = expandLod2BucketToBuffers(bucket, tile.originX, tile.originZ, true);
+          if (!expanded) continue;
+
+          const triCount = expanded.indices.length / 3;
+          for (let t = 0; t < triCount; t++) {
+            const b0 = t * 3;
+            const nx = expanded.normals[b0 * 3]!;
+            const ny = expanded.normals[b0 * 3 + 1]!;
+            const nz = expanded.normals[b0 * 3 + 2]!;
+            if (Math.abs(ny) > 0.35) continue; // Vertical facades only
+
+            const x0 = expanded.positions[b0 * 3]!;
+            const y0 = expanded.positions[b0 * 3 + 1]!;
+            const z0 = expanded.positions[b0 * 3 + 2]!;
+            const x1 = expanded.positions[(b0 + 1) * 3]!;
+            const y1 = expanded.positions[(b0 + 1) * 3 + 1]!;
+            const z1 = expanded.positions[(b0 + 1) * 3 + 2]!;
+            const x2 = expanded.positions[(b0 + 2) * 3]!;
+            const y2 = expanded.positions[(b0 + 2) * 3 + 1]!;
+            const z2 = expanded.positions[(b0 + 2) * 3 + 2]!;
+
+            const midX = (x0 + x1 + x2) / 3;
+            const midZ = (z0 + z1 + z2) / 3;
+            if (Math.hypot(midX - cx, midZ - cz) > MAX_WIN_RADIUS) continue;
+
+            // Deterministic per-building UV offset so neighboring facades vary naturally
+            const phaseU = (Math.floor(midX * 0.13) * 0.25 + Math.floor(midZ * 0.17) * 0.5) % 1;
+            const hLen = Math.hypot(nx, nz) || 1;
+            const px = (nx / hLen) * WALL_PUSH_OUT_METERS;
+            const pz = (nz / hLen) * WALL_PUSH_OUT_METERS;
+
+            positions.push(
+              x0 + px,
+              y0,
+              z0 + pz,
+              x1 + px,
+              y1,
+              z1 + pz,
+              x2 + px,
+              y2,
+              z2 + pz,
+            );
+            normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+            uvs.push(
+              expanded.uvs[b0 * 2]! + phaseU,
+              expanded.uvs[b0 * 2 + 1]!,
+              expanded.uvs[(b0 + 1) * 2]! + phaseU,
+              expanded.uvs[(b0 + 1) * 2 + 1]!,
+              expanded.uvs[(b0 + 2) * 2]! + phaseU,
+              expanded.uvs[(b0 + 2) * 2 + 1]!,
+            );
+            indices.push(vCursor, vCursor + 1, vCursor + 2);
+            vCursor += 3;
+          }
+        }
+      }
+
+      if (vCursor === 0 || this.isDisposed) return;
+
+      const tex = createGoogle3dNightWindowTexture(this.scene);
+      tex.level = this.nightBlend * 0.95;
+      const mat = new StandardMaterial('g3d_night_windows_mat', this.scene);
+      mat.emissiveTexture = tex;
+      mat.diffuseColor = Color3.Black();
+      mat.specularColor = Color3.Black();
+      // IMPORTANT: StandardMaterial ADDS emissiveColor to emissiveTexture, so keep emissiveColor Black
+      // so black wall pixels add 0 light in ALPHA_ADD and ONLY painted windows illuminate!
+      mat.emissiveColor = Color3.Black();
+      mat.disableLighting = true;
+      mat.alphaMode = Constants.ALPHA_ADD;
+      mat.alpha = this.nightBlend;
+      mat.disableDepthWrite = true;
+      mat.zOffset = -2;
+
+      const mesh = new Mesh('g3d_night_building_windows', this.scene);
+      const vData = new VertexData();
+      vData.positions = positions;
+      vData.normals = normals;
+      vData.uvs = uvs;
+      vData.indices = indices;
+      vData.applyToMesh(mesh);
+      mesh.parent = this.rootNode;
+      mesh.material = mat;
+      mesh.isPickable = false;
+      mesh.isVisible = this.nightBlend > 0.02;
+
+      this.nightWindowTex = tex;
+      this.nightWindowMat = mat;
+      this.nightWindowMesh = mesh;
+    } catch {
+      // Non-fatal: twilight grading & street/hub glows still work cleanly
     }
   }
 

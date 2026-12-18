@@ -29,6 +29,7 @@ import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
+import { createStreetLampRenderer } from './rendering/streetLampRenderer';
 import { type LineHighlightFilter, createTrackNetworkRenderer } from './rendering/trackRenderer';
 import { DEFAULT_SAVE_SLOT_ID, IndexedDbSaveStore } from './saveLoad/indexedDbStore';
 import { type SaveGameSnapshotV1, type UserSettingsV1 } from './saveLoad/saveGameSchema';
@@ -185,6 +186,7 @@ async function bootstrapApp(): Promise<void> {
   const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
+  const streetLampRig = createStreetLampRenderer(scene, trackGraph, elevationGrid);
   const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController);
   const google3dPatch = new GooglePhotorealistic3dPatch(
     scene,
@@ -197,6 +199,8 @@ async function bootstrapApp(): Promise<void> {
     },
   );
   google3dPatch.setNightBlend(lightingController.getNightBlend());
+  streetLampRig.setNightBlend(lightingController.getNightBlend());
+  trafficRenderer.setNightBlend(lightingController.getNightBlend());
 
   const toggleGoogle3dPatch = (): void => {
     const nextActive = !google3dPatch.isActive();
@@ -225,6 +229,7 @@ async function bootstrapApp(): Promise<void> {
   bellAudio.setEnabled(userSettings.audioEnabled);
 
   const visualPool = await createTramVisualPool(scene, lightingController);
+  visualPool.setNightBlend(lightingController.getNightBlend());
   const tramVisuals = new Map<string, TramVisualInstance>();
   for (const unit of fleet.units) {
     const badgeLabel = unit.isPeakReinforcement ? `${unit.lineNumber}E` : unit.lineNumber;
@@ -233,6 +238,7 @@ async function bootstrapApp(): Promise<void> {
       unit.articulatedPose,
       unit.doorOpenProgress,
       unit.tram.activeDoorSide,
+      unit.tram.direction,
     );
     visual.setVisible(unit.inService);
     tramVisuals.set(unit.id, visual);
@@ -732,13 +738,18 @@ async function bootstrapApp(): Promise<void> {
           unit.articulatedPose,
           unit.doorOpenProgress,
           unit.tram.activeDoorSide,
+          unit.tram.direction,
         );
       }
     }
 
     trafficRenderer.syncCars(trafficSim.cars);
     lightingController.update(realDtSeconds);
-    google3dPatch.setNightBlend(lightingController.getNightBlend());
+    const nightBlend = lightingController.getNightBlend();
+    google3dPatch.setNightBlend(nightBlend);
+    streetLampRig.setNightBlend(nightBlend);
+    visualPool.setNightBlend(nightBlend);
+    trafficRenderer.setNightBlend(nightBlend);
     scene.render();
 
     telemetryAccumulatorSeconds += realDtSeconds;
@@ -769,6 +780,7 @@ async function bootstrapApp(): Promise<void> {
     googleMapsService.dispose();
     visualPool.dispose();
     heroLandmarksRig.dispose();
+    streetLampRig.dispose();
     catenaryRig.dispose();
     trackRig.dispose();
     cameraController.dispose();

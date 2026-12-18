@@ -1,5 +1,6 @@
 import '@babylonjs/loaders/glTF';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -7,6 +8,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -28,6 +30,7 @@ export interface TramVisualInstance {
     pose: ArticulatedTramPose,
     doorOpenProgress: number,
     activeDoorSide: 'right' | 'left' | 'both' | null,
+    direction?: 'forward' | 'backward',
   ) => void;
   readonly setVisible: (visible: boolean) => void;
   readonly dispose: () => void;
@@ -40,6 +43,7 @@ export interface TramVisualPool {
     lineBadgeLabel: string,
     modelId: GeraTramModelId,
   ) => TramVisualInstance;
+  readonly setNightBlend: (nightBlend: number) => void;
   readonly dispose: () => void;
 }
 
@@ -128,6 +132,82 @@ export async function createTramVisualPool(
   contactShadowMat.disableLighting = true;
   contactShadowMat.alpha = 0.34;
 
+  // Shared working twin-headlight beam & rear red taillight glow textures/materials
+  const headlightBeamTex = new DynamicTexture('tram_headlight_beam_tex', { width: 128, height: 256 }, scene, false);
+  headlightBeamTex.hasAlpha = true;
+  {
+    const ctx = headlightBeamTex.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 128, 256);
+    for (const cx of [40, 88]) {
+      const grad = ctx.createRadialGradient(cx, 248, 3, cx, 130, 126);
+      grad.addColorStop(0, 'rgba(255, 252, 232, 0.96)');
+      grad.addColorStop(0.32, 'rgba(255, 240, 195, 0.54)');
+      grad.addColorStop(0.75, 'rgba(255, 224, 155, 0.14)');
+      grad.addColorStop(1, 'rgba(255, 220, 150, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, 256);
+      ctx.lineTo(cx + 10, 256);
+      ctx.lineTo(cx + 42, 4);
+      ctx.lineTo(cx - 42, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    headlightBeamTex.update(false);
+  }
+  const headlightBeamMat = new StandardMaterial('tram_headlight_beam_mat', scene);
+  headlightBeamMat.diffuseTexture = headlightBeamTex;
+  headlightBeamMat.emissiveTexture = headlightBeamTex;
+  headlightBeamMat.emissiveColor = new Color3(1.0, 0.98, 0.88);
+  headlightBeamMat.diffuseColor = Color3.Black();
+  headlightBeamMat.specularColor = Color3.Black();
+  headlightBeamMat.disableLighting = true;
+  headlightBeamMat.useAlphaFromDiffuseTexture = true;
+  headlightBeamMat.alphaMode = Constants.ALPHA_ADD;
+  headlightBeamMat.alpha = 0.14;
+  headlightBeamMat.backFaceCulling = false;
+  headlightBeamMat.disableDepthWrite = true;
+
+  const taillightGlowTex = new DynamicTexture('tram_taillight_glow_tex', { width: 128, height: 128 }, scene, false);
+  taillightGlowTex.hasAlpha = true;
+  {
+    const ctx = taillightGlowTex.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 128, 128);
+    for (const cx of [36, 92]) {
+      const grad = ctx.createRadialGradient(cx, 114, 3, cx, 78, 56);
+      grad.addColorStop(0, 'rgba(255, 45, 32, 0.96)');
+      grad.addColorStop(0.45, 'rgba(255, 28, 20, 0.44)');
+      grad.addColorStop(1, 'rgba(255, 20, 15, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    taillightGlowTex.update(false);
+  }
+  const taillightGlowMat = new StandardMaterial('tram_taillight_glow_mat', scene);
+  taillightGlowMat.diffuseTexture = taillightGlowTex;
+  taillightGlowMat.emissiveTexture = taillightGlowTex;
+  taillightGlowMat.emissiveColor = new Color3(1.0, 0.18, 0.14);
+  taillightGlowMat.diffuseColor = Color3.Black();
+  taillightGlowMat.specularColor = Color3.Black();
+  taillightGlowMat.disableLighting = true;
+  taillightGlowMat.useAlphaFromDiffuseTexture = true;
+  taillightGlowMat.alphaMode = Constants.ALPHA_ADD;
+  taillightGlowMat.alpha = 0.22;
+  taillightGlowMat.backFaceCulling = false;
+  taillightGlowMat.disableDepthWrite = true;
+
+  const frontLensMat = new StandardMaterial('tram_active_front_lens_mat', scene);
+  frontLensMat.diffuseColor = new Color3(1.0, 0.98, 0.88);
+  frontLensMat.emissiveColor = new Color3(0.92, 0.9, 0.78);
+  frontLensMat.disableLighting = true;
+
+  const rearLensMat = new StandardMaterial('tram_active_rear_lens_mat', scene);
+  rearLensMat.diffuseColor = new Color3(1.0, 0.14, 0.1);
+  rearLensMat.emissiveColor = new Color3(0.95, 0.12, 0.08);
+  rearLensMat.disableLighting = true;
+
+  let currentNightBlend = 0;
+
   const getLineAccentMaterial = (hexColor: string, sourceMat: PBRMaterial): PBRMaterial => {
     const cacheKey = `${sourceMat.uniqueId}_${hexColor}`;
     const existing = perLineLiveryMaterials.get(cacheKey);
@@ -185,6 +265,19 @@ export async function createTramVisualPool(
       let allLeftDoors: DoorNodeBinding[] = [];
       let currentlyVisible = true;
       let lastDoorSignature = '';
+      let currentDirection: 'forward' | 'backward' = 'forward';
+      let forwardHeadlightMeshes: Mesh[] = [];
+      let forwardTaillightMeshes: Mesh[] = [];
+      let reverseHeadlightMeshes: Mesh[] = [];
+      let reverseTaillightMeshes: Mesh[] = [];
+
+      const syncDirectionLights = (): void => {
+        const isFwd = currentDirection === 'forward';
+        for (const m of forwardHeadlightMeshes) m.isVisible = isFwd;
+        for (const m of forwardTaillightMeshes) m.isVisible = isFwd;
+        for (const m of reverseHeadlightMeshes) m.isVisible = !isFwd;
+        for (const m of reverseTaillightMeshes) m.isVisible = !isFwd;
+      };
 
       const clearMountedSections = (): void => {
         for (const sec of mountedSections) {
@@ -193,6 +286,10 @@ export async function createTramVisualPool(
         mountedSections = [];
         allRightDoors = [];
         allLeftDoors = [];
+        forwardHeadlightMeshes = [];
+        forwardTaillightMeshes = [];
+        reverseHeadlightMeshes = [];
+        reverseTaillightMeshes = [];
         lastDoorSignature = '';
       };
 
@@ -263,6 +360,79 @@ export async function createTramVisualPool(
             extraMeshes.push(shadow);
           }
 
+          // Mount working directional front headlight beams & rear red taillight glows on end cabs
+          const isLeadingEnd = modIdx === 0;
+          const isTrailingEnd = modIdx === def.modules.length - 1;
+          if (isLeadingEnd || isTrailingEnd) {
+            const halfLen = (mod.shadowLengthMeters ?? 8.8) * 0.5 + 0.12;
+            const outSign = isLeadingEnd ? 1 : mod.flipOrientation ? 1 : -1;
+            const outYaw = outSign > 0 ? 0 : Math.PI;
+
+            const beam = CreateGround(
+              `tram_${id}_hl_beam_${modIdx}`,
+              { width: 4.6, height: 17.5, subdivisions: 1 },
+              scene,
+            );
+            beam.position.set(0, 0.24, outSign * (halfLen + 8.6));
+            beam.rotation.y = outYaw;
+            beam.material = headlightBeamMat;
+            beam.parent = secRoot;
+            beam.isPickable = false;
+            extraMeshes.push(beam);
+
+            const tailGlow = CreateGround(
+              `tram_${id}_tl_glow_${modIdx}`,
+              { width: 4.4, height: 7.4, subdivisions: 1 },
+              scene,
+            );
+            tailGlow.position.set(0, 0.24, outSign * (halfLen + 3.4));
+            tailGlow.rotation.y = outYaw;
+            tailGlow.material = taillightGlowMat;
+            tailGlow.parent = secRoot;
+            tailGlow.isPickable = false;
+            extraMeshes.push(tailGlow);
+
+            for (const lx of [-0.74, 0.74]) {
+              const hlLens = CreateBox(
+                `tram_${id}_hl_lens_${modIdx}_${lx}`,
+                { width: 0.36, height: 0.22, depth: 0.16 },
+                scene,
+              );
+              hlLens.position.set(lx, 0.94, outSign * (halfLen + 0.04));
+              hlLens.material = frontLensMat;
+              hlLens.parent = secRoot;
+              hlLens.isPickable = false;
+              extraMeshes.push(hlLens);
+
+              const tlLens = CreateBox(
+                `tram_${id}_tl_lens_${modIdx}_${lx}`,
+                { width: 0.36, height: 0.22, depth: 0.16 },
+                scene,
+              );
+              tlLens.position.set(lx, 0.94, outSign * (halfLen + 0.04));
+              tlLens.material = rearLensMat;
+              tlLens.parent = secRoot;
+              tlLens.isPickable = false;
+              extraMeshes.push(tlLens);
+
+              if (isLeadingEnd) {
+                forwardHeadlightMeshes.push(hlLens);
+                reverseTaillightMeshes.push(tlLens);
+              } else {
+                forwardTaillightMeshes.push(tlLens);
+                reverseHeadlightMeshes.push(hlLens);
+              }
+            }
+
+            if (isLeadingEnd) {
+              forwardHeadlightMeshes.push(beam);
+              reverseTaillightMeshes.push(tailGlow);
+            } else {
+              forwardTaillightMeshes.push(tailGlow);
+              reverseHeadlightMeshes.push(beam);
+            }
+          }
+
           allRightDoors.push(...rightDoors);
           allLeftDoors.push(...leftDoors);
 
@@ -279,6 +449,7 @@ export async function createTramVisualPool(
           });
         });
 
+        syncDirectionLights();
         groupRoot.setEnabled(currentlyVisible);
       };
 
@@ -304,7 +475,12 @@ export async function createTramVisualPool(
           pose: ArticulatedTramPose,
           doorOpenProgress: number,
           activeDoorSide: 'right' | 'left' | 'both' | null,
+          direction: 'forward' | 'backward' = 'forward',
         ) => {
+          if (direction !== currentDirection) {
+            currentDirection = direction;
+            syncDirectionLights();
+          }
           const count = Math.min(mountedSections.length, pose.modulePoses.length);
           for (let i = 0; i < count; i++) {
             applySectionPose(mountedSections[i]!.root, pose.modulePoses[i]!);
@@ -335,6 +511,15 @@ export async function createTramVisualPool(
       instances.push(instance);
       return instance;
     },
+    setNightBlend: (blend: number) => {
+      const t = Math.max(0, Math.min(1, blend));
+      if (Math.abs(t - currentNightBlend) < 0.002) return;
+      currentNightBlend = t;
+      headlightBeamMat.alpha = 0.12 + t * 0.82;
+      taillightGlowMat.alpha = 0.22 + t * 0.78;
+      frontLensMat.emissiveColor.set(0.85 + 0.15 * t, 0.84 + 0.14 * t, 0.72 + 0.2 * t);
+      rearLensMat.emissiveColor.set(0.82 + 0.18 * t, 0.1 + 0.08 * t, 0.06 + 0.06 * t);
+    },
     dispose: () => {
       for (const inst of instances) inst.dispose();
       instances.length = 0;
@@ -346,6 +531,12 @@ export async function createTramVisualPool(
       }
       badgeMaterials.clear();
       contactShadowMat.dispose();
+      headlightBeamMat.dispose();
+      headlightBeamTex.dispose();
+      taillightGlowMat.dispose();
+      taillightGlowTex.dispose();
+      frontLensMat.dispose();
+      rearLensMat.dispose();
       for (const c of containers.values()) c.dispose();
       containers.clear();
     },

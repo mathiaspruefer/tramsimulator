@@ -1,11 +1,14 @@
 import '@babylonjs/loaders/glTF';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Material } from '@babylonjs/core/Materials/material';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -35,11 +38,22 @@ export class RoadTrafficRenderer {
   private bodyMeshIndex = -1;
   private fallbackMesh: Mesh | null = null;
   private fallbackMat: StandardMaterial | null = null;
+  private readonly headlightBeamMesh: Mesh;
+  private readonly headlightBeamMat: StandardMaterial;
+  private readonly headlightBeamTex: DynamicTexture;
+  private readonly taillightGlowMesh: Mesh;
+  private readonly taillightGlowMat: StandardMaterial;
+  private readonly taillightGlowTex: DynamicTexture;
   private matrixBuffer: Float32Array;
+  private frontBeamMatrixBuffer: Float32Array;
+  private rearGlowMatrixBuffer: Float32Array;
   private colorBuffer: Float32Array;
   private readonly scaleVec = new Vector3(1, 1, 1);
   // Positive-determinant 180° Y rotation aligns glTF (-Z forward) to Babylon (+Z forward) without inverting winding
   private readonly gltfForwardMat = Matrix.RotationY(Math.PI);
+  private readonly frontBeamLocalOffset = Matrix.Translation(0, 0.24, 7.6);
+  private readonly rearGlowLocalOffset = Matrix.Translation(0, 0.22, -4.0);
+  private nightBlend = 0;
   private isDisposed = false;
 
   public constructor(
@@ -52,6 +66,8 @@ export class RoadTrafficRenderer {
     this.lighting = lighting;
     this.elevationGrid = elevationGrid;
     this.matrixBuffer = new Float32Array(maxCars * 16);
+    this.frontBeamMatrixBuffer = new Float32Array(maxCars * 16);
+    this.rearGlowMatrixBuffer = new Float32Array(maxCars * 16);
     this.colorBuffer = new Float32Array(maxCars * 4);
 
     // Lightweight immediate fallback while ambient_sedan.glb streams (~22 kB)
@@ -62,7 +78,97 @@ export class RoadTrafficRenderer {
     this.fallbackMesh.isPickable = false;
     this.fallbackMesh.isVisible = false;
 
+    // 2 ThinInstance draw calls for working front headlight beams & rear red taillight glows on all 48 street cars
+    this.headlightBeamTex = new DynamicTexture('car_hl_beam_tex', { width: 128, height: 256 }, scene, false);
+    this.headlightBeamTex.hasAlpha = true;
+    {
+      const ctx = this.headlightBeamTex.getContext() as unknown as CanvasRenderingContext2D;
+      ctx.clearRect(0, 0, 128, 256);
+      for (const cx of [42, 86]) {
+        const grad = ctx.createRadialGradient(cx, 248, 2, cx, 130, 124);
+        grad.addColorStop(0, 'rgba(255, 250, 224, 0.96)');
+        grad.addColorStop(0.35, 'rgba(255, 236, 185, 0.5)');
+        grad.addColorStop(0.78, 'rgba(255, 218, 145, 0.12)');
+        grad.addColorStop(1, 'rgba(255, 215, 140, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, 256);
+        ctx.lineTo(cx + 8, 256);
+        ctx.lineTo(cx + 38, 6);
+        ctx.lineTo(cx - 38, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      this.headlightBeamTex.update(false);
+    }
+    this.headlightBeamMat = new StandardMaterial('car_hl_beam_mat', scene);
+    this.headlightBeamMat.diffuseTexture = this.headlightBeamTex;
+    this.headlightBeamMat.emissiveTexture = this.headlightBeamTex;
+    this.headlightBeamMat.emissiveColor = new Color3(1.0, 0.96, 0.84);
+    this.headlightBeamMat.diffuseColor = Color3.Black();
+    this.headlightBeamMat.specularColor = Color3.Black();
+    this.headlightBeamMat.disableLighting = true;
+    this.headlightBeamMat.useAlphaFromDiffuseTexture = true;
+    this.headlightBeamMat.alphaMode = Constants.ALPHA_ADD;
+    this.headlightBeamMat.alpha = 0;
+    this.headlightBeamMat.backFaceCulling = false;
+    this.headlightBeamMat.disableDepthWrite = true;
+
+    this.headlightBeamMesh = CreateGround(
+      'gera_ambient_car_headlight_beams',
+      { width: 3.4, height: 11.2, subdivisions: 1 },
+      scene,
+    );
+    this.headlightBeamMesh.material = this.headlightBeamMat;
+    this.headlightBeamMesh.isPickable = false;
+    this.headlightBeamMesh.isVisible = false;
+
+    this.taillightGlowTex = new DynamicTexture('car_tl_glow_tex', { width: 128, height: 128 }, scene, false);
+    this.taillightGlowTex.hasAlpha = true;
+    {
+      const ctx = this.taillightGlowTex.getContext() as unknown as CanvasRenderingContext2D;
+      ctx.clearRect(0, 0, 128, 128);
+      for (const cx of [38, 90]) {
+        const grad = ctx.createRadialGradient(cx, 16, 2, cx, 50, 56);
+        grad.addColorStop(0, 'rgba(255, 38, 28, 0.96)');
+        grad.addColorStop(0.45, 'rgba(255, 24, 18, 0.42)');
+        grad.addColorStop(1, 'rgba(255, 16, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+      }
+      this.taillightGlowTex.update(false);
+    }
+    this.taillightGlowMat = new StandardMaterial('car_tl_glow_mat', scene);
+    this.taillightGlowMat.diffuseTexture = this.taillightGlowTex;
+    this.taillightGlowMat.emissiveTexture = this.taillightGlowTex;
+    this.taillightGlowMat.emissiveColor = new Color3(1.0, 0.16, 0.12);
+    this.taillightGlowMat.diffuseColor = Color3.Black();
+    this.taillightGlowMat.specularColor = Color3.Black();
+    this.taillightGlowMat.disableLighting = true;
+    this.taillightGlowMat.useAlphaFromDiffuseTexture = true;
+    this.taillightGlowMat.alphaMode = Constants.ALPHA_ADD;
+    this.taillightGlowMat.alpha = 0;
+    this.taillightGlowMat.backFaceCulling = false;
+    this.taillightGlowMat.disableDepthWrite = true;
+
+    this.taillightGlowMesh = CreateGround(
+      'gera_ambient_car_taillight_glows',
+      { width: 2.8, height: 4.0, subdivisions: 1 },
+      scene,
+    );
+    this.taillightGlowMesh.material = this.taillightGlowMat;
+    this.taillightGlowMesh.isPickable = false;
+    this.taillightGlowMesh.isVisible = false;
+
     void this.loadSculptedSedanGlb();
+  }
+
+  public setNightBlend(blend: number): void {
+    const t = Math.max(0, Math.min(1, blend));
+    if (Math.abs(t - this.nightBlend) < 0.002) return;
+    this.nightBlend = t;
+    this.headlightBeamMat.alpha = 0.06 + t * 0.76;
+    this.taillightGlowMat.alpha = 0.1 + t * 0.72;
   }
 
   public syncCars(cars: readonly TrafficCarAgent[]): void {
@@ -93,6 +199,8 @@ export class RoadTrafficRenderer {
 
     if (count === 0) {
       for (const m of this.partMeshes) m.isVisible = false;
+      this.headlightBeamMesh.isVisible = false;
+      this.taillightGlowMesh.isVisible = false;
       return;
     }
 
@@ -108,6 +216,8 @@ export class RoadTrafficRenderer {
       );
       // Rotate glTF (-Z forward) -> Babylon (+Z forward) with positive +1 determinant
       this.gltfForwardMat.multiply(worldMat).copyToArray(this.matrixBuffer, i * 16);
+      this.frontBeamLocalOffset.multiply(worldMat).copyToArray(this.frontBeamMatrixBuffer, i * 16);
+      this.rearGlowLocalOffset.multiply(worldMat).copyToArray(this.rearGlowMatrixBuffer, i * 16);
 
       const rgba = CAR_PALETTE_RGBA[car.colorIndex % CAR_PALETTE_RGBA.length]!;
       this.colorBuffer.set(rgba, i * 4);
@@ -124,6 +234,24 @@ export class RoadTrafficRenderer {
         m.thinInstanceSetBuffer('color', colSlice, 4, false);
       }
     }
+
+    const showBeams = this.nightBlend > 0.03;
+    this.headlightBeamMesh.isVisible = showBeams;
+    this.taillightGlowMesh.isVisible = showBeams;
+    if (showBeams) {
+      this.headlightBeamMesh.thinInstanceSetBuffer(
+        'matrix',
+        this.frontBeamMatrixBuffer.subarray(0, count * 16),
+        16,
+        false,
+      );
+      this.taillightGlowMesh.thinInstanceSetBuffer(
+        'matrix',
+        this.rearGlowMatrixBuffer.subarray(0, count * 16),
+        16,
+        false,
+      );
+    }
   }
 
   public dispose(): void {
@@ -134,11 +262,19 @@ export class RoadTrafficRenderer {
     this.partMeshes = [];
     this.fallbackMesh?.dispose();
     this.fallbackMat?.dispose();
+    this.headlightBeamMesh.dispose();
+    this.headlightBeamMat.dispose();
+    this.headlightBeamTex.dispose();
+    this.taillightGlowMesh.dispose();
+    this.taillightGlowMat.dispose();
+    this.taillightGlowTex.dispose();
   }
 
   private ensureBuffers(count: number): void {
     if (this.matrixBuffer.length < count * 16) {
       this.matrixBuffer = new Float32Array(count * 16);
+      this.frontBeamMatrixBuffer = new Float32Array(count * 16);
+      this.rearGlowMatrixBuffer = new Float32Array(count * 16);
       this.colorBuffer = new Float32Array(count * 4);
     }
   }
