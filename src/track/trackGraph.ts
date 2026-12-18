@@ -1,3 +1,5 @@
+import type { WorldBoundsMeters } from '../camera/isometricCameraState';
+
 export type TrackNodeKind = 'endpoint' | 'connector' | 'switch' | 'junction';
 export type TrackDirection = 'forward' | 'backward';
 export type TrackType = 'tram_single' | 'tram_double_track' | 'tram_loop' | 'tram_depot';
@@ -40,9 +42,11 @@ export interface TrackStop {
 export interface PrototypeRouteSpec {
   readonly id: string;
   readonly lineNumber: string;
+  readonly lineColor?: string;
   readonly name: string;
   readonly description: string;
   readonly isPrototype: boolean;
+  readonly osmRelationId?: number;
   readonly segmentIds: readonly string[];
   readonly stopIds: readonly string[];
 }
@@ -52,7 +56,10 @@ export interface TrackNetworkDataset {
   readonly datasetId: string;
   readonly attribution: string;
   readonly verificationDate: string;
+  readonly sourceSha256?: string;
   readonly gaugeMillimeters: 1000;
+  readonly bounds?: WorldBoundsMeters;
+  readonly sharedBlockCount?: number;
   readonly nodes: readonly TrackNode[];
   readonly segments: readonly TrackSegment[];
   readonly stops: readonly TrackStop[];

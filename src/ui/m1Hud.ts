@@ -4,12 +4,27 @@ import type { ActiveGameMode } from '../gameModes/gameModeController';
 import type { CityLandmarkPin } from '../geoImport/cityDataSchema';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
+import type { LineHighlightFilter } from '../rendering/trackRenderer';
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
 import type { TramDoorState, TramSignalState } from '../vehicles/tramKinematics';
 
+export interface FleetItemSummary {
+  readonly id: string;
+  readonly displayName: string;
+  readonly lineNumber: string;
+  readonly lineColor: string;
+  readonly speedKmh: number;
+  readonly nextStopName: string;
+  readonly isManual: boolean;
+  readonly isBlocked: boolean;
+  readonly delaySeconds: number;
+}
+
 export interface TramHudStatus {
   readonly activeMode: ActiveGameMode;
+  readonly selectedTramId: string;
+  readonly selectedTramName: string;
   readonly lineNumber: string;
   readonly speedKmh: number;
   readonly speedLimitKmh: number;
@@ -25,6 +40,9 @@ export interface TramHudStatus {
   readonly simTimeFormatted: string;
   readonly simSpeed: SimulationSpeedMultiplier;
   readonly isFollowingTram: boolean;
+  readonly highlightedLine: LineHighlightFilter;
+  readonly reservedBlocksCount: number;
+  readonly fleet: readonly FleetItemSummary[];
   readonly trip: TripStatusSnapshot;
 }
 
@@ -36,6 +54,8 @@ export interface M1HudCallbacks {
   readonly onResetCamera: () => void;
   readonly onFocusLandmark: (landmark: CityLandmarkPin) => void;
   readonly onFocusStop: (x: number, z: number) => void;
+  readonly onSelectTram: (tramId: string) => void;
+  readonly onSelectLineHighlight: (filter: LineHighlightFilter) => void;
   readonly onToggleFollowTram: () => void;
   readonly onSetSimSpeed: (speed: SimulationSpeedMultiplier) => void;
   readonly onSetGameMode: (mode: ActiveGameMode) => void;
@@ -53,6 +73,8 @@ function formatSignalLabel(signal: TramSignalState): string {
       return 'CLEAR';
     case 'stop_approaching':
       return 'APPROACHING STOP';
+    case 'signal_red':
+      return 'RED SIGNAL (BLOCK)';
     case 'door_interlock':
       return 'DOOR INTERLOCK';
     case 'emergency_brake':
@@ -85,11 +107,12 @@ export class M1Hud {
   private readonly networkViewEl: HTMLElement | null;
   private readonly driverViewEl: HTMLElement | null;
 
-  // Network Management panel elements
-  private readonly netFleetSummaryEl: HTMLElement | null;
+  private readonly netFleetListEl: HTMLElement | null;
   private readonly netStopListEl: HTMLElement | null;
+  private readonly netRouteHeadingEl: HTMLElement | null;
+  private readonly lineFilterButtons: ReadonlyMap<LineHighlightFilter, HTMLButtonElement>;
 
-  // Driver Mode panel elements
+  private readonly drvHeaderEl: HTMLElement | null;
   private readonly drvSpeedEl: HTMLElement | null;
   private readonly drvLimitEl: HTMLElement | null;
   private readonly drvNextStopEl: HTMLElement | null;
@@ -111,6 +134,7 @@ export class M1Hud {
   private readonly callbacks: M1HudCallbacks;
   private readonly cleanupFns: Array<() => void> = [];
   private lastStopsSignature = '';
+  private lastFleetSignature = '';
 
   public constructor(callbacks: M1HudCallbacks) {
     this.callbacks = callbacks;
@@ -128,9 +152,11 @@ export class M1Hud {
     this.networkViewEl = document.getElementById('panel-network-view');
     this.driverViewEl = document.getElementById('panel-driver-view');
 
-    this.netFleetSummaryEl = document.getElementById('net-fleet-summary');
+    this.netFleetListEl = document.getElementById('net-fleet-list');
     this.netStopListEl = document.getElementById('net-stop-list');
+    this.netRouteHeadingEl = document.getElementById('net-route-heading');
 
+    this.drvHeaderEl = document.getElementById('drv-tram-header');
     this.drvSpeedEl = document.getElementById('drv-speed');
     this.drvLimitEl = document.getElementById('drv-limit');
     this.drvNextStopEl = document.getElementById('drv-next-stop');
@@ -155,7 +181,9 @@ export class M1Hud {
 
     this.bindClick(this.tabNetworkBtn, () => callbacks.onSetGameMode('network'));
     this.bindClick(this.tabDriverBtn, () => callbacks.onSetGameMode('driver'));
-    this.bindClick(document.getElementById('btn-net-take-control'), () => callbacks.onSetGameMode('driver'));
+    this.bindClick(document.getElementById('btn-net-take-control'), () =>
+      callbacks.onSetGameMode('driver'),
+    );
 
     this.bindClick(this.drvThrottleBtn, callbacks.onDriverThrottleToggle);
     this.bindClick(this.drvBrakeBtn, callbacks.onDriverBrakeToggle);
@@ -166,6 +194,22 @@ export class M1Hud {
       callbacks.onDriverBell();
       this.flashBellButton();
     });
+
+    const lineEntries: Array<[LineHighlightFilter, string]> = [
+      ['all', 'btn-line-all'],
+      ['1', 'btn-line-1'],
+      ['2', 'btn-line-2'],
+      ['3', 'btn-line-3'],
+    ];
+    const lineMap = new Map<LineHighlightFilter, HTMLButtonElement>();
+    for (const [filter, id] of lineEntries) {
+      const btn = document.getElementById(id) as HTMLButtonElement | null;
+      if (btn) {
+        lineMap.set(filter, btn);
+        this.bindClick(btn, () => callbacks.onSelectLineHighlight(filter));
+      }
+    }
+    this.lineFilterButtons = lineMap;
 
     const zoomIds = ['btn-zoom-0', 'btn-zoom-1', 'btn-zoom-2'];
     const foundZoomButtons: HTMLButtonElement[] = [];
@@ -211,7 +255,7 @@ export class M1Hud {
     landmarks: readonly CityLandmarkPin[],
   ): void {
     if (this.attributionEl) {
-      this.attributionEl.textContent = `${attribution} • ${buildingCount} buildings • ${roadCount} streets`;
+      this.attributionEl.textContent = `${attribution} • ${buildingCount} central buildings • ${roadCount} streets`;
     }
 
     if (this.landmarksContainer) {
@@ -237,38 +281,75 @@ export class M1Hud {
 
     if (this.simClockEl) {
       this.simClockEl.textContent =
-        `Sim ${status.simTimeFormatted} (${status.simSpeed}×) • Line ${status.lineNumber} [Prototype Schedule] • ${status.speedKmh.toFixed(1)} km/h`;
+        `Sim ${status.simTimeFormatted} (${status.simSpeed}×) • ${status.fleet.length} Trams Active (Lines 1, 2, 3) • ` +
+        `Blocks Locked: ${status.reservedBlocksCount}`;
     }
 
-    // Mode tabs & visible panel
     this.tabNetworkBtn?.classList.toggle('is-active', !isDriver);
     this.tabNetworkBtn?.setAttribute('aria-pressed', String(!isDriver));
     this.tabDriverBtn?.classList.toggle('is-active', isDriver);
     this.tabDriverBtn?.setAttribute('aria-pressed', String(isDriver));
 
-    if (this.networkViewEl) {
-      this.networkViewEl.hidden = isDriver;
-    }
-    if (this.driverViewEl) {
-      this.driverViewEl.hidden = !isDriver;
+    if (this.networkViewEl) this.networkViewEl.hidden = isDriver;
+    if (this.driverViewEl) this.driverViewEl.hidden = !isDriver;
+
+    for (const [filter, btn] of this.lineFilterButtons.entries()) {
+      const active = filter === status.highlightedLine;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
     }
 
-    // Network overview summary & clickable stop timeline
-    if (this.netFleetSummaryEl) {
-      const modeBadge = isDriver ? 'MANUAL' : 'AUTO';
-      const doorText = status.doorState === 'closed' ? 'Doors Closed' : `Doors ${status.doorState.toUpperCase()}`;
-      this.netFleetSummaryEl.textContent =
-        `Tram 01 (${modeBadge}) • ${status.speedKmh.toFixed(1)} km/h • ` +
-        `Next: ${status.trip.nextStopName} (${Math.round(status.trip.distanceToNextStopMeters)} m) • ` +
-        `${doorText} • Pax ${status.passengerCount}/${status.passengerCapacity} • ` +
-        `${formatDelayLabel(status.trip.delaySeconds)}`;
+    // Fleet list in Network Management Mode
+    const fleetSig =
+      `${status.selectedTramId}|` +
+      status.fleet
+        .map(
+          (f) =>
+            `${f.id}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
+        )
+        .join('|');
+    if (this.netFleetListEl && fleetSig !== this.lastFleetSignature) {
+      this.lastFleetSignature = fleetSig;
+      this.netFleetListEl.innerHTML = '';
+      for (const item of status.fleet) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fleet-row-btn';
+        if (item.id === status.selectedTramId) btn.classList.add('is-selected');
+        if (item.isBlocked) btn.classList.add('is-blocked');
+
+        const badge = document.createElement('span');
+        badge.className = 'line-pill';
+        badge.style.backgroundColor = item.lineColor;
+        badge.textContent = `L${item.lineNumber}`;
+
+        const text = document.createElement('span');
+        text.className = 'fleet-row-text';
+        const modeTag = item.isManual ? 'MANUAL' : item.isBlocked ? 'RED' : 'AUTO';
+        text.textContent = `${item.displayName} [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`;
+
+        btn.appendChild(badge);
+        btn.appendChild(text);
+        btn.addEventListener('click', () => this.callbacks.onSelectTram(item.id));
+        this.netFleetListEl.appendChild(btn);
+      }
     }
 
-    const stopSignature = `${status.trip.nextStopIndex}:${status.trip.stops.map((s) => (s.served ? '1' : '0')).join('')}`;
+    if (this.netRouteHeadingEl) {
+      this.netRouteHeadingEl.textContent = `${status.trip.routeName} (${status.trip.stops.length} stops)`;
+    }
+
+    const stopSignature = `${status.selectedTramId}:${status.trip.nextStopIndex}:${status.trip.stops.map((s) => (s.served ? '1' : '0')).join('')}`;
     if (this.netStopListEl && stopSignature !== this.lastStopsSignature) {
       this.lastStopsSignature = stopSignature;
       this.netStopListEl.innerHTML = '';
-      status.trip.stops.forEach((stop, idx) => {
+      // Show a clean focused window around nextStopIndex (up to 7 stops) or all stops if <= 10
+      const stops = status.trip.stops;
+      const startIdx = stops.length > 10 ? Math.max(0, status.trip.nextStopIndex - 2) : 0;
+      const endIdx = stops.length > 10 ? Math.min(stops.length, startIdx + 8) : stops.length;
+
+      for (let idx = startIdx; idx < endIdx; idx++) {
+        const stop = stops[idx]!;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'stop-row-btn';
@@ -280,11 +361,14 @@ export class M1Hud {
         btn.textContent = `${marker} ${stop.name}  [${sched} proto]`;
         btn.title = `Focus camera on ${stop.name}`;
         btn.addEventListener('click', () => this.callbacks.onFocusStop(stop.x, stop.z));
-        this.netStopListEl!.appendChild(btn);
-      });
+        this.netStopListEl.appendChild(btn);
+      }
     }
 
-    // Driver Mode gauges & buttons
+    // Driver Mode Cab HUD
+    if (this.drvHeaderEl) {
+      this.drvHeaderEl.textContent = `${status.selectedTramName} • ${status.trip.routeName}`;
+    }
     if (this.drvSpeedEl) {
       this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)} km/h`;
     }
@@ -292,7 +376,9 @@ export class M1Hud {
       this.drvLimitEl.textContent = `Limit ${Math.round(status.speedLimitKmh)} km/h`;
     }
     if (this.drvNextStopEl) {
-      const atText = status.trip.isAtPlatform ? `AT PLATFORM: ${status.trip.atStopName}` : `${status.trip.nextStopName} (${Math.round(status.trip.distanceToNextStopMeters)} m)`;
+      const atText = status.trip.isAtPlatform
+        ? `AT PLATFORM: ${status.trip.atStopName}`
+        : `${status.trip.nextStopName} (${Math.round(status.trip.distanceToNextStopMeters)} m)`;
       this.drvNextStopEl.textContent = atText;
     }
     if (this.drvSignalEl) {
@@ -324,7 +410,6 @@ export class M1Hud {
       this.drvDirBtn.textContent = `Dir: ${status.direction === 'forward' ? 'FWD' : 'REV'} (V)`;
     }
 
-    // Follow & sim speed buttons
     if (this.followTramBtn) {
       this.followTramBtn.classList.toggle('is-active', status.isFollowingTram);
       this.followTramBtn.setAttribute('aria-pressed', String(status.isFollowingTram));
@@ -342,13 +427,9 @@ export class M1Hud {
     if (this.orientationEl) {
       this.orientationEl.textContent = `${snapshot.orientationDeg}°`;
     }
-
     if (this.coordsEl) {
-      const xStr = snapshot.targetX.toFixed(1);
-      const zStr = snapshot.targetZ.toFixed(1);
-      this.coordsEl.textContent = `Target: X ${xStr} m • Z ${zStr} m`;
+      this.coordsEl.textContent = `Target: X ${snapshot.targetX.toFixed(1)} m • Z ${snapshot.targetZ.toFixed(1)} m`;
     }
-
     this.zoomButtons.forEach((btn, idx) => {
       const isActive = idx === snapshot.zoomIndex;
       btn.classList.toggle('is-active', isActive);
@@ -357,9 +438,7 @@ export class M1Hud {
   }
 
   public updateLighting(mode: LightingMode): void {
-    if (!this.lightingBtn) {
-      return;
-    }
+    if (!this.lightingBtn) return;
     const isNight = mode === 'night';
     this.lightingBtn.textContent = isNight ? 'Night Mode (N)' : 'Day Mode (N)';
     this.lightingBtn.classList.toggle('is-active', isNight);
@@ -367,9 +446,7 @@ export class M1Hud {
   }
 
   public updateTelemetry(backend: RenderBackend, metrics: RenderTelemetrySnapshot): void {
-    if (!this.telemetryEl) {
-      return;
-    }
+    if (!this.telemetryEl) return;
     this.telemetryEl.textContent =
       `${backend.toUpperCase()} (GL ${metrics.webGLVersion}) • ` +
       `${metrics.fps} FPS (${metrics.frameTimeMs.toFixed(1)} ms) • ` +
@@ -385,9 +462,7 @@ export class M1Hud {
   }
 
   private bindClick(element: HTMLElement | null, handler: () => void): void {
-    if (!element) {
-      return;
-    }
+    if (!element) return;
     element.addEventListener('click', handler);
     this.cleanupFns.push(() => element.removeEventListener('click', handler));
   }

@@ -7,7 +7,10 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type TrackGraph, sampleSegmentPose } from '../track/trackGraph';
 import type { LightingController } from './lightingController';
 
+export type LineHighlightFilter = 'all' | '1' | '2' | '3';
+
 export interface TrackNetworkSceneRig {
+  readonly setHighlightedLine: (filter: LineHighlightFilter) => void;
   readonly dispose: () => void;
 }
 
@@ -41,11 +44,8 @@ class RibbonAccumulator {
         continue;
       }
 
-      // Left perpendicular vector (-dz/len, dx/len)
       const lx = -dz / len;
       const lz = dx / len;
-
-      // Slight overlap at segment joints to keep curved rails seamless
       const ex = (dx / len) * 0.08;
       const ez = (dz / len) * 0.08;
 
@@ -61,13 +61,7 @@ class RibbonAccumulator {
         cx1 - lx * halfW, yMeters, cz1 - lz * halfW,
         cx1 + lx * halfW, yMeters, cz1 + lz * halfW,
       );
-      this.normals.push(
-        0, 1, 0,
-        0, 1, 0,
-        0, 1, 0,
-        0, 1, 0,
-      );
-      // Upward (+Y) front-face winding in Babylon.js (CCW in XZ)
+      this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
       this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
@@ -90,36 +84,62 @@ class RibbonAccumulator {
 }
 
 /**
- * Renders the verified central Gera 1,000 mm metre-gauge tram track network
- * and stop platform markers in minimal batched WebGL 2 draw calls.
+ * Renders the full Gera 1,000 mm metre-gauge track network, stop platforms,
+ * and toggleable official GVB Line 1 (#f78a21), Line 2 (#fbba00), and Line 3 (#ef1c29)
+ * route overlays in minimal batched WebGL 2 draw calls.
  */
 export function createTrackNetworkRenderer(
   scene: Scene,
   lighting: LightingController,
   graph: TrackGraph,
-  highlightedSegmentIds: ReadonlySet<string>,
 ): TrackNetworkSceneRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
 
-  const gaugeMeters = graph.dataset.gaugeMillimeters / 1000; // 1.000 m for Gera
+  const gaugeMeters = graph.dataset.gaugeMillimeters / 1000;
   const halfGauge = gaugeMeters * 0.5;
 
   const trackbedBatch = new RibbonAccumulator();
   const railBatch = new RibbonAccumulator();
-  const routeHighlightBatch = new RibbonAccumulator();
+  const lineBatches: Record<'1' | '2' | '3', RibbonAccumulator> = {
+    '1': new RibbonAccumulator(),
+    '2': new RibbonAccumulator(),
+    '3': new RibbonAccumulator(),
+  };
 
+  // Deduplicate physical blocks so bidirectional single-track segments aren't rendered twice on top of each other
+  const drawnBlocks = new Set<string>();
   for (const seg of graph.getAllSegments()) {
+    if (drawnBlocks.has(seg.blockId)) continue;
+    drawnBlocks.add(seg.blockId);
+
     trackbedBatch.addOffsetStrip(seg.points, 0, 1.7, 0.17);
     railBatch.addOffsetStrip(seg.points, -halfGauge, 0.14, 0.2);
     railBatch.addOffsetStrip(seg.points, halfGauge, 0.14, 0.2);
+  }
 
-    if (highlightedSegmentIds.has(seg.id)) {
-      routeHighlightBatch.addOffsetStrip(seg.points, 0, 0.34, 0.185);
+  // Build route overlay batches per GVB line (offset slightly in Y on shared sections for crisp layering)
+  const lineYOffsets: Record<'1' | '2' | '3', number> = {
+    '1': 0.184,
+    '2': 0.188,
+    '3': 0.192,
+  };
+  for (const route of graph.dataset.prototypeRoutes) {
+    const lineKey = route.lineNumber as '1' | '2' | '3';
+    const batch = lineBatches[lineKey];
+    if (!batch) continue;
+    const seen = new Set<string>();
+    for (const segId of route.segmentIds) {
+      if (seen.has(segId)) continue;
+      seen.add(segId);
+      const seg = graph.getSegment(segId);
+      if (seg) {
+        batch.addOffsetStrip(seg.points, 0, 0.36, lineYOffsets[lineKey]);
+      }
     }
   }
 
-  // 1. Trackbed gravel/groove contrast strip
+  // 1. Trackbed contrast strip
   const bedMat = new StandardMaterial('gera_trackbed_mat', scene);
   bedMat.diffuseColor = new Color3(0.22, 0.22, 0.23);
   bedMat.specularColor = new Color3(0.05, 0.05, 0.05);
@@ -127,7 +147,7 @@ export function createTrackNetworkRenderer(
   const bedMesh = trackbedBatch.build('gera_trackbed_batch', scene, bedMat);
   if (bedMesh) meshes.push(bedMesh);
 
-  // 2. Dual 1,000 mm steel rails (subtle emissive sheen at night for clear readability)
+  // 2. Dual 1,000 mm steel rails
   const railMat = new StandardMaterial('gera_steel_rails_mat', scene);
   railMat.diffuseColor = new Color3(0.72, 0.75, 0.78);
   railMat.specularColor = new Color3(0.35, 0.38, 0.42);
@@ -140,20 +160,34 @@ export function createTrackNetworkRenderer(
   const railMesh = railBatch.build('gera_steel_rails_batch', scene, railMat);
   if (railMesh) meshes.push(railMesh);
 
-  // 3. Highlighted prototype corridor centerline (Line 1 orange accent)
-  const highlightMat = new StandardMaterial('gera_route_highlight_mat', scene);
-  highlightMat.diffuseColor = new Color3(0.92, 0.5, 0.16);
-  highlightMat.specularColor = new Color3(0.05, 0.05, 0.05);
-  lighting.registerNightEmissive({
-    material: highlightMat,
-    dayEmissiveColor: new Color3(0.18, 0.08, 0.02),
-    nightEmissiveColor: new Color3(0.55, 0.28, 0.08),
-  });
-  materials.push(highlightMat);
-  const highlightMesh = routeHighlightBatch.build('gera_route_highlight_batch', scene, highlightMat);
-  if (highlightMesh) meshes.push(highlightMesh);
+  // 3. Official GVB Line 1 / 2 / 3 route highlight meshes
+  const lineColors: Record<'1' | '2' | '3', Color3> = {
+    '1': Color3.FromHexString('#f78a21'), // GVB Line 1 Orange
+    '2': Color3.FromHexString('#fbba00'), // GVB Line 2 Yellow-Gold
+    '3': Color3.FromHexString('#ef1c29'), // GVB Line 3 Red
+  };
 
-  // 4. Verified central Gera stop platforms & glowing stop sign posts (merged per material)
+  const lineHighlightMeshes: Partial<Record<'1' | '2' | '3', Mesh>> = {};
+  for (const lineKey of ['1', '2', '3'] as const) {
+    const color = lineColors[lineKey];
+    const mat = new StandardMaterial(`gera_line_${lineKey}_highlight_mat`, scene);
+    mat.diffuseColor = color;
+    mat.specularColor = new Color3(0.05, 0.05, 0.05);
+    lighting.registerNightEmissive({
+      material: mat,
+      dayEmissiveColor: color.scale(0.22),
+      nightEmissiveColor: color.scale(0.65),
+    });
+    materials.push(mat);
+
+    const mesh = lineBatches[lineKey].build(`gera_line_${lineKey}_highlight_batch`, scene, mat);
+    if (mesh) {
+      meshes.push(mesh);
+      lineHighlightMeshes[lineKey] = mesh;
+    }
+  }
+
+  // 4. Stop platforms & stop sign posts (deduplicated spatially within 6 m so shared stops render cleanly)
   const platformMat = new StandardMaterial('gera_stop_platform_mat', scene);
   platformMat.diffuseColor = new Color3(0.78, 0.75, 0.69);
   platformMat.specularColor = new Color3(0.06, 0.06, 0.06);
@@ -170,14 +204,18 @@ export function createTrackNetworkRenderer(
 
   const platformParts: Mesh[] = [];
   const signParts: Mesh[] = [];
+  const placedStops: Array<{ x: number; z: number }> = [];
 
   for (const stop of graph.getAllStops()) {
+    const tooClose = placedStops.some((p) => Math.hypot(p.x - stop.x, p.z - stop.z) < 5);
+    if (tooClose) continue;
+
     const seg = graph.getSegment(stop.segmentId);
     if (!seg) continue;
 
+    placedStops.push({ x: stop.x, z: stop.z });
     const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
     const sideSign = stop.platformSide === 'left' ? -1 : 1;
-    // Right perpendicular of heading (sin h, cos h) is (cos h, -sin h)
     const rx = Math.cos(pose.headingRad) * sideSign;
     const rz = -Math.sin(pose.headingRad) * sideSign;
 
@@ -210,6 +248,14 @@ export function createTrackNetworkRenderer(
   }
 
   return {
+    setHighlightedLine: (filter: LineHighlightFilter) => {
+      for (const lineKey of ['1', '2', '3'] as const) {
+        const m = lineHighlightMeshes[lineKey];
+        if (m) {
+          m.isVisible = filter === 'all' || filter === lineKey;
+        }
+      }
+    },
     dispose: () => {
       for (const mesh of meshes) {
         mesh.dispose();

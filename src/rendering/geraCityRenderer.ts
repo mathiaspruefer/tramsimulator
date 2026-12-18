@@ -305,8 +305,8 @@ function createBaseTerrainTexture(scene: Scene): DynamicTexture {
   tex.update();
   tex.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
   tex.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
-  tex.uScale = 4; // 2000 m / 500 m = 4 tile repetitions
-  tex.vScale = 4;
+  tex.uScale = 24; // 12,000 m / 500 m = 24 spatial tile repetitions across full Gera network
+  tex.vScale = 24;
   return tex;
 }
 
@@ -323,11 +323,11 @@ export function createGeraCityRenderer(
   const materials: StandardMaterial[] = [];
   const textures: DynamicTexture[] = [];
 
-  // 1. Base terrain ground (2000 m x 2000 m covering the central Gera M2 district cleanly)
+  // 1. Base terrain ground (12 km x 12 km covering the entire Gera tram network footprint)
   const terrainTex = createBaseTerrainTexture(scene);
   textures.push(terrainTex);
 
-  const ground = CreateGround('gera_m2_terrain_base', { width: 2000, height: 2000, subdivisions: 2 }, scene);
+  const ground = CreateGround('gera_m2_terrain_base', { width: 12000, height: 12000, subdivisions: 2 }, scene);
   ground.receiveShadows = true;
   const groundMat = new StandardMaterial('gera_m2_terrain_mat', scene);
   groundMat.diffuseTexture = terrainTex;

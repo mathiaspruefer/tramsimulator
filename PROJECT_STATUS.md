@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M4 — Manual driving, stops & playable vertical slice  
-**Overall M4 status:** Complete (Central Gera Playable Vertical Slice accepted — optimized 9-mesh Blender `.glb` tram at 46 total draw calls, automatic stop approach & dwell with passenger exchange, manual Driver Mode with throttle/service brake/E-brake/doors/direction/Web Audio bell, Network Management Mode route stop overview, 38/38 unit tests, Vite build, and full live 1920×1080 WebGL 2 verification passing; awaiting user approval to begin Milestone M5).
+**Active milestone:** M5 — Real Gera tram lines 1, 2, and 3 + block reservations  
+**Overall M5 status:** Complete (Complete Gera 1,000 mm track graph with 315 nodes, 438 segments, 102 switches, 19 shared multi-line blocks, all 6 bidirectional routes for real Lines 1, 2, and 3, exclusive block/switch reservation & deadlock resolution service, 6 simultaneous trams across all three lines, per-line highlighting, 43/43 unit tests, Vite build, and live 1920×1080 WebGL 2 fleet verification passing; awaiting user approval to begin Milestone M6).
 
 ---
 
@@ -63,6 +63,15 @@
 - [x] Built unified Driver Mode Cab HUD and Network Management Mode fleet/stop overview panel (`src/ui/m1Hud.ts`, `index.html`, `src/style.css`, `src/main.ts`).
 - [x] Verified full Vertical Slice acceptance criteria: `tsc --noEmit` exit `0`, `12` test files / `38/38` Vitest tests passed, `vite build` exit `0` (`index-*.js` `17.11 kB` gzip), and live 1920×1080 browser verification (`0` console/Web Audio errors, `46` draw calls, automatic dwell at `Heinrichstraße` verified [`18 -> 22` passengers, `✓` served], manual brake/door interlock/bell/throttle & mode switching all verified).
 
+### Milestone M5 — Real Gera Tram Lines 1, 2, and 3 + Block Reservations (Complete)
+- [x] Created concise M5 implementation plan (`docs/M5_IMPLEMENTATION_PLAN.md`) and verified full bidirectional GVB Lines 1, 2, and 3 routes/stops (`2026-12-18`), logged in `DATA_SOURCES.md` (`[DS-003]`).
+- [x] Fetched full Gera municipal tram network OSM extract via `tools/fetchGeraTramNetworkOsm.mjs` (`data/raw/osm/2026-12-18/gera_tram_network_overpass.json`, `506.1 kB`, `288` tram ways, `8` `route=tram` relations, SHA-256 logged).
+- [x] Built repeatable full-network graph processor (`tools/buildGeraTramNetwork.mjs`) outputting `data/processed/gera_tracks_m5.json` & `public/data/gera_tracks_m5.json` (`240.3 kB`: `315` TrackNodes [`102` switches], `438` directed TrackSegments, `19` shared multi-line blocks, `94` stops, and all 6 verified bidirectional routes: Line 1 `Untermhaus ↔ Zwötzen` [13 stops], Line 2 `Bahnhof Zwötzen ↔ Lusan/Zeulsdorf` [9 stops], Line 3 `Bieblach-Ost ↔ Lusan/Zeulsdorf` [25 stops]).
+- [x] Implemented `BlockReservationService` (`src/track/blockReservation.ts`, 3 tests) with exclusive single-track & multi-line block locks, switch node reservations, red-signal stopping protection (`signal_red`), and deterministic deadlock cycle detection & breaking.
+- [x] Implemented `FleetManager` (`src/transit/fleetManager.ts`, 2 tests) operating `6` simultaneous trams across Lines 1, 2, and 3 (`Tram 101/102`, `Tram 201/202`, `Tram 301/302`) using shared `AssetContainer` instancing (`src/vehicles/tramVisualController.ts`) with per-line GVB livery colors (`#f78a21`, `#fbba00`, `#ef1c29`).
+- [x] Upgraded `trackRenderer.ts` with interactive `All / Line 1 / Line 2 / Line 3` highlighting and expanded Network Management HUD with live 6-tram fleet selection, block reservation readout, and seamless Driver Mode takeover on any tram.
+- [x] Verified `tsc --noEmit` exit `0`, `14` test files / `43/43` Vitest tests passed, `vite build` exit `0` (`index-*.js` `19.65 kB` gzip), and live 1920×1080 browser verification (`0` console errors, all 6 trams active across Lines 1, 2 & 3, `9–11` blocks locked, per-line highlights & fleet selection visually confirmed).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -73,9 +82,9 @@
 | **M1** | Empty browser game with orthographic isometric camera & day/night toggle | **Complete** |
 | **M2** | Small, recognizable verified section of Gera + coordinate conversion & tile pipeline | **Complete** |
 | **M3** | First functional tram (`.glb`) and verified central Gera track graph | **Complete** |
-| **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | **Complete (Awaiting M5 approval)** |
-| **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | Pending M5 approval |
-| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | Pending |
+| **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | **Complete** |
+| **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | **Complete (Awaiting M6 approval)** |
+| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | Pending M6 approval |
 | **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | Pending |
 
 ---
@@ -84,4 +93,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | M0–M4 open-source toolchain, Blender `.glb`, Web Audio synth, OpenStreetMap ODbL data | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | M0–M5 open-source toolchain, Blender `.glb`, Web Audio synth, OpenStreetMap ODbL data | €0.00 | €0.00 / €50.00 |

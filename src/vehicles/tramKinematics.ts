@@ -10,6 +10,7 @@ export type TramDoorState = 'closed' | 'opening' | 'open' | 'closing';
 export type TramSignalState =
   | 'clear'
   | 'stop_approaching'
+  | 'signal_red'
   | 'door_interlock'
   | 'emergency_brake'
   | 'terminus_stop';
@@ -167,6 +168,7 @@ export function stepTramKinematics(
   graph: TrackGraph,
   simDeltaSeconds: number,
   manualInput?: ManualDriveInput,
+  blockedAheadMeters: number | null = null,
 ): TrackPose {
   const currentSeg = graph.getSegment(tram.segmentId);
   if (!currentSeg) {
@@ -190,9 +192,15 @@ export function stepTramKinematics(
     } else if (tram.operatingMode === 'manual') {
       const throttle = Math.max(0, Math.min(1, manualInput?.throttle ?? 0));
       const serviceBrake = Math.max(0, Math.min(1, manualInput?.serviceBrake ?? 0));
-      tram.signalState = 'clear';
+      const blockStopGuard =
+        blockedAheadMeters !== null &&
+        blockedAheadMeters <= computeStoppingDistanceMeters(tram.speedMps, tram.spec.serviceBrakeMps2) + 6;
+      tram.signalState = blockedAheadMeters !== null ? 'signal_red' : 'clear';
 
-      if (serviceBrake > 0) {
+      if (blockStopGuard) {
+        // Automatic train protection stops manual tram safely before an occupied exclusive block
+        tram.speedMps = Math.max(0, tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds);
+      } else if (serviceBrake > 0) {
         tram.speedMps = Math.max(
           0,
           tram.speedMps - tram.spec.serviceBrakeMps2 * serviceBrake * simDeltaSeconds,
@@ -220,6 +228,17 @@ export function stepTramKinematics(
       let effectiveTargetSpeed = Math.min(tram.targetSpeedMps, speedLimitMps);
       if (tram.operatingMode === 'stopped') {
         effectiveTargetSpeed = 0;
+      }
+
+      if (blockedAheadMeters !== null) {
+        const safeStopDist = computeStoppingDistanceMeters(
+          tram.speedMps,
+          tram.spec.serviceBrakeMps2,
+        );
+        if (blockedAheadMeters <= safeStopDist + 8) {
+          effectiveTargetSpeed = 0;
+          tram.signalState = 'signal_red';
+        }
       }
 
       if (!tram.loopRoute && tram.direction === 'forward') {

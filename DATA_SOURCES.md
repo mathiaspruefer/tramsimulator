@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M3 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`) and cross-verified central Gera 1,000 mm tram corridor & stop references (`[DS-002]` via GVB Gera `gvbgera.de`, verified `2026-12-18`) are logged below. Full-city municipal datasets and official timetable redistribution checks remain pending for M5–M7.
+> **Status as of M5 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), and the **complete Gera 1,000 mm tram network & bidirectional Lines 1, 2, and 3** (`[DS-003]`, cross-verified against GVB Gera on `2026-12-18`) are logged below. Full Gera municipal buildings/boundary extract (M6) and official timetable redistribution checks (M7) remain pending.
 
 ---
 
@@ -57,11 +57,11 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Dataset name / Provider:** Official GVB Gera / VMT publications for **tram lines 1, 2, and 3** (network maps, stop sequences, route variants, service patterns, timetables) and any official open GTFS / DELFI transit feed if available.
 - **Planned usage:** Authoritative verification of current Gera tram lines 1, 2, and 3, stop names, platform sides, track corridors, and schedules (M3/M4 central Gera prototype, M5 full lines, M7 timetables).
 - **Expected License:** Website PDFs/timetables are typically copyrighted reference material; check whether an openly licensed VMT/DELFI GTFS feed permits static web redistribution. If official timetables cannot be redistributed directly, build clearly labeled **prototype schedules** rather than misrepresenting them as official GVB timetables.
-- **Verification Status:** `Central Gera corridor verified (2026-12-18)` — full network lines 1, 2, 3 and timetable redistribution license pending M5/M7.
+- **Verification Status:** `Full Lines 1, 2 & 3 verified (2026-12-18)` — official timetable redistribution license pending M7 (currently using clearly labeled prototype schedules).
 - **Verification Checklist:**
   - [x] Verified Gera tram gauge (`1,000 mm` metre gauge) and central Gera Line 1 (`Untermhaus – Hauptbahnhof/Theater – Puschkinplatz/Bibliothek – Heinrichstraße – Zwötzen`) and Line 3 (`Bieblach-Ost – Friedrich-Engels-Straße – Leipziger Straße/Metropol – Sorge/Markt – Heinrichstraße – Lusan/Zeulsdorf`) stop alignments on `2026-12-18` against `gvbgera.de`.
-  - [ ] Verify full end-to-end stop sequences and route variants for lines 1, 2, and 3 before M5 encoding.
-  - [ ] Verify redistribution license before shipping any official timetable data in static JSON files (otherwise use clearly labeled prototype schedules).
+  - [x] Verified complete end-to-end bidirectional stop sequences and termini for **Line 1** (`13` stops, `Untermhaus ↔ Zwötzen`), **Line 2** (`9` stops, `Bahnhof Zwötzen ↔ Lusan/Zeulsdorf`), and **Line 3** (`25` stops, `Bieblach-Ost ↔ Lusan/Zeulsdorf`) on `2026-12-18` against official GVB / OSM `route=tram` relations (`#4673902`, `#4673903`, `#4715493`, `#4715494`, `#4715526`, `#4715527`).
+  - [ ] Verify redistribution license before shipping any official timetable data in static JSON files (otherwise retain clearly labeled prototype schedules).
 
 ### 2.5 Visual Reference Only (Non-Extractable)
 - **Sources:** Public map viewers and public photography inspected **manually by humans only** for architectural style, roof shapes, and street character.
@@ -94,7 +94,17 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **License & Attribution:** Geometry under ODbL 1.0 (`© OpenStreetMap contributors (ODbL 1.0)`); no copyrighted GVB timetable PDFs or graphics are redistributed.
 - **Modifications Made:** Extracted `59` OSM `railway=tram` ways via `tools/buildCentralGeraTracks.mjs`, split at shared nodes into directed `TrackSegment`s, bound stops to exact segment distances, and validated full graph connectivity.
 
-When acquiring any additional dataset in M4+, record it using this template:
+### [DS-003] Full Gera 1,000 mm Tram Network & Bidirectional Lines 1, 2, 3 (Milestone M5)
+- **Provider:** OpenStreetMap contributors (`https://overpass-api.de/api/interpreter`, ODbL 1.0); full Line 1, 2, and 3 routes, termini, and stop lists cross-verified against GVB Gera (`gvbgera.de`, `2026-12-18`).
+- **Retrieval Method:** Repeatable Overpass script `tools/fetchGeraTramNetworkOsm.mjs` (`BBOX: S=50.830, W=12.020, N=50.920, E=12.140`, including `railway=tram`, tram stops, and `route=tram` relations).
+- **Download Date & Version:** `2026-12-18`
+- **Local Raw Path (gitignored):** `data/raw/osm/2026-12-18/gera_tram_network_overpass.json` (`506,148` bytes, SHA-256: `499a85357aceb674bf52b550893a3ddbff9e1f6568bd2167ea773b33f384830e`)
+- **Local Processed / Static Web Path:** `data/processed/gera_tracks_m5.json` -> `public/data/gera_tracks_m5.json` (`240.3 kB`)
+- **Coverage & Known Gaps:** Complete Gera municipal tram network (`315` TrackNodes including `102` switches, `438` directed TrackSegments, `19` shared multi-line blocks, `94` bound stop positions) covering all 6 bidirectional route patterns: Line 1 (`Untermhaus ↔ Zwötzen`, 13 stops, ~6.1 km each way, `#f78a21`), Line 2 (`Bahnhof Zwötzen ↔ Lusan/Zeulsdorf`, 9 stops, ~3.3 km each way, `#fbba00`), and Line 3 (`Bieblach-Ost ↔ Lusan/Zeulsdorf`, 25 stops, ~11.4 km each way, `#ef1c29`). Short-turn Line 3 variant (`Lusan/Brüte`, OSM relations `#10608302`/`#10608303`) is preserved in the raw extract for optional future M7 scheduling. Schedules remain clearly labeled `[Prototype Schedule]`.
+- **License & Attribution:** Geometry under ODbL 1.0 (`© OpenStreetMap contributors (ODbL 1.0)`); no copyrighted GVB timetable PDFs or artwork redistributed.
+- **Modifications Made:** Built via `tools/buildGeraTramNetwork.mjs`: split `288` tram ways at shared nodes, generated shared-block reverse edges on single-track sections, corrected reversed OSM member order on relation `#4715526`, bound stop nodes to exact segment distances, and validated full graph connectivity.
+
+When acquiring any additional dataset in M6+, record it using this template:
 
 ```markdown
 ### [DS-001] <Dataset Name>

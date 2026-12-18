@@ -1,0 +1,235 @@
+import { BlockReservationService } from '../track/blockReservation';
+import type { PrototypeRouteSpec, TrackGraph, TrackPose } from '../track/trackGraph';
+import {
+  DEFAULT_PLACEHOLDER_TRAM_SPEC,
+  type ManualDriveInput,
+  type TramVehicleState,
+  createTramStateOnRoute,
+  stepTramKinematics,
+} from '../vehicles/tramKinematics';
+import {
+  type PrototypeTripState,
+  type TripStatusSnapshot,
+  createPrototypeTrip,
+  getTripStatusSnapshot,
+  updatePrototypeTrip,
+} from './prototypeTripController';
+
+export interface FleetTramUnit {
+  readonly id: string;
+  readonly displayName: string;
+  readonly lineNumber: string;
+  readonly lineColor: string;
+  readonly route: PrototypeRouteSpec;
+  readonly tram: TramVehicleState;
+  readonly trip: PrototypeTripState;
+  lastPose: TrackPose;
+  blockedByTramId: string | null;
+}
+
+export interface FleetSpawnSpec {
+  readonly id: string;
+  readonly displayName: string;
+  readonly routeId: string;
+  /** Initial route segment index (or fraction 0..1 of route segments) */
+  readonly startSegmentFraction: number;
+}
+
+/**
+ * Default M5 fleet spanning all three real GVB Gera lines (1, 2, and 3)
+ * in both directions, positioned so Lines 1 & 3 immediately interact around
+ * Central Gera (Heinrichstraße / Hauptbahnhof / Sorge) while Line 2 runs
+ * along Zwötzen <-> Lusan/Zeulsdorf.
+ */
+export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
+  { id: 'tram_101', displayName: 'Tram 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36 },
+  { id: 'tram_102', displayName: 'Tram 102', routeId: 'line1_zwoetzen_untermhaus', startSegmentFraction: 0.42 },
+  { id: 'tram_201', displayName: 'Tram 201', routeId: 'line2_zwoetzen_lusan', startSegmentFraction: 0.1 },
+  { id: 'tram_202', displayName: 'Tram 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2 },
+  { id: 'tram_301', displayName: 'Tram 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42 },
+  { id: 'tram_302', displayName: 'Tram 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44 },
+];
+
+export class FleetManager {
+  public readonly graph: TrackGraph;
+  public readonly reservations: BlockReservationService;
+  public readonly units: FleetTramUnit[] = [];
+  private readonly unitById = new Map<string, FleetTramUnit>();
+  public selectedTramId: string;
+
+  public constructor(
+    graph: TrackGraph,
+    startTimeOfDaySeconds: number,
+    specs: readonly FleetSpawnSpec[] = DEFAULT_GERA_FLEET_SPECS,
+  ) {
+    this.graph = graph;
+    this.reservations = new BlockReservationService();
+
+    for (const spec of specs) {
+      const route = graph.getPrototypeRoute(spec.routeId);
+      if (!route || route.segmentIds.length === 0) {
+        continue;
+      }
+
+      const tram = createTramStateOnRoute(
+        spec.id,
+        route.segmentIds,
+        DEFAULT_PLACEHOLDER_TRAM_SPEC,
+        true,
+      );
+      const startSegIdx = Math.max(
+        0,
+        Math.min(route.segmentIds.length - 1, Math.floor(route.segmentIds.length * spec.startSegmentFraction)),
+      );
+      tram.routeSegmentIndex = startSegIdx;
+      tram.segmentId = route.segmentIds[startSegIdx]!;
+      tram.distanceAlongSegmentMeters = 0;
+
+      const trip = createPrototypeTrip(
+        `trip_${spec.id}`,
+        route,
+        graph,
+        startTimeOfDaySeconds,
+        true,
+      );
+
+      // Advance trip nextStopIndex past stops behind initial spawn segment
+      const segOrder = new Map(route.segmentIds.map((sid, idx) => [sid, idx]));
+      let nextIdx = 0;
+      for (let i = 0; i < trip.stops.length; i++) {
+        const stSegIdx = segOrder.get(trip.stops[i]!.segmentId) ?? 0;
+        if (stSegIdx < startSegIdx) {
+          trip.stops[i]!.served = true;
+          nextIdx = Math.min(trip.stops.length - 1, i + 1);
+        }
+      }
+      trip.nextStopIndex = nextIdx;
+
+      const currentSeg = graph.getSegment(tram.segmentId)!;
+      this.reservations.claimCurrentBlock(tram.id, currentSeg);
+      const initialPose = stepTramKinematics(tram, graph, 0);
+
+      const unit: FleetTramUnit = {
+        id: spec.id,
+        displayName: spec.displayName,
+        lineNumber: route.lineNumber,
+        lineColor: route.lineColor ?? '#f78a21',
+        route,
+        tram,
+        trip,
+        lastPose: initialPose,
+        blockedByTramId: null,
+      };
+
+      this.units.push(unit);
+      this.unitById.set(unit.id, unit);
+    }
+
+    if (this.units.length === 0) {
+      throw new Error('FleetManager spawned zero trams — check route IDs in track dataset.');
+    }
+
+    this.selectedTramId = this.units[0]!.id;
+  }
+
+  public getUnit(id: string): FleetTramUnit | undefined {
+    return this.unitById.get(id);
+  }
+
+  public getSelectedUnit(): FleetTramUnit {
+    return this.unitById.get(this.selectedTramId) ?? this.units[0]!;
+  }
+
+  public selectTram(id: string): FleetTramUnit | undefined {
+    const unit = this.unitById.get(id);
+    if (unit) {
+      this.selectedTramId = unit.id;
+    }
+    return unit;
+  }
+
+  public getTripSnapshot(unit: FleetTramUnit): TripStatusSnapshot {
+    return getTripStatusSnapshot(unit.trip, unit.tram, this.graph);
+  }
+
+  /**
+   * Deterministically advances all active trams in the fleet with exclusive block
+   * reservations, switch locking, and automatic deadlock breaking.
+   */
+  public step(
+    simTimeOfDaySeconds: number,
+    simDeltaSeconds: number,
+    manualInputForSelected?: ManualDriveInput,
+  ): void {
+    const currentBlockByTram = new Map<string, string>();
+
+    for (const unit of this.units) {
+      const currSeg = this.graph.getSegment(unit.tram.segmentId);
+      if (!currSeg) continue;
+
+      this.reservations.claimCurrentBlock(unit.tram.id, currSeg);
+      currentBlockByTram.set(unit.tram.id, currSeg.blockId);
+
+      // Look ahead to the next segment along this tram's route
+      const nextRouteIdx = unit.tram.routeSegmentIndex + 1;
+      const nextSegId =
+        nextRouteIdx < unit.tram.routeSegmentIds.length
+          ? unit.tram.routeSegmentIds[nextRouteIdx]
+          : unit.tram.loopRoute
+            ? unit.tram.routeSegmentIds[0]
+            : undefined;
+      const nextSeg = nextSegId ? this.graph.getSegment(nextSegId) : undefined;
+
+      let blockedAheadMeters: number | null = null;
+      const keepBlocks = new Set<string>([currSeg.blockId]);
+      const keepSwitches = new Set<string>();
+
+      const remainingOnCurr = Math.max(0, currSeg.lengthMeters - unit.tram.distanceAlongSegmentMeters);
+
+      if (nextSeg && unit.tram.direction === 'forward' && remainingOnCurr <= 85) {
+        const res = this.reservations.tryReserveNextSegment(unit.tram.id, nextSeg, this.graph);
+        if (res.granted) {
+          keepBlocks.add(nextSeg.blockId);
+          const entryNode = this.graph.getNode(nextSeg.startNodeId);
+          if (entryNode?.kind === 'switch') {
+            keepSwitches.add(entryNode.id);
+          }
+          unit.blockedByTramId = null;
+        } else {
+          blockedAheadMeters = remainingOnCurr;
+          unit.blockedByTramId = res.blockingTramId;
+        }
+      } else {
+        unit.blockedByTramId = null;
+      }
+
+      this.reservations.releaseUnusedForTram(unit.tram.id, keepBlocks, keepSwitches);
+
+      updatePrototypeTrip(
+        unit.trip,
+        unit.tram,
+        this.graph,
+        simTimeOfDaySeconds,
+        simDeltaSeconds,
+      );
+
+      const isManualSelected =
+        unit.id === this.selectedTramId && unit.tram.operatingMode === 'manual';
+      unit.lastPose = stepTramKinematics(
+        unit.tram,
+        this.graph,
+        simDeltaSeconds,
+        isManualSelected ? manualInputForSelected : undefined,
+        blockedAheadMeters,
+      );
+
+      // Re-claim post-step segment in case tram crossed a segment boundary
+      const postSeg = this.graph.getSegment(unit.tram.segmentId);
+      if (postSeg) {
+        this.reservations.claimCurrentBlock(unit.tram.id, postSeg);
+      }
+    }
+
+    this.reservations.resolveDeadlocks(currentBlockByTram);
+  }
+}
