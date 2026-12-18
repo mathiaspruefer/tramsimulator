@@ -1,4 +1,5 @@
 import type { BuildingCategory, BuildingRoofStyle } from './cityDataSchema';
+import type { GeraFacadeStyle } from '../rendering/facadeTextureAtlas';
 
 export interface Lod2FaceBucket {
   /** Quantized decimeter positions [dx0, dy0, dz0, ...] relative to (originX, 0, originZ) */
@@ -168,4 +169,205 @@ export function expandLod2BucketToBuffers(
   }
 
   return { positions, normals, uvs, colors, indices };
+}
+
+function blockHash01(bx: number, bz: number): number {
+  const s = Math.sin(bx * 127.1 + bz * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+/**
+ * Deterministically assigns an authentic Gera architectural facade style based on
+ * OSM/TLBG building category, district geography (Lusan / Bieblach-Ost Plattenbau,
+ * Zentrum Gründerzeit, Zwötzen/Untermhaus Klinker brick), and a 22 m block hash.
+ */
+export function selectGeraFacadeStyle(
+  category: BuildingCategory,
+  worldX: number,
+  worldZ: number,
+): GeraFacadeStyle {
+  if (category === 'landmark') return 'landmark_heritage';
+  if (category === 'auxiliary') return 'auxiliary';
+
+  const bx = Math.floor(worldX / 22);
+  const bz = Math.floor(worldZ / 22);
+  const h = blockHash01(bx, bz);
+
+  if (category === 'commercial') {
+    return h < 0.78 ? 'commercial_modern' : 'gruenderzeit_ochre';
+  }
+
+  const isPlattenbauDistrict =
+    worldZ < -1250 || // Lusan / Zeulsdorf
+    (worldZ > 950 && worldX > 120); // Bieblach-Ost
+
+  if (category === 'civic') {
+    if (isPlattenbauDistrict) return 'plattenbau_wbs70';
+    return h < 0.48 ? 'brick_industrial' : 'commercial_modern';
+  }
+
+  // Residential: district-aware authentic Gera architectural mix
+  if (isPlattenbauDistrict) {
+    if (h < 0.68) return 'plattenbau_wbs70';
+    return h < 0.84 ? 'gruenderzeit_ochre' : 'gruenderzeit_terracotta';
+  }
+
+  // Zwötzen / rail corridors (higher historic Klinker brick ratio)
+  if (worldZ < -900 && worldX > -250) {
+    if (h < 0.34) return 'brick_industrial';
+    if (h < 0.68) return 'gruenderzeit_terracotta';
+    return 'gruenderzeit_ochre';
+  }
+
+  // Central Gera / Heinrichstraße / Sorge / Untermhaus (rich Gründerzeit + renovated Plattenbau + brick mix)
+  if (h < 0.36) return 'gruenderzeit_ochre';
+  if (h < 0.64) return 'gruenderzeit_terracotta';
+  if (h < 0.84) return 'plattenbau_wbs70';
+  return 'brick_industrial';
+}
+
+/**
+ * Expands all wall buckets in a TLBG LoD2 tile into per-style PBR mesh buffers with:
+ * - True Ground-Floor (Erdgeschoss) aligned V coordinates (`v = (y - groundY) / 13.6`),
+ * - District-aware Gera architectural style splitting, and
+ * - Subtle per-building plaster hue variation (±6%) + static directional sun/AO shading.
+ */
+export function expandLod2WallsByGeraStyle(
+  tile: Lod2TileData,
+  sampleGroundY: (x: number, z: number) => number,
+): Partial<Record<GeraFacadeStyle, ExpandedLod2MeshBuffers>> {
+  const accum: Record<
+    GeraFacadeStyle,
+    { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] }
+  > = {
+    gruenderzeit_ochre: { p: [], n: [], u: [], c: [], i: [] },
+    gruenderzeit_terracotta: { p: [], n: [], u: [], c: [], i: [] },
+    plattenbau_wbs70: { p: [], n: [], u: [], c: [], i: [] },
+    commercial_modern: { p: [], n: [], u: [], c: [], i: [] },
+    brick_industrial: { p: [], n: [], u: [], c: [], i: [] },
+    landmark_heritage: { p: [], n: [], u: [], c: [], i: [] },
+    auxiliary: { p: [], n: [], u: [], c: [], i: [] },
+  };
+
+  const sunFromX = 0.549;
+  const sunFromY = 0.779;
+  const sunFromZ = 0.3;
+
+  const categories: readonly BuildingCategory[] = [
+    'landmark',
+    'commercial',
+    'residential',
+    'civic',
+    'auxiliary',
+  ];
+
+  for (const cat of categories) {
+    const bucket = tile.walls[cat];
+    if (!bucket) continue;
+    const triCount = Math.floor(bucket.i.length / 3);
+    const p = bucket.p;
+    const idx = bucket.i;
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = idx[t * 3]! * 3;
+      const i1 = idx[t * 3 + 1]! * 3;
+      const i2 = idx[t * 3 + 2]! * 3;
+
+      const ax = tile.originX + p[i0]! * 0.1;
+      const ay = p[i0 + 1]! * 0.1;
+      const az = tile.originZ + p[i0 + 2]! * 0.1;
+
+      const bx = tile.originX + p[i1]! * 0.1;
+      const by = p[i1 + 1]! * 0.1;
+      const bz = tile.originZ + p[i1 + 2]! * 0.1;
+
+      const cx = tile.originX + p[i2]! * 0.1;
+      const cy = p[i2 + 1]! * 0.1;
+      const cz = tile.originZ + p[i2 + 2]! * 0.1;
+
+      const acx = cx - ax;
+      const acy = cy - ay;
+      const acz = cz - az;
+      const abx = bx - ax;
+      const aby = by - ay;
+      const abz = bz - az;
+
+      let nx = acy * abz - acz * aby;
+      let ny = acz * abx - acx * abz;
+      let nz = acx * aby - acy * abx;
+      const nLen = Math.hypot(nx, ny, nz);
+      if (nLen < 1e-6) {
+        nx = 0;
+        ny = 1;
+        nz = 0;
+      } else {
+        nx /= nLen;
+        ny /= nLen;
+        nz /= nLen;
+      }
+
+      const midX = (ax + bx + cx) / 3;
+      const midZ = (az + bz + cz) / 3;
+      const style = selectGeraFacadeStyle(cat, midX, midZ);
+      const dst = accum[style];
+      const vBase = dst.p.length / 3;
+
+      dst.p.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      dst.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+
+      // Ground-floor-aligned UVs: V = 0 starts cleanly at local terrain ground height!
+      const groundY = sampleGroundY(midX, midZ);
+      const hLen = Math.hypot(nx, nz);
+      const tx = hLen > 1e-4 ? nz / hLen : 1;
+      const tz = hLen > 1e-4 ? -nx / hLen : 0;
+      dst.u.push(
+        (ax * tx + az * tz) / 14.0,
+        Math.max(0, (ay - groundY) / 13.6),
+        (bx * tx + bz * tz) / 14.0,
+        Math.max(0, (by - groundY) / 13.6),
+        (cx * tx + cz * tz) / 14.0,
+        Math.max(0, (cy - groundY) / 13.6),
+      );
+
+      // Static directional sun/shade + lower-wall AO + subtle per-building stucco tint variation
+      const sunDot = Math.max(-1, Math.min(1, nx * sunFromX + ny * sunFromY + nz * sunFromZ));
+      const faceShade = 0.85 + sunDot * 0.15;
+      const tintHash = blockHash01(Math.floor(midX / 22) + 7, Math.floor(midZ / 22) + 19);
+      const tintR = 0.94 + tintHash * 0.11;
+      const tintG = 0.95 + blockHash01(Math.floor(midX / 22) + 31, Math.floor(midZ / 22)) * 0.09;
+      const tintB = 0.93 + (1 - tintHash) * 0.1;
+
+      const minTriY = Math.min(ay, by, cy);
+      const maxTriY = Math.max(ay, by, cy);
+      const triH = Math.max(1.5, maxTriY - minTriY);
+      const ys = [ay, by, cy];
+      for (let k = 0; k < 3; k++) {
+        const hFrac = Math.min(1, (ys[k]! - minTriY) / triH);
+        const ao = 0.82 + 0.18 * hFrac;
+        const shade = faceShade * ao;
+        dst.c.push(
+          Math.min(1, shade * tintR),
+          Math.min(1, shade * tintG),
+          Math.min(1, shade * tintB),
+          1.0,
+        );
+      }
+
+      dst.i.push(vBase, vBase + 1, vBase + 2);
+    }
+  }
+
+  const out: Partial<Record<GeraFacadeStyle, ExpandedLod2MeshBuffers>> = {};
+  for (const style of Object.keys(accum) as GeraFacadeStyle[]) {
+    const a = accum[style];
+    if (a.i.length === 0) continue;
+    out[style] = {
+      positions: new Float32Array(a.p),
+      normals: new Float32Array(a.n),
+      uvs: new Float32Array(a.u),
+      colors: new Float32Array(a.c),
+      indices: new Uint32Array(a.i),
+    };
+  }
+  return out;
 }

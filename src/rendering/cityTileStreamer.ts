@@ -15,14 +15,16 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { ElevationGrid } from '../world/elevationGrid';
 import type {
   AreaCategory,
-  BuildingCategory,
   BuildingRoofStyle,
   RoadCategory,
 } from '../geoImport/cityDataSchema';
 import {
+  type ExpandedLod2MeshBuffers,
   type Lod2FaceBucket,
   type Lod2TileData,
   expandLod2BucketToBuffers,
+  expandLod2WallsByGeraStyle,
+  selectGeraFacadeStyle,
 } from '../geoImport/lod2TileSchema';
 import type {
   CityTileData,
@@ -31,6 +33,7 @@ import type {
 } from '../geoImport/tileManifestSchema';
 import {
   type ArchitecturalTexturePack,
+  type GeraFacadeStyle,
   createArchitecturalTexturePack,
 } from './facadeTextureAtlas';
 import type { GoogleMapsTileService } from './googleMapsTileService';
@@ -383,7 +386,7 @@ export class CityTileStreamer {
   private readonly staticShadowMat: StandardMaterial;
   private readonly areaMats: Record<AreaCategory, StandardMaterial>;
   private readonly roadMats: Record<RoadCategory, StandardMaterial>;
-  private readonly wallMats: Record<BuildingCategory, StandardMaterial>;
+  private readonly wallMats: Record<GeraFacadeStyle, StandardMaterial>;
   private readonly roofMats: Record<BuildingRoofStyle, StandardMaterial>;
   private readonly lod2WallMat: StandardMaterial;
   private readonly lod2RoofMat: StandardMaterial;
@@ -477,33 +480,43 @@ export class CityTileStreamer {
       arterial: makeSimpleMat('tile_road_arterial', new Color3(0.28, 0.29, 0.31)),
     };
 
-    const makeWallMat = (
-      cat: BuildingCategory,
-      tint: Color3,
-      nightGlow: Color3 | null,
-    ): StandardMaterial => {
-      const m = makeSimpleMat(`tile_wall_${cat}`, tint, 0.08);
-      const texPair = this.archTextures.walls[cat];
-      m.diffuseTexture = texPair.diffuse;
-      if (nightGlow && texPair.nightEmissive) {
-        texPair.nightEmissive.level = 0;
-        m.emissiveTexture = texPair.nightEmissive;
+    const makeWallMat = (style: GeraFacadeStyle, tint: Color3): StandardMaterial => {
+      const m = makeSimpleMat(`tile_wall_${style}`, tint, 0.28);
+      const texSet = this.archTextures.walls[style];
+      m.diffuseTexture = texSet.diffuse;
+      m.bumpTexture = texSet.bump;
+      m.bumpTexture.level = 0.78;
+      if (texSet.specular) {
+        m.specularTexture = texSet.specular;
+        m.specularColor = new Color3(0.55, 0.62, 0.72);
+        m.specularPower = 42;
+      }
+      if (texSet.nightEmissive) {
+        texSet.nightEmissive.level = 0;
+        m.emissiveTexture = texSet.nightEmissive;
         m.emissiveColor = Color3.Black();
+        // Add emissive windows directly instead of multiplying by dark glass diffuse pixels!
+        m.useEmissiveAsIllumination = true;
       }
       return m;
     };
 
     this.wallMats = {
-      landmark: makeWallMat('landmark', new Color3(1.0, 0.97, 0.91), new Color3(0.98, 0.82, 0.48)),
-      commercial: makeWallMat('commercial', new Color3(0.97, 0.96, 0.94), new Color3(0.92, 0.78, 0.48)),
-      residential: makeWallMat('residential', new Color3(0.98, 0.95, 0.9), new Color3(0.86, 0.7, 0.4)),
-      civic: makeWallMat('civic', new Color3(0.96, 0.96, 0.95), new Color3(0.82, 0.72, 0.48)),
-      auxiliary: makeWallMat('auxiliary', new Color3(0.88, 0.86, 0.82), null),
+      gruenderzeit_ochre: makeWallMat('gruenderzeit_ochre', new Color3(1.0, 0.98, 0.94)),
+      gruenderzeit_terracotta: makeWallMat('gruenderzeit_terracotta', new Color3(1.0, 0.96, 0.94)),
+      plattenbau_wbs70: makeWallMat('plattenbau_wbs70', new Color3(0.98, 0.98, 0.97)),
+      commercial_modern: makeWallMat('commercial_modern', new Color3(0.98, 0.98, 0.99)),
+      brick_industrial: makeWallMat('brick_industrial', new Color3(1.0, 0.96, 0.93)),
+      landmark_heritage: makeWallMat('landmark_heritage', new Color3(1.0, 0.98, 0.93)),
+      auxiliary: makeWallMat('auxiliary', new Color3(0.9, 0.88, 0.84)),
     };
 
     const makeRoofMat = (style: BuildingRoofStyle, tint: Color3): StandardMaterial => {
-      const m = makeSimpleMat(`tile_roof_${style}`, tint, 0.08);
-      m.diffuseTexture = this.archTextures.roofs[style];
+      const m = makeSimpleMat(`tile_roof_${style}`, tint, 0.12);
+      const roofSet = this.archTextures.roofs[style];
+      m.diffuseTexture = roofSet.diffuse;
+      m.bumpTexture = roofSet.bump;
+      m.bumpTexture.level = 0.68;
       return m;
     };
 
@@ -1219,11 +1232,13 @@ export class CityTileStreamer {
     if (lod2Data) {
       this.appendLod2BuildingMeshes(tile.key, lod, lod2Data, meshes);
     } else if (lod === 3) {
-      const wallBatches: Record<BuildingCategory, TileMeshBatchBuilder> = {
-        landmark: new TileMeshBatchBuilder(),
-        commercial: new TileMeshBatchBuilder(),
-        residential: new TileMeshBatchBuilder(),
-        civic: new TileMeshBatchBuilder(),
+      const wallBatches: Record<GeraFacadeStyle, TileMeshBatchBuilder> = {
+        gruenderzeit_ochre: new TileMeshBatchBuilder(),
+        gruenderzeit_terracotta: new TileMeshBatchBuilder(),
+        plattenbau_wbs70: new TileMeshBatchBuilder(),
+        commercial_modern: new TileMeshBatchBuilder(),
+        brick_industrial: new TileMeshBatchBuilder(),
+        landmark_heritage: new TileMeshBatchBuilder(),
         auxiliary: new TileMeshBatchBuilder(),
       };
       const roofBatches: Record<BuildingRoofStyle, TileMeshBatchBuilder> = {
@@ -1234,17 +1249,19 @@ export class CityTileStreamer {
 
       for (const b of tile.buildings) {
         const { foundationY, eaveY } = this.computeBuildingElevationRange(b.ring, b.h);
-        wallBatches[b.c].addExtrudedWalls(b.ring, foundationY, eaveY - foundationY);
+        const cx = b.ring[0] ?? 0;
+        const cz = b.ring[1] ?? 0;
+        const style = selectGeraFacadeStyle(b.c, cx, cz);
+        wallBatches[style].addExtrudedWalls(b.ring, foundationY, eaveY - foundationY);
         const capH = b.r === 'flat' ? 0.3 : 1.05;
         roofBatches[b.r].addExtrudedWalls(b.ring, eaveY, capH);
         roofBatches[b.r].addUpwardPolygon(b.ring, eaveY + capH, 0.08);
       }
 
-      for (const cat of ['landmark', 'commercial', 'residential', 'civic', 'auxiliary'] as const) {
-        const mesh = wallBatches[cat].buildMesh(`t_${tile.key}_wall_${cat}`, this.scene, this.wallMats[cat]);
+      for (const style of Object.keys(wallBatches) as GeraFacadeStyle[]) {
+        const mesh = wallBatches[style].buildMesh(`t_${tile.key}_wall_${style}`, this.scene, this.wallMats[style]);
         if (mesh) {
-          mesh.receiveShadows = true;
-          this.lighting.registerShadowCaster(mesh, false);
+          mesh.receiveShadows = false;
           meshes.push(mesh);
         }
       }
@@ -1296,18 +1313,11 @@ export class CityTileStreamer {
     };
   }
 
-  private buildMeshFromLod2Bucket(
+  private buildMeshFromExpandedBuffers(
     name: string,
-    bucket: Lod2FaceBucket,
-    originX: number,
-    originZ: number,
-    isWall: boolean,
+    expanded: ExpandedLod2MeshBuffers,
     material: StandardMaterial,
-    _castShadows: boolean,
-  ): Mesh | null {
-    const expanded = expandLod2BucketToBuffers(bucket, originX, originZ, isWall);
-    if (!expanded) return null;
-
+  ): Mesh {
     const mesh = new Mesh(name, this.scene);
     const vData = new VertexData();
     vData.positions = expanded.positions;
@@ -1322,6 +1332,20 @@ export class CityTileStreamer {
     return mesh;
   }
 
+  private buildMeshFromLod2Bucket(
+    name: string,
+    bucket: Lod2FaceBucket,
+    originX: number,
+    originZ: number,
+    isWall: boolean,
+    material: StandardMaterial,
+    _castShadows: boolean,
+  ): Mesh | null {
+    const expanded = expandLod2BucketToBuffers(bucket, originX, originZ, isWall);
+    if (!expanded) return null;
+    return this.buildMeshFromExpandedBuffers(name, expanded, material);
+  }
+
   private appendLod2BuildingMeshes(
     tileKey: string,
     lod: 2 | 3,
@@ -1329,19 +1353,15 @@ export class CityTileStreamer {
     outMeshes: Mesh[],
   ): void {
     if (lod === 3) {
-      for (const cat of ['landmark', 'commercial', 'residential', 'civic', 'auxiliary'] as const) {
-        const bucket = lod2.walls[cat];
-        if (!bucket) continue;
-        const mesh = this.buildMeshFromLod2Bucket(
-          `t_${tileKey}_lod2_w_${cat}`,
-          bucket,
-          lod2.originX,
-          lod2.originZ,
-          true,
-          this.wallMats[cat],
-          true,
+      const styledWalls = expandLod2WallsByGeraStyle(lod2, (x, z) =>
+        this.elevationGrid.sampleLocalY(x, z),
+      );
+      for (const style of Object.keys(styledWalls) as GeraFacadeStyle[]) {
+        const buf = styledWalls[style];
+        if (!buf) continue;
+        outMeshes.push(
+          this.buildMeshFromExpandedBuffers(`t_${tileKey}_lod2_w_${style}`, buf, this.wallMats[style]),
         );
-        if (mesh) outMeshes.push(mesh);
       }
       for (const rs of ['terracotta', 'slate', 'flat'] as const) {
         const bucket = lod2.roofs[rs];

@@ -92,7 +92,6 @@ export interface M1HudCallbacks {
   readonly onDriverToggleDirection: () => void;
   readonly onDriverBell: () => void;
   readonly onChangeTramModel: (modelId: GeraTramModelId) => void;
-  readonly onToggleGoogle3dPatch: () => void;
   readonly onSaveGame: () => void;
   readonly onLoadGame: () => void;
   readonly onDeleteSave: () => void;
@@ -129,7 +128,6 @@ export class M1Hud {
   private readonly coordsEl: HTMLElement | null;
   private readonly toastEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
-  private readonly google3dBtn: HTMLButtonElement | null;
   private readonly followTramBtn: HTMLButtonElement | null;
   private readonly telemetryEl: HTMLElement | null;
   private readonly attributionEl: HTMLElement | null;
@@ -194,7 +192,6 @@ export class M1Hud {
     this.coordsEl = document.getElementById('hud-coords');
     this.toastEl = document.getElementById('hud-toast');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
-    this.google3dBtn = document.getElementById('btn-google-3d') as HTMLButtonElement | null;
     this.followTramBtn = document.getElementById('btn-follow-tram') as HTMLButtonElement | null;
     this.telemetryEl = document.getElementById('hud-telemetry');
     this.attributionEl = document.getElementById('hud-attribution');
@@ -246,7 +243,6 @@ export class M1Hud {
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
     this.bindClick(this.lightingBtn, callbacks.onToggleLighting);
-    this.bindClick(this.google3dBtn, callbacks.onToggleGoogle3dPatch);
     this.bindClick(document.getElementById('btn-reset'), callbacks.onResetCamera);
     this.bindClick(this.followTramBtn, callbacks.onToggleFollowTram);
 
@@ -702,25 +698,6 @@ export class M1Hud {
     this.lightingBtn.textContent = isNight ? 'Night (N)' : 'Day (N)';
     this.lightingBtn.classList.toggle('is-active', isNight);
     this.lightingBtn.setAttribute('aria-pressed', String(isNight));
-  }
-
-  public setGoogle3dPatchState(active: boolean, loading: boolean, attribution?: string): void {
-    if (this.google3dBtn) {
-      this.google3dBtn.textContent = loading
-        ? 'Google 3D...'
-        : active
-          ? 'Google 3D ON (P)'
-          : 'Google 3D (P)';
-      this.google3dBtn.classList.toggle('is-active', active);
-      this.google3dBtn.setAttribute('aria-pressed', String(active));
-    }
-    if (this.attributionEl && this.baseAttributionText) {
-      if (active && attribution) {
-        this.attributionEl.textContent = `${this.baseAttributionText} • 3D Tiles ${attribution}`;
-      } else {
-        this.attributionEl.textContent = this.baseAttributionText;
-      }
-    }
   }
 
   public updateTelemetry(backend: RenderBackend, metrics: RenderTelemetrySnapshot): void {

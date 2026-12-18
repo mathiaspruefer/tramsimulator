@@ -1,16 +1,38 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { BuildingCategory, BuildingRoofStyle } from '../geoImport/cityDataSchema';
+import type { BuildingRoofStyle } from '../geoImport/cityDataSchema';
 
-export interface FacadeTexturePair {
+/**
+ * Authentic Gera architectural facade styles (Milestone M15 — Option 1):
+ * Each style provides a complete PBR-ready texture set: Albedo, Tangent-Space Normal Map,
+ * Specular Glass Reflection Map, and High-Contrast Lived-In Night Emissive Map,
+ * with a dedicated Ground-Floor (Erdgeschoss) plinth/shopfront zone at V in [0..0.25].
+ */
+export type GeraFacadeStyle =
+  | 'gruenderzeit_ochre'
+  | 'gruenderzeit_terracotta'
+  | 'plattenbau_wbs70'
+  | 'commercial_modern'
+  | 'brick_industrial'
+  | 'landmark_heritage'
+  | 'auxiliary';
+
+export interface FacadeTextureSet {
   readonly diffuse: DynamicTexture;
+  readonly bump: DynamicTexture;
+  readonly specular: DynamicTexture | null;
   readonly nightEmissive: DynamicTexture | null;
 }
 
+export interface RoofTextureSet {
+  readonly diffuse: DynamicTexture;
+  readonly bump: DynamicTexture;
+}
+
 export interface ArchitecturalTexturePack {
-  readonly walls: Record<BuildingCategory, FacadeTexturePair>;
-  readonly roofs: Record<BuildingRoofStyle, DynamicTexture>;
+  readonly walls: Record<GeraFacadeStyle, FacadeTextureSet>;
+  readonly roofs: Record<BuildingRoofStyle, RoofTextureSet>;
   readonly dispose: () => void;
 }
 
@@ -22,46 +44,144 @@ function configureSeamlessTexture(tex: DynamicTexture, anisotropy = 8): void {
   tex.anisotropicFilteringLevel = anisotropy;
 }
 
-/**
- * Deterministic pseudo-random helper for subtle natural architectural stucco/stone variation.
- */
 function hash01(seed: number): number {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }
 
+/**
+ * Converts a grayscale height Canvas into a crisp RGB tangent-space Normal Map
+ * so recessed windows, stone sills, cornices, brick mortar, and Plattenbau joints
+ * catch authentic directional 3D sunlight & relief in WebGL 2.
+ */
+function buildNormalMapFromHeightCanvas(
+  name: string,
+  heightCanvas: HTMLCanvasElement,
+  scene: Scene,
+  strength = 2.4,
+): DynamicTexture {
+  const size = heightCanvas.width;
+  const srcCtx = heightCanvas.getContext('2d')!;
+  const src = srcCtx.getImageData(0, 0, size, size).data;
+
+  const normalTex = new DynamicTexture(name, size, scene, true);
+  const dstCtx = normalTex.getContext() as unknown as CanvasRenderingContext2D;
+  const outImg = dstCtx.createImageData(size, size);
+  const dst = outImg.data;
+
+  const sampleH = (x: number, y: number): number => {
+    const wx = ((x % size) + size) % size;
+    const wy = ((y % size) + size) % size;
+    return src[(wy * size + wx) * 4]! / 255;
+  };
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const hL = sampleH(x - 1, y);
+      const hR = sampleH(x + 1, y);
+      const hU = sampleH(x, y - 1);
+      const hD = sampleH(x, y + 1);
+
+      const dx = (hL - hR) * strength;
+      const dy = (hU - hD) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+
+      const p = (y * size + x) * 4;
+      dst[p] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      dst[p + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      dst[p + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      dst[p + 3] = 255;
+    }
+  }
+
+  dstCtx.putImageData(outImg, 0, 0);
+  configureSeamlessTexture(normalTex, 4);
+  return normalTex;
+}
+
+function createHeightScratch(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  return { canvas, ctx };
+}
+
 function paintPlasterGrain(
   ctx: CanvasRenderingContext2D,
+  hCtx: CanvasRenderingContext2D,
   size: number,
   baseHex: string,
   grainAlpha = 0.045,
+  seedOffset = 0,
 ): void {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 2400; i++) {
-    const x = Math.floor(hash01(i * 1.13) * size);
-    const y = Math.floor(hash01(i * 2.71 + 9) * size);
-    const w = 1 + Math.floor(hash01(i * 3.3) * 4);
-    const h = 1 + Math.floor(hash01(i * 4.7) * 3);
-    ctx.fillStyle = i % 2 === 0 ? `rgba(255,248,234,${grainAlpha})` : `rgba(42,36,28,${grainAlpha})`;
+  for (let i = 0; i < 2800; i++) {
+    const x = Math.floor(hash01(i * 1.13 + seedOffset) * size);
+    const y = Math.floor(hash01(i * 2.71 + 9 + seedOffset) * size);
+    const w = 1 + Math.floor(hash01(i * 3.3 + seedOffset) * 4);
+    const h = 1 + Math.floor(hash01(i * 4.7 + seedOffset) * 3);
+    ctx.fillStyle = i % 2 === 0 ? `rgba(255,250,238,${grainAlpha})` : `rgba(42,34,26,${grainAlpha})`;
     ctx.fillRect(x, y, w, h);
+    if (i % 4 === 0) {
+      hCtx.fillStyle = i % 8 === 0 ? 'rgba(150,150,150,0.35)' : 'rgba(105,105,105,0.35)';
+      hCtx.fillRect(x, y, w, h);
+    }
+  }
+}
+
+function pickWarmNightTone(seed: number): string {
+  const idx = Math.floor(hash01(seed) * 6);
+  switch (idx) {
+    case 0:
+      return '#ffeba8'; // Cozy tungsten
+    case 1:
+      return '#ffc45e'; // Warm amber lamp
+    case 2:
+      return '#ffd982'; // Golden living room
+    case 3:
+      return '#fff2ca'; // Soft warm white
+    case 4:
+      return '#ffce70'; // Classic warm yellow
+    default:
+      return '#cbe0ff'; // Occasional soft cool desk / TV glow
   }
 }
 
 /**
- * 1. Residential (Thuringian Townhouse / Gründerzeit):
- * Warm cream stucco, subtle floor cornice bands, tall casement windows with stone sills,
- * upper transom bars, shutters/frames, and cozy varied warm lit apartments at night.
+ * 1 & 2. Thuringian Gründerzeit / Altbau (Warm Ochre OR Dusty Terracotta-Rose):
+ * Dedicated Ground-Floor (row 3 = V in [0..0.25]) with dressed sandstone plinth (Sockel),
+ * wide streetfront shop windows, striped retail awnings & arched wooden doorway,
+ * topped by 3 stories of tall German Kreuzstock casement windows, pediments & stone cornices.
  */
-function createResidentialTextures(scene: Scene): FacadeTexturePair {
+function createGruenderzeitTextures(
+  scene: Scene,
+  variant: 'ochre' | 'terracotta',
+): FacadeTextureSet {
   const size = 512;
-  const diffuse = new DynamicTexture('gera_arch_res_diff', size, scene, true);
-  const night = new DynamicTexture('gera_arch_res_night', size, scene, true);
+  const prefix = variant === 'ochre' ? 'gera_pbr_gz_ochre' : 'gera_pbr_gz_terra';
+  const diffuse = new DynamicTexture(`${prefix}_diff`, size, scene, true);
+  const specular = new DynamicTexture(`${prefix}_spec`, size, scene, true);
+  const night = new DynamicTexture(`${prefix}_night`, size, scene, true);
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
 
-  paintPlasterGrain(d, size, '#e8dfd0', 0.04);
+  const seed = variant === 'ochre' ? 11.3 : 47.9;
+  const plasterBase = variant === 'ochre' ? '#e7d5b2' : '#d8b7a5';
+  const trimStone = variant === 'ochre' ? '#f2e8d2' : '#efe3d4';
+  const plinthStone = variant === 'ochre' ? '#9e9586' : '#8e857a';
+  const awningHex = variant === 'ochre' ? '#2c5442' : '#6e2826';
+
+  paintPlasterGrain(d, h, size, plasterBase, 0.048, seed);
+  s.fillStyle = '#141414';
+  s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
   n.fillRect(0, 0, size, size);
 
@@ -70,91 +190,353 @@ function createResidentialTextures(scene: Scene): FacadeTexturePair {
   const cw = size / cols;
   const ch = size / rows;
 
-  for (let r = 0; r < rows; r++) {
+  // Upper 3 stories (rows 0, 1, 2)
+  for (let r = 0; r < 3; r++) {
     const y0 = r * ch;
-    // Classic floor-belt cornice molding
-    d.fillStyle = 'rgba(255, 250, 240, 0.45)';
-    d.fillRect(0, y0, size, 4);
-    d.fillStyle = 'rgba(72, 62, 48, 0.22)';
-    d.fillRect(0, y0 + 4, size, 4);
+    // Molded stucco cornice belt
+    d.fillStyle = trimStone;
+    d.fillRect(0, y0, size, 6);
+    d.fillStyle = 'rgba(65,52,38,0.28)';
+    d.fillRect(0, y0 + 6, size, 4);
+    h.fillStyle = '#d4d4d4';
+    h.fillRect(0, y0, size, 6);
+    h.fillStyle = '#505050';
+    h.fillRect(0, y0 + 6, size, 3);
 
     for (let c = 0; c < cols; c++) {
       const x0 = c * cw;
       const wx = x0 + 28;
-      const wy = y0 + 22;
+      const wy = y0 + 24;
       const ww = cw - 56;
       const wh = ch - 42;
 
-      // Recessed stone window surround & lintel
-      d.fillStyle = '#d3c8b4';
-      d.fillRect(wx - 6, wy - 6, ww + 12, wh + 10);
-      d.fillStyle = '#bdb19c';
-      d.fillRect(wx - 9, wy + wh + 2, ww + 18, 7); // Stone windowsill
-      d.fillStyle = 'rgba(40,34,26,0.28)';
-      d.fillRect(wx - 7, wy + wh + 9, ww + 14, 4); // Subtle static sill drop shadow
+      // Classical carved stone lintel pediment & surround
+      d.fillStyle = trimStone;
+      d.fillRect(wx - 7, wy - 10, ww + 14, 10);
+      d.fillRect(wx - 5, wy, ww + 10, wh + 4);
+      d.fillStyle = '#bfb39e';
+      d.fillRect(wx - 10, wy + wh + 3, ww + 20, 8);
+      d.fillStyle = 'rgba(38,30,22,0.34)';
+      d.fillRect(wx - 8, wy + wh + 11, ww + 16, 4);
 
-      // Glass gradient (subtle upper sky reflection -> deeper interior)
+      h.fillStyle = '#e0e0e0';
+      h.fillRect(wx - 7, wy - 10, ww + 14, 9);
+      h.fillRect(wx - 10, wy + wh + 3, ww + 20, 8);
+      h.fillStyle = '#242424';
+      h.fillRect(wx, wy, ww, wh);
+
+      // Glass window pane with crisp sky reflection gradient
       const grad = d.createLinearGradient(wx, wy, wx, wy + wh);
-      grad.addColorStop(0, '#5a6b7a');
-      grad.addColorStop(0.45, '#3b4a59');
-      grad.addColorStop(1, '#2a3542');
+      grad.addColorStop(0, '#6c8398');
+      grad.addColorStop(0.45, '#3e5266');
+      grad.addColorStop(1, '#263342');
       d.fillStyle = grad;
       d.fillRect(wx, wy, ww, wh);
 
-      // Subtle interior curtain hint
-      d.fillStyle = 'rgba(235, 226, 210, 0.16)';
-      d.fillRect(wx + 2, wy + 2, 11, wh - 4);
-      d.fillRect(wx + ww - 13, wy + 2, 11, wh - 4);
+      // Glossy glass reflection in specular map
+      s.fillStyle = '#c8d6e4';
+      s.fillRect(wx, wy, ww, wh);
+
+      // Subtle lace curtains inside residential windows
+      d.fillStyle = 'rgba(244, 238, 226, 0.24)';
+      d.fillRect(wx + 2, wy + 2, 12, wh - 4);
+      d.fillRect(wx + ww - 14, wy + 2, 12, wh - 4);
+
+      // Optional painted wooden shutters on terracotta variant
+      if (variant === 'terracotta') {
+        d.fillStyle = '#5a6b58';
+        d.fillRect(wx - 16, wy, 11, wh);
+        d.fillRect(wx + ww + 5, wy, 11, wh);
+        h.fillStyle = '#b4b4b4';
+        h.fillRect(wx - 16, wy, 11, wh);
+        h.fillRect(wx + ww + 5, wy, 11, wh);
+      }
 
       // Crisp German Kreuzstock casement mullions
-      d.fillStyle = '#ebe4d6';
+      d.fillStyle = '#f3eee2';
       d.fillRect(wx, wy, ww, 3);
       d.fillRect(wx, wy + wh - 3, ww, 3);
       d.fillRect(wx, wy, 3, wh);
       d.fillRect(wx + ww - 3, wy, 3, wh);
       d.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
       d.fillRect(wx, wy + wh * 0.34, ww, 3);
+      s.fillStyle = '#303030';
+      s.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
+      s.fillRect(wx, wy + wh * 0.34, ww, 3);
 
-      // Cozy varied apartment night glow (~76% lit across varied warm/amber/cream room tones)
+      // Lived-in night illumination (~68% lit, varied warm tones!)
       const idx = r * cols + c;
-      const lit = hash01(idx * 5.7 + 1.2) > 0.24;
-      if (lit) {
-        const tone = idx % 4;
-        n.fillStyle =
-          tone === 0
-            ? '#ffe8ae'
-            : tone === 1
-              ? '#ffc96b'
-              : tone === 2
-                ? '#ffd988'
-                : '#fff0c8';
+      if (hash01(idx * 5.9 + seed) > 0.32) {
+        n.fillStyle = pickWarmNightTone(idx * 9.1 + seed);
         n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
-        // Keep mullions dark over lit windows
-        n.fillStyle = '#181410';
+        n.fillStyle = '#120e0a';
         n.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
         n.fillRect(wx, wy + wh * 0.34, ww, 3);
       }
     }
   }
 
+  // Row 3 (Ground Floor / Erdgeschoss, y = 384..512 => V in [0..0.25]):
+  // Rusticated stone base, retail shopfronts, striped awning & solid timber entrance door!
+  const gy0 = 3 * ch;
+  d.fillStyle = plinthStone;
+  d.fillRect(0, gy0, size, ch);
+  // Ashlar stone blocks on ground floor
+  d.strokeStyle = 'rgba(55, 48, 40, 0.32)';
+  d.lineWidth = 2;
+  h.fillStyle = '#9c9c9c';
+  h.fillRect(0, gy0, size, ch);
+  for (let by = gy0; by < size; by += 22) {
+    d.beginPath();
+    d.moveTo(0, by);
+    d.lineTo(size, by);
+    d.stroke();
+    h.fillStyle = '#606060';
+    h.fillRect(0, by, size, 2);
+  }
+  // Heavy stone cornice separating Ground Floor from Upper Stories
+  d.fillStyle = trimStone;
+  d.fillRect(0, gy0, size, 10);
+  h.fillStyle = '#ececec';
+  h.fillRect(0, gy0, size, 10);
+
+  // Two wide streetfront shop windows (cols 0-1 and col 3) + arched wooden doorway (col 2)
+  const shopWindows = [
+    { x: 20, w: 212 },
+    { x: 392, w: 102 },
+  ];
+  for (let si = 0; si < shopWindows.length; si++) {
+    const sw = shopWindows[si]!;
+    const sy = gy0 + 28;
+    const sh = ch - 44;
+    // Deep recessed display glass
+    const gShop = d.createLinearGradient(sw.x, sy, sw.x, sy + sh);
+    gShop.addColorStop(0, '#5a7282');
+    gShop.addColorStop(0.55, '#344654');
+    gShop.addColorStop(1, '#222d38');
+    d.fillStyle = gShop;
+    d.fillRect(sw.x, sy, sw.w, sh);
+    s.fillStyle = '#dce8f4';
+    s.fillRect(sw.x, sy, sw.w, sh);
+    h.fillStyle = '#181818';
+    h.fillRect(sw.x, sy, sw.w, sh);
+
+    // Striped café / retail awning above shopfront
+    d.fillStyle = awningHex;
+    d.fillRect(sw.x - 4, sy - 10, sw.w + 8, 16);
+    d.fillStyle = 'rgba(255,248,236,0.35)';
+    for (let sx = sw.x; sx < sw.x + sw.w; sx += 18) {
+      d.fillRect(sx, sy - 10, 7, 16);
+    }
+    h.fillStyle = '#e8e8e8';
+    h.fillRect(sw.x - 4, sy - 10, sw.w + 8, 16);
+
+    // Warm lit retail display window at Night
+    n.fillStyle = si === 0 ? '#ffe7a6' : '#ffd580';
+    n.fillRect(sw.x + 4, sy + 8, sw.w - 8, sh - 12);
+    n.fillStyle = '#1a1510';
+    n.fillRect(sw.x + sw.w * 0.5 - 2, sy, 4, sh);
+  }
+
+  // Timber entryway doorway + warm brass transom fanlight in col 2
+  const dx = 278;
+  const dy = gy0 + 26;
+  const dw = 68;
+  const dh = ch - 26;
+  d.fillStyle = trimStone;
+  d.fillRect(dx - 8, dy - 6, dw + 16, dh + 6);
+  d.fillStyle = '#4e3424';
+  d.fillRect(dx, dy + 22, dw, dh - 22);
+  d.fillStyle = '#3b261a';
+  d.fillRect(dx + 8, dy + 32, dw * 0.5 - 12, dh - 44);
+  d.fillRect(dx + dw * 0.5 + 4, dy + 32, dw * 0.5 - 12, dh - 44);
+  // Warm glass fanlight above door
+  d.fillStyle = '#4a5c6c';
+  d.fillRect(dx + 3, dy + 3, dw - 6, 16);
+  n.fillStyle = '#ffe092';
+  n.fillRect(dx + 4, dy + 4, dw - 8, 14);
+  h.fillStyle = '#282828';
+  h.fillRect(dx, dy, dw, dh);
+
+  // Dark street plinth band at very bottom (Sockel)
+  d.fillStyle = '#6c665d';
+  d.fillRect(0, size - 14, size, 14);
+  h.fillStyle = '#b0b0b0';
+  h.fillRect(0, size - 14, size, 14);
+
   configureSeamlessTexture(diffuse);
+  configureSeamlessTexture(specular, 4);
   configureSeamlessTexture(night);
-  return { diffuse, nightEmissive: night };
+  const bump = buildNormalMapFromHeightCanvas(`${prefix}_bump`, hCanvas, scene, 2.5);
+  return { diffuse, bump, specular, nightEmissive: night };
 }
 
 /**
- * 2. Commercial (Gera Arcaden / Retail / Modern Office):
- * Clean sandstone & travertine piers, wide modern horizontal ribbon glazing,
- * brushed aluminum mullions, and warm retail/office night illumination.
+ * 3. Gera DDR / Renovated Plattenbau (WBS 70 — Lusan, Bieblach-Ost, Heinrichstraße):
+ * Prefabricated concrete panel grid seams, pastel-renovated accent stripe,
+ * recessed loggia balconies with parapet railings, and wide multi-pane apartment windows.
  */
-function createCommercialTextures(scene: Scene): FacadeTexturePair {
+function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
-  const diffuse = new DynamicTexture('gera_arch_com_diff', size, scene, true);
-  const night = new DynamicTexture('gera_arch_com_night', size, scene, true);
+  const diffuse = new DynamicTexture('gera_pbr_platte_diff', size, scene, true);
+  const specular = new DynamicTexture('gera_pbr_platte_spec', size, scene, true);
+  const night = new DynamicTexture('gera_pbr_platte_night', size, scene, true);
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
 
-  paintPlasterGrain(d, size, '#ddd6c8', 0.03);
+  paintPlasterGrain(d, h, size, '#dfd9cd', 0.036, 73.1);
+  s.fillStyle = '#141414';
+  s.fillRect(0, 0, size, size);
+  n.fillStyle = '#000000';
+  n.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+
+  // Vertical pastel renovated accent column (classic East German renovated Plattenbau look!)
+  d.fillStyle = '#d8c59e';
+  d.fillRect(cw, 0, cw, size - ch);
+
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * ch;
+    // Horizontal concrete slab seam
+    d.fillStyle = 'rgba(72, 70, 64, 0.30)';
+    d.fillRect(0, y0, size, 3);
+    h.fillStyle = '#3a3a3a';
+    h.fillRect(0, y0, size, 3);
+
+    for (let c = 0; c < cols; c++) {
+      const x0 = c * cw;
+      // Vertical prefab panel joint
+      d.fillStyle = 'rgba(72, 70, 64, 0.24)';
+      d.fillRect(x0, y0, 3, ch);
+      h.fillStyle = '#404040';
+      h.fillRect(x0, y0, 3, ch);
+
+      if (r === 3) {
+        // Ground-floor exposed-aggregate concrete plinth & small cellar/lobby windows
+        d.fillStyle = '#a9a49b';
+        d.fillRect(x0 + 3, y0 + 3, cw - 3, ch - 3);
+        const wx = x0 + 18;
+        const wy = y0 + 26;
+        const ww = cw - 36;
+        const wh = 46;
+        d.fillStyle = '#354350';
+        d.fillRect(wx, wy, ww, wh);
+        s.fillStyle = '#b4c6d6';
+        s.fillRect(wx, wy, ww, wh);
+        h.fillStyle = '#242424';
+        h.fillRect(wx, wy, ww, wh);
+        if (c === 1) {
+          // Illuminated Plattenbau stairwell lobby entry door
+          d.fillStyle = '#53626e';
+          d.fillRect(x0 + 32, y0 + 20, 64, ch - 20);
+          n.fillStyle = '#ffebb8';
+          n.fillRect(x0 + 36, y0 + 24, 56, ch - 34);
+        } else if (hash01(c * 4.7 + 1.1) > 0.35) {
+          n.fillStyle = pickWarmNightTone(c * 8.3 + 4);
+          n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+        }
+        continue;
+      }
+
+      const isBalconyBay = c === 1 || c === 3;
+      if (isBalconyBay) {
+        // Deep recessed loggia balcony + warm glass door + horizontal parapet balustrade!
+        const bx = x0 + 10;
+        const by = y0 + 14;
+        const bw = cw - 20;
+        const bh = ch - 20;
+        // Dark shaded interior loggia cavity
+        d.fillStyle = '#5a5854';
+        d.fillRect(bx, by, bw, bh);
+        h.fillStyle = '#181818';
+        h.fillRect(bx, by, bw, bh);
+        // Balcony door & window inside loggia
+        d.fillStyle = '#2f4152';
+        d.fillRect(bx + 10, by + 8, bw - 20, bh - 46);
+        s.fillStyle = '#aac0d4';
+        s.fillRect(bx + 10, by + 8, bw - 20, bh - 46);
+
+        // Raised balcony parapet panel (clean warm cream / muted slate)
+        const railY = by + bh - 44;
+        d.fillStyle = c === 1 ? '#ebe4d4' : '#c8ced2';
+        d.fillRect(bx - 2, railY, bw + 4, 42);
+        d.fillStyle = '#6f7478';
+        d.fillRect(bx - 2, railY, bw + 4, 4); // Metal handrail
+        h.fillStyle = '#ececec';
+        h.fillRect(bx - 2, railY, bw + 4, 42);
+
+        const idx = r * cols + c;
+        if (hash01(idx * 6.3 + 2.2) > 0.3) {
+          n.fillStyle = pickWarmNightTone(idx * 11.7 + 5);
+          n.fillRect(bx + 12, by + 10, bw - 24, bh - 56);
+        }
+      } else {
+        // Wide triple-pane horizontal WBS-70 apartment window
+        const wx = x0 + 14;
+        const wy = y0 + 24;
+        const ww = cw - 28;
+        const wh = ch - 48;
+        d.fillStyle = '#c5bfb4';
+        d.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+        const grad = d.createLinearGradient(wx, wy, wx, wy + wh);
+        grad.addColorStop(0, '#62798d');
+        grad.addColorStop(0.55, '#3b4e5f');
+        grad.addColorStop(1, '#283644');
+        d.fillStyle = grad;
+        d.fillRect(wx, wy, ww, wh);
+        s.fillStyle = '#c4d4e2';
+        s.fillRect(wx, wy, ww, wh);
+        h.fillStyle = '#222222';
+        h.fillRect(wx, wy, ww, wh);
+
+        d.fillStyle = '#efece4';
+        d.fillRect(wx + ww * 0.33, wy, 3, wh);
+        d.fillRect(wx + ww * 0.66, wy, 3, wh);
+        d.fillRect(wx, wy + wh - 3, ww, 3);
+
+        const idx = r * cols + c;
+        if (hash01(idx * 7.1 + 3.8) > 0.28) {
+          n.fillStyle = pickWarmNightTone(idx * 6.4 + 2);
+          n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+          n.fillStyle = '#141414';
+          n.fillRect(wx + ww * 0.33, wy, 3, wh);
+          n.fillRect(wx + ww * 0.66, wy, 3, wh);
+        }
+      }
+    }
+  }
+
+  configureSeamlessTexture(diffuse);
+  configureSeamlessTexture(specular, 4);
+  configureSeamlessTexture(night);
+  const bump = buildNormalMapFromHeightCanvas('gera_pbr_platte_bump', hCanvas, scene, 2.6);
+  return { diffuse, bump, specular, nightEmissive: night };
+}
+
+/**
+ * 4. Modern Commercial / Retail (Gera Arcaden / Office / City Center):
+ * Travertine & brushed-aluminum structural piers, panoramic sky-reflective curtain-wall
+ * glazing, and brightly illuminated ground-floor retail gallery arcades.
+ */
+function createCommercialTextures(scene: Scene): FacadeTextureSet {
+  const size = 512;
+  const diffuse = new DynamicTexture('gera_pbr_com_diff', size, scene, true);
+  const specular = new DynamicTexture('gera_pbr_com_spec', size, scene, true);
+  const night = new DynamicTexture('gera_pbr_com_night', size, scene, true);
+  const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const s = specular.getContext() as unknown as CanvasRenderingContext2D;
+  const n = night.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
+
+  paintPlasterGrain(d, h, size, '#e0dacd', 0.028, 19.4);
+  s.fillStyle = '#1c1c1c';
+  s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
   n.fillRect(0, 0, size, size);
 
@@ -163,71 +545,191 @@ function createCommercialTextures(scene: Scene): FacadeTexturePair {
 
   for (let r = 0; r < rows; r++) {
     const y0 = r * ch;
-    // Architectural stone spandrel band
-    d.fillStyle = '#cfc7b7';
-    d.fillRect(0, y0, size, 34);
-    d.fillStyle = 'rgba(52, 56, 62, 0.25)';
-    d.fillRect(0, y0 + 34, size, 4);
+    const isGround = r === 3;
+    const spandrelH = isGround ? 22 : 34;
 
-    // Wide modern curtain-wall glass ribbon
-    const gy = y0 + 38;
-    const gh = ch - 46;
+    d.fillStyle = isGround ? '#c8c0b2' : '#d2cabd';
+    d.fillRect(0, y0, size, spandrelH);
+    h.fillStyle = '#dcdcdc';
+    h.fillRect(0, y0, size, spandrelH);
+
+    const gy = y0 + spandrelH + 2;
+    const gh = ch - spandrelH - (isGround ? 8 : 10);
     const grad = d.createLinearGradient(0, gy, 0, gy + gh);
-    grad.addColorStop(0, '#6a8296');
-    grad.addColorStop(0.5, '#465c70');
-    grad.addColorStop(1, '#314252');
+    grad.addColorStop(0, '#7894ab');
+    grad.addColorStop(0.5, '#4b657a');
+    grad.addColorStop(1, '#2f4354');
     d.fillStyle = grad;
     d.fillRect(0, gy, size, gh);
+    s.fillStyle = '#e4f0fa';
+    s.fillRect(0, gy, size, gh);
+    h.fillStyle = '#202020';
+    h.fillRect(0, gy, size, gh);
 
-    // Structural stone piers + slim aluminum mullions
     for (let c = 0; c < 4; c++) {
       const x0 = c * 128;
-      // Stone structural pier
-      d.fillStyle = '#d7cfc0';
+      // Travertine structural pier
+      d.fillStyle = '#dcd4c6';
       d.fillRect(x0, y0, 18, ch);
-      d.fillStyle = 'rgba(40,42,46,0.22)';
-      d.fillRect(x0 + 18, gy, 3, gh);
+      h.fillStyle = '#e4e4e4';
+      h.fillRect(x0, y0, 18, ch);
+      s.fillStyle = '#242424';
+      s.fillRect(x0, y0, 18, ch);
 
-      // Brushed metal vertical mullion splitting glass bay
-      d.fillStyle = '#9aa3ab';
-      d.fillRect(x0 + 72, gy, 3, gh);
-      d.fillRect(x0 + 18, gy + gh * 0.52, 110, 2);
+      // Brushed aluminum vertical & horizontal mullions
+      d.fillStyle = '#a4aeb7';
+      d.fillRect(x0 + 72, gy, 4, gh);
+      d.fillRect(x0 + 18, gy + gh * 0.5, 110, 3);
+      s.fillStyle = '#7a848e';
+      s.fillRect(x0 + 72, gy, 4, gh);
 
-      // Office / retail backlit night bay (~82% lit)
       const idx = r * 4 + c;
-      if (hash01(idx * 3.9 + 7.1) > 0.18) {
-        n.fillStyle = idx % 3 === 0 ? '#fff0c4' : idx % 3 === 1 ? '#ffe094' : '#f7c86c';
+      if (isGround || hash01(idx * 4.1 + 7.1) > 0.24) {
+        n.fillStyle = isGround ? '#fff0c2' : pickWarmNightTone(idx * 5.3 + 8);
         n.fillRect(x0 + 21, gy + 3, 104, gh - 6);
-        n.fillStyle = '#1b1d20';
-        n.fillRect(x0 + 72, gy, 3, gh);
+        n.fillStyle = '#181b1e';
+        n.fillRect(x0 + 72, gy, 4, gh);
       }
     }
   }
 
   configureSeamlessTexture(diffuse);
+  configureSeamlessTexture(specular, 4);
   configureSeamlessTexture(night);
-  return { diffuse, nightEmissive: night };
+  const bump = buildNormalMapFromHeightCanvas('gera_pbr_com_bump', hCanvas, scene, 2.2);
+  return { diffuse, bump, specular, nightEmissive: night };
 }
 
 /**
- * 3. Landmark (Hauptbahnhof, Theater Gera, St. Johanniskirche, Historic Heritage):
- * Dressed ashlar sandstone masonry courses with tall arched heritage windows & golden night glow.
+ * 5. Historic Thuringian Klinker Brick / Industrial / School (Zwötzen, Untermhaus, Rail):
+ * Rich red-brown brickwork with mortar courses, pale sandstone lintels & dark iron windows.
  */
-function createLandmarkTextures(scene: Scene): FacadeTexturePair {
+function createBrickIndustrialTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
-  const diffuse = new DynamicTexture('gera_arch_lm_diff', size, scene, true);
-  const night = new DynamicTexture('gera_arch_lm_night', size, scene, true);
+  const diffuse = new DynamicTexture('gera_pbr_brick_diff', size, scene, true);
+  const specular = new DynamicTexture('gera_pbr_brick_spec', size, scene, true);
+  const night = new DynamicTexture('gera_pbr_brick_night', size, scene, true);
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
 
-  paintPlasterGrain(d, size, '#e5d9c3', 0.045);
+  // Mortar base
+  d.fillStyle = '#9c8e7e';
+  d.fillRect(0, 0, size, size);
+  h.fillStyle = '#525252';
+  h.fillRect(0, 0, size, size);
+  s.fillStyle = '#121212';
+  s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
   n.fillRect(0, 0, size, size);
 
-  // Subtle dressed ashlar stone horizontal courses
-  d.fillStyle = 'rgba(92, 78, 58, 0.14)';
+  // Running-bond Klinker brick courses
+  const brickH = 12;
+  const brickW = 28;
+  for (let row = 0; row < size / brickH; row++) {
+    const y = row * brickH;
+    const xOff = (row % 2) * (brickW * 0.5);
+    for (let x = -brickW; x < size + brickW; x += brickW) {
+      const tone = hash01(row * 17.3 + x * 0.37);
+      const rCol = Math.round(136 + tone * 34);
+      const gCol = Math.round(64 + tone * 22);
+      const bCol = Math.round(48 + tone * 16);
+      d.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+      d.fillRect(x + xOff + 2, y + 2, brickW - 3, brickH - 3);
+      h.fillStyle = tone > 0.5 ? '#b4b4b4' : '#9c9c9c';
+      h.fillRect(x + xOff + 2, y + 2, brickW - 3, brickH - 3);
+    }
+  }
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * ch;
+    // Pale sandstone belt course
+    d.fillStyle = '#d4c6ae';
+    d.fillRect(0, y0, size, 8);
+    h.fillStyle = '#e0e0e0';
+    h.fillRect(0, y0, size, 8);
+
+    for (let c = 0; c < cols; c++) {
+      const x0 = c * cw;
+      const wx = x0 + 22;
+      const wy = y0 + 24;
+      const ww = cw - 44;
+      const wh = ch - 42;
+
+      // Sandstone lintel & sill
+      d.fillStyle = '#d8cab2';
+      d.fillRect(wx - 6, wy - 8, ww + 12, 9);
+      d.fillRect(wx - 7, wy + wh, ww + 14, 7);
+      h.fillStyle = '#e4e4e4';
+      h.fillRect(wx - 6, wy - 8, ww + 12, 9);
+      h.fillRect(wx - 7, wy + wh, ww + 14, 7);
+
+      // Dark iron industrial multi-pane glazing
+      d.fillStyle = '#2d3b47';
+      d.fillRect(wx, wy, ww, wh);
+      s.fillStyle = '#b8cad8';
+      s.fillRect(wx, wy, ww, wh);
+      h.fillStyle = '#202020';
+      h.fillRect(wx, wy, ww, wh);
+
+      d.fillStyle = '#1f2327';
+      d.fillRect(wx + ww * 0.33, wy, 3, wh);
+      d.fillRect(wx + ww * 0.66, wy, 3, wh);
+      d.fillRect(wx, wy + wh * 0.33, ww, 3);
+      d.fillRect(wx, wy + wh * 0.66, ww, 3);
+
+      const idx = r * cols + c;
+      if (hash01(idx * 5.2 + 9.4) > 0.34) {
+        n.fillStyle = pickWarmNightTone(idx * 7.7 + 13);
+        n.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+        n.fillStyle = '#121212';
+        n.fillRect(wx + ww * 0.33, wy, 3, wh);
+        n.fillRect(wx + ww * 0.66, wy, 3, wh);
+        n.fillRect(wx, wy + wh * 0.33, ww, 3);
+        n.fillRect(wx, wy + wh * 0.66, ww, 3);
+      }
+    }
+  }
+
+  configureSeamlessTexture(diffuse);
+  configureSeamlessTexture(specular, 4);
+  configureSeamlessTexture(night);
+  const bump = buildNormalMapFromHeightCanvas('gera_pbr_brick_bump', hCanvas, scene, 3.0);
+  return { diffuse, bump, specular, nightEmissive: night };
+}
+
+/**
+ * 6. Historic Heritage Landmark (Hauptbahnhof, Theater Gera, Rathaus, Churches):
+ * Dressed ashlar sandstone masonry courses, arched stone surrounds & golden night illumination.
+ */
+function createLandmarkTextures(scene: Scene): FacadeTextureSet {
+  const size = 512;
+  const diffuse = new DynamicTexture('gera_pbr_lm_diff', size, scene, true);
+  const specular = new DynamicTexture('gera_pbr_lm_spec', size, scene, true);
+  const night = new DynamicTexture('gera_pbr_lm_night', size, scene, true);
+  const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const s = specular.getContext() as unknown as CanvasRenderingContext2D;
+  const n = night.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
+
+  paintPlasterGrain(d, h, size, '#e4d6bd', 0.045, 5.5);
+  s.fillStyle = '#181818';
+  s.fillRect(0, 0, size, size);
+  n.fillStyle = '#000000';
+  n.fillRect(0, 0, size, size);
+
+  // Dressed ashlar stone courses
   for (let y = 0; y < size; y += 24) {
+    d.fillStyle = 'rgba(84, 70, 50, 0.18)';
     d.fillRect(0, y, size, 2);
+    h.fillStyle = '#565656';
+    h.fillRect(0, y, size, 2);
   }
 
   const cols = 4;
@@ -237,45 +739,46 @@ function createLandmarkTextures(scene: Scene): FacadeTexturePair {
 
   for (let r = 0; r < rows; r++) {
     const y0 = r * ch;
-    // Classical entablature / stone cornice
-    d.fillStyle = '#d3c2a4';
+    d.fillStyle = '#d3c1a2';
     d.fillRect(0, y0, size, 12);
-    d.fillStyle = 'rgba(55,44,30,0.26)';
-    d.fillRect(0, y0 + 12, size, 4);
+    h.fillStyle = '#e8e8e8';
+    h.fillRect(0, y0, size, 12);
 
     for (let c = 0; c < cols; c++) {
       const cx = c * cw + cw * 0.5;
-      const wy = y0 + 32;
-      const ww = 60;
-      const wh = ch - 52;
+      const wy = y0 + 30;
+      const ww = 62;
+      const wh = ch - 50;
       const archR = ww * 0.5;
 
-      // Arched stone frame
-      d.fillStyle = '#ccb999';
+      d.fillStyle = '#cbb796';
       d.beginPath();
       d.arc(cx, wy + archR, archR + 7, Math.PI, 0);
       d.lineTo(cx + archR + 7, wy + wh + 6);
       d.lineTo(cx - archR - 7, wy + wh + 6);
       d.closePath();
       d.fill();
+      h.fillStyle = '#e0e0e0';
+      h.fillRect(cx - archR - 7, wy, ww + 14, wh + 6);
 
-      // Arched glass window
-      d.fillStyle = '#334252';
+      d.fillStyle = '#334456';
       d.beginPath();
       d.arc(cx, wy + archR, archR, Math.PI, 0);
       d.lineTo(cx + archR, wy + wh);
       d.lineTo(cx - archR, wy + wh);
       d.closePath();
       d.fill();
+      s.fillStyle = '#d0deec';
+      s.fillRect(cx - archR, wy + archR * 0.3, ww, wh - archR * 0.3);
+      h.fillStyle = '#1c1c1c';
+      h.fillRect(cx - archR, wy + 6, ww, wh - 6);
 
-      // Mullions
-      d.fillStyle = '#ddd0b8';
+      d.fillStyle = '#e0d3ba';
       d.fillRect(cx - 2, wy, 4, wh);
       d.fillRect(cx - archR, wy + archR, ww, 3);
       d.fillRect(cx - archR, wy + wh * 0.68, ww, 3);
 
-      // Warm ceremonial golden night lighting (~85% lit)
-      if (hash01((r * cols + c) * 4.3 + 2.1) > 0.15) {
+      if (hash01((r * cols + c) * 4.3 + 2.1) > 0.16) {
         n.fillStyle = '#ffe296';
         n.beginPath();
         n.arc(cx, wy + archR, archR - 2, Math.PI, 0);
@@ -283,7 +786,7 @@ function createLandmarkTextures(scene: Scene): FacadeTexturePair {
         n.lineTo(cx - archR + 2, wy + wh - 2);
         n.closePath();
         n.fill();
-        n.fillStyle = '#201910';
+        n.fillStyle = '#1e160d';
         n.fillRect(cx - 2, wy, 4, wh);
         n.fillRect(cx - archR, wy + archR, ww, 3);
       }
@@ -291,131 +794,94 @@ function createLandmarkTextures(scene: Scene): FacadeTexturePair {
   }
 
   configureSeamlessTexture(diffuse);
+  configureSeamlessTexture(specular, 4);
   configureSeamlessTexture(night);
-  return { diffuse, nightEmissive: night };
+  const bump = buildNormalMapFromHeightCanvas('gera_pbr_lm_bump', hCanvas, scene, 2.5);
+  return { diffuse, bump, specular, nightEmissive: night };
 }
 
 /**
- * 4. Civic (Public / School / University / Plattenbau):
- * Crisp rhythmic modular concrete-and-plaster facade panels with wide multi-pane windows.
+ * 7. Auxiliary (Garages, Sheds, Technical Annexes): clean weathered stucco without windows.
  */
-function createCivicTextures(scene: Scene): FacadeTexturePair {
-  const size = 512;
-  const diffuse = new DynamicTexture('gera_arch_civ_diff', size, scene, true);
-  const night = new DynamicTexture('gera_arch_civ_night', size, scene, true);
-  const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
-  const n = night.getContext() as unknown as CanvasRenderingContext2D;
-
-  paintPlasterGrain(d, size, '#dcd8cf', 0.035);
-  n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
-
-  const cols = 4;
-  const rows = 4;
-  const cw = size / cols;
-  const ch = size / rows;
-
-  for (let r = 0; r < rows; r++) {
-    const y0 = r * ch;
-    d.fillStyle = 'rgba(70, 68, 62, 0.18)';
-    d.fillRect(0, y0, size, 3);
-    for (let c = 0; c < cols; c++) {
-      const x0 = c * cw;
-      d.fillStyle = 'rgba(70, 68, 62, 0.14)';
-      d.fillRect(x0, y0, 2, ch);
-
-      const wx = x0 + 16;
-      const wy = y0 + 24;
-      const ww = cw - 32;
-      const wh = ch - 46;
-
-      d.fillStyle = '#c4beb3';
-      d.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
-      d.fillStyle = '#3f5060';
-      d.fillRect(wx, wy, ww, wh);
-      d.fillStyle = '#e4e0d8';
-      d.fillRect(wx + ww * 0.33, wy, 3, wh);
-      d.fillRect(wx + ww * 0.66, wy, 3, wh);
-
-      if (hash01((r * cols + c) * 6.1 + 3.4) > 0.26) {
-        n.fillStyle = (r + c) % 3 === 0 ? '#ffebb8' : '#ffd580';
-        n.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
-        n.fillStyle = '#1d1c1a';
-        n.fillRect(wx + ww * 0.33, wy, 3, wh);
-        n.fillRect(wx + ww * 0.66, wy, 3, wh);
-      }
-    }
-  }
-
-  configureSeamlessTexture(diffuse);
-  configureSeamlessTexture(night);
-  return { diffuse, nightEmissive: night };
-}
-
-/**
- * 5. Auxiliary (Garages / Sheds / Technical Annexes):
- * Clean weathered stucco & panel joints WITHOUT apartment windows.
- */
-function createAuxiliaryTextures(scene: Scene): FacadeTexturePair {
+function createAuxiliaryTextures(scene: Scene): FacadeTextureSet {
   const size = 256;
-  const diffuse = new DynamicTexture('gera_arch_aux_diff', size, scene, true);
+  const diffuse = new DynamicTexture('gera_pbr_aux_diff', size, scene, true);
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
 
-  paintPlasterGrain(d, size, '#c9c3b6', 0.05);
+  paintPlasterGrain(d, h, size, '#c9c3b6', 0.05, 88.2);
   d.fillStyle = 'rgba(65, 60, 52, 0.18)';
+  h.fillStyle = '#5a5a5a';
   for (let x = 0; x < size; x += 64) {
     d.fillRect(x, 0, 2, size);
+    h.fillRect(x, 0, 2, size);
   }
-  d.fillStyle = 'rgba(55, 50, 44, 0.2)';
-  d.fillRect(0, size - 26, size, 26); // Subtle lower foundation plinth
+  d.fillStyle = '#a59e92';
+  d.fillRect(0, size - 24, size, 24);
 
   configureSeamlessTexture(diffuse, 4);
-  return { diffuse, nightEmissive: null };
+  const bump = buildNormalMapFromHeightCanvas('gera_pbr_aux_bump', hCanvas, scene, 1.5);
+  return { diffuse, bump, specular: null, nightEmissive: null };
 }
 
 /**
- * Roof textures: Terracotta German clay tiles, Thuringian dark slate shingles, and flat gravel roofs.
+ * High-res Tiled / Slated / Architectural Gravel Roof Textures WITH Normal Maps.
  */
-function createRoofTexture(
-  scene: Scene,
-  style: BuildingRoofStyle,
-): DynamicTexture {
+function createRoofTextureSet(scene: Scene, style: BuildingRoofStyle): RoofTextureSet {
   const size = 256;
-  const tex = new DynamicTexture(`gera_arch_roof_${style}`, size, scene, true);
-  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+  const diffuse = new DynamicTexture(`gera_pbr_roof_${style}_diff`, size, scene, true);
+  const ctx = diffuse.getContext() as unknown as CanvasRenderingContext2D;
+  const { canvas: hCanvas, ctx: h } = createHeightScratch(size);
 
   if (style === 'terracotta') {
-    paintPlasterGrain(ctx, size, '#b3563c', 0.06);
-    for (let row = 0; row < 16; row++) {
-      const y = row * 16;
-      ctx.fillStyle = 'rgba(62, 22, 12, 0.26)';
-      ctx.fillRect(0, y + 13, size, 3);
-      ctx.fillStyle = 'rgba(235, 160, 120, 0.14)';
-      ctx.fillRect(0, y, size, 2);
-      const offset = (row % 2) * 8;
-      ctx.fillStyle = 'rgba(72, 26, 15, 0.16)';
-      for (let x = offset; x < size; x += 16) {
-        ctx.fillRect(x, y, 2, 16);
+    ctx.fillStyle = '#9c523b';
+    ctx.fillRect(0, 0, size, size);
+    const tileW = 16;
+    const tileH = 16;
+    for (let r = 0; r < size / tileH; r++) {
+      for (let c = 0; c < size / tileW; c++) {
+        const x = c * tileW + (r % 2 === 0 ? 0 : tileW * 0.5) - tileW * 0.5;
+        const y = r * tileH;
+        const v = hash01(r * 13.7 + c * 7.3);
+        const rr = Math.round(145 + v * 34);
+        const gg = Math.round(74 + v * 22);
+        const bb = Math.round(52 + v * 16);
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        ctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
+        ctx.fillStyle = 'rgba(35, 16, 10, 0.28)';
+        ctx.fillRect(x, y + tileH - 2, tileW, 2);
+        h.fillStyle = '#c8c8c8';
+        h.fillRect(x + 1, y + 2, tileW - 2, tileH - 4);
+        h.fillStyle = '#383838';
+        h.fillRect(x, y + tileH - 2, tileW, 2);
       }
     }
   } else if (style === 'slate') {
-    paintPlasterGrain(ctx, size, '#4c545e', 0.055);
-    for (let row = 0; row < 16; row++) {
-      const y = row * 16;
-      ctx.fillStyle = 'rgba(20, 24, 30, 0.28)';
-      ctx.fillRect(0, y + 14, size, 2);
-      const offset = (row % 2) * 10;
-      ctx.fillStyle = 'rgba(130, 145, 165, 0.12)';
-      for (let x = offset; x < size; x += 20) {
-        ctx.fillRect(x, y, 2, 15);
+    ctx.fillStyle = '#4f5a66';
+    ctx.fillRect(0, 0, size, size);
+    const tileW = 24;
+    const tileH = 16;
+    for (let r = 0; r < size / tileH; r++) {
+      for (let c = 0; c < size / tileW + 1; c++) {
+        const x = c * tileW + (r % 2 === 0 ? 0 : tileW * 0.5) - tileW * 0.5;
+        const y = r * tileH;
+        const v = hash01(r * 11.1 + c * 5.9);
+        const lum = Math.round(68 + v * 24);
+        ctx.fillStyle = `rgb(${lum},${lum + 8},${lum + 16})`;
+        ctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
+        ctx.fillStyle = 'rgba(18, 22, 28, 0.32)';
+        ctx.fillRect(x, y + tileH - 2, tileW, 2);
+        h.fillStyle = '#bababa';
+        h.fillRect(x + 1, y + 2, tileW - 2, tileH - 4);
+        h.fillStyle = '#404040';
+        h.fillRect(x, y + tileH - 2, tileW, 2);
       }
     }
   } else {
-    // Clean modern commercial bitumen / gravel roof (zero striped moiré on large malls like Gera Arcaden!)
-    paintPlasterGrain(ctx, size, '#8a8984', 0.055);
-    ctx.strokeStyle = 'rgba(58, 58, 54, 0.16)';
+    paintPlasterGrain(ctx, h, size, '#94938d', 0.055, 31.0);
+    ctx.strokeStyle = 'rgba(54, 54, 52, 0.24)';
     ctx.lineWidth = 2;
-    for (let p = 0; p < size; p += 64) {
+    for (let p = 64; p < size; p += 64) {
       ctx.beginPath();
       ctx.moveTo(p, 0);
       ctx.lineTo(p, size);
@@ -427,118 +893,42 @@ function createRoofTexture(
     }
   }
 
-  configureSeamlessTexture(tex, 8);
-  return tex;
+  configureSeamlessTexture(diffuse, 8);
+  const bump = buildNormalMapFromHeightCanvas(`gera_pbr_roof_${style}_bump`, hCanvas, scene, 2.2);
+  return { diffuse, bump };
 }
 
 export function createArchitecturalTexturePack(scene: Scene): ArchitecturalTexturePack {
-  const walls: Record<BuildingCategory, FacadeTexturePair> = {
-    residential: createResidentialTextures(scene),
-    commercial: createCommercialTextures(scene),
-    landmark: createLandmarkTextures(scene),
-    civic: createCivicTextures(scene),
+  const walls: Record<GeraFacadeStyle, FacadeTextureSet> = {
+    gruenderzeit_ochre: createGruenderzeitTextures(scene, 'ochre'),
+    gruenderzeit_terracotta: createGruenderzeitTextures(scene, 'terracotta'),
+    plattenbau_wbs70: createPlattenbauTextures(scene),
+    commercial_modern: createCommercialTextures(scene),
+    brick_industrial: createBrickIndustrialTextures(scene),
+    landmark_heritage: createLandmarkTextures(scene),
     auxiliary: createAuxiliaryTextures(scene),
   };
 
-  const roofs: Record<BuildingRoofStyle, DynamicTexture> = {
-    terracotta: createRoofTexture(scene, 'terracotta'),
-    slate: createRoofTexture(scene, 'slate'),
-    flat: createRoofTexture(scene, 'flat'),
+  const roofs: Record<BuildingRoofStyle, RoofTextureSet> = {
+    terracotta: createRoofTextureSet(scene, 'terracotta'),
+    slate: createRoofTextureSet(scene, 'slate'),
+    flat: createRoofTextureSet(scene, 'flat'),
   };
 
   return {
     walls,
     roofs,
     dispose: () => {
-      for (const pair of Object.values(walls)) {
-        pair.diffuse.dispose();
-        pair.nightEmissive?.dispose();
+      for (const set of Object.values(walls)) {
+        set.diffuse.dispose();
+        set.bump.dispose();
+        set.specular?.dispose();
+        set.nightEmissive?.dispose();
       }
       for (const r of Object.values(roofs)) {
-        r.dispose();
+        r.diffuse.dispose();
+        r.bump.dispose();
       }
     },
   };
-}
-
-/**
- * True-alpha emissive night-window atlas for additive (`ALPHA_ADD` + `useAlphaFromDiffuseTexture`)
- * illumination over Google Photorealistic 3D Tiles buildings.
- * Background & mullions are 100% transparent (alpha = 0); ~62% of rooms glow warmly
- * with realistic residential/commercial color temperatures so buildings feel lived-in at night.
- */
-export function createGoogle3dNightWindowTexture(scene: Scene): DynamicTexture {
-  const size = 512;
-  const tex = new DynamicTexture('gera_g3d_night_windows', size, scene, true);
-  tex.hasAlpha = true;
-  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-
-  // Transparent background (alpha = 0 -> zero light added to unlit wall areas)
-  ctx.clearRect(0, 0, size, size);
-
-  const cols = 4;
-  const rows = 4;
-  const cw = size / cols;
-  const ch = size / rows;
-
-  for (let r = 0; r < rows; r++) {
-    const y0 = r * ch;
-    for (let c = 0; c < cols; c++) {
-      const x0 = c * cw;
-      const idx = r * cols + c;
-      const roll = hash01(idx * 7.3 + 2.9);
-      if (roll < 0.36) continue; // ~64% healthy lived-in lit-window density
-
-      const wx = x0 + 26;
-      const wy = y0 + 24;
-      const ww = cw - 52;
-      const wh = ch - 46;
-
-      // Soft warm light spill halo around each lit window frame
-      const glow = ctx.createRadialGradient(
-        wx + ww * 0.5,
-        wy + wh * 0.5,
-        8,
-        wx + ww * 0.5,
-        wy + wh * 0.5,
-        ww * 0.85,
-      );
-      glow.addColorStop(0, 'rgba(255, 210, 120, 0.36)');
-      glow.addColorStop(1, 'rgba(255, 180, 75, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(x0 + 4, y0 + 4, cw - 8, ch - 8);
-
-      // Realistic varied interior lighting (warm tungsten, amber, cozy cream, occasional cool desk/TV room)
-      const tone = idx % 6;
-      const coreHex =
-        tone === 0
-          ? '#ffe7a0'
-          : tone === 1
-            ? '#ffc45e'
-            : tone === 2
-              ? '#ffd67a'
-              : tone === 3
-                ? '#fff1c7'
-                : tone === 4
-                  ? '#ffce6e'
-                  : '#d4e8ff';
-      ctx.fillStyle = coreHex;
-      ctx.fillRect(wx, wy, ww, wh);
-
-      // Subtle interior warmth gradient (brighter ceiling lamp / slightly softer lower sill)
-      const shade = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      shade.addColorStop(0, 'rgba(255, 255, 245, 0.28)');
-      shade.addColorStop(0.65, 'rgba(255, 220, 150, 0.05)');
-      shade.addColorStop(1, 'rgba(180, 110, 30, 0.22)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(wx, wy, ww, wh);
-
-      // Cut transparent casement mullions cleanly through the lit pane
-      ctx.clearRect(wx + ww * 0.5 - 2, wy, 4, wh);
-      ctx.clearRect(wx, wy + wh * 0.36, ww, 3);
-    }
-  }
-
-  configureSeamlessTexture(tex, 8);
-  return tex;
 }

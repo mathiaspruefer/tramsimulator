@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M14 — Authentic Long Gera Tram Fleet (4 Real Models), Driver Mode Switcher & Sculpted Blender Road Sedans  
-**Overall project status:** **All Milestones M0–M14 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring **4 real-life GVB Gera tram models** built in Blender 5.3.1 — **Stadler TINA `NGT12G` 43.9 m 5-car**, **Alstom `NGT8G` 27.6 m 3-car**, **ČKD Tatra `KTNF8` 26.6 m**, and **ČKD Tatra `KT4DMC` Doppeltraktion 38.0 m** — with live **Driver Mode model switching**, sculpted **4.7 m Blender road sedans**, bespoke **512×512 category-specific architectural facades & tiled roofs** with **flicker-free static shadows & baked AO**, full **overhead catenary wires & masts**, **hero landmark rooftop signage**, **118 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 66/66 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M15 — €0 Multi-Style PBR Gera Architectural Facades, Ground-Floor Shopfronts, Blender Hero Landmarks & Working Night Street/Vehicle Lighting  
+**Overall project status:** **All Milestones M0–M15 Complete & Verified** (100% €0 offline-capable browser-native 3D Gera Tram Simulator featuring **7 multi-style PBR Gera architectural facades** [Normal/Bump maps, Specular glass reflections, true Ground-Floor shopfronts, district-aware Gründerzeit/Plattenbau/Klinker styles & vivid lived-in night windows], **5 detailed Blender 5.3.1 hero landmark `.glb` models** [*Heinrichstraße 4-canopy tram hub*, *Gera Arcaden glass barrel-vault atrium & rotunda*, *St. Johanniskirche 72 m spire*, *Theater Gera cupola*, *Gera Hauptbahnhof clock gable & train-shed*], **working 3D street lamps**, **working directional front/rear tram & road car light beams**, **4 real-life GVB Gera tram models** up to 43.9 m with live Driver Mode switching, sculpted 4.7 m Blender road sedans, **118 official Thuringia DOP20 aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real 125 m DEM hills, full-map drag panning, real GVB Lines 1, 2, 3 & Peak 3E, 8 trams, IndexedDB saves, 66/66 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -143,6 +143,14 @@
 - [x] Upgraded `src/rendering/roadTrafficRenderer.ts` to render all 48 moving street cars via `ambient_sedan.glb` GPU `ThinInstances` with per-car paint colors, positive-determinant orientation, glowing night headlights/taillights, and terrain slope pitching.
 - [x] Verified M14 QA: `24` test files / `66/66` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 browser QA at `http://127.0.0.1:5173/` (`0` console/page/network errors, all 11 `.glb` assets HTTP 200, live Driver Mode swaps verified across `Stadler TINA 43.9 m /265`, `KT4D×2 38.0 m /210`, `KTNF8 26.6 m /155`, and `NGT8G 27.6 m /170`; caught & fixed `ambient_sedan.glb` sub-mesh origin & ThinInstance winding bug on pass 1 and visually verified solid grounded multi-color sedans at `42–84` draw calls on pass 2).
 
+### Milestone M15 — €0 Multi-Style PBR Gera Architectural Facades, Blender Hero Landmarks & Working Night Lighting (Complete)
+- [x] Removed paid Google Photorealistic 3D Tiles integration completely (zero external Google API requests, strictly **€0.00** runtime & offline-capable).
+- [x] Upgraded `src/rendering/facadeTextureAtlas.ts` to **7 authentic PBR Gera architectural styles** (`gruenderzeit_ochre`, `gruenderzeit_terracotta`, `plattenbau_wbs70` with recessed balconies, `commercial_modern`, `brick_industrial` Klinker brickwork, `landmark_heritage` ashlar sandstone, and `auxiliary`), each with Albedo, tangent-space **Normal/Bump Map**, **Specular glass reflection map**, dedicated **Ground-Floor (`Erdgeschoss`) shopfronts/awnings/stone plinths**, and high-contrast **lived-in Night Emissive windows** (`useEmissiveAsIllumination = true` for vivid golden/amber/cream/cool room lighting), plus bumped tiled/slated/gravel roofs.
+- [x] Upgraded `src/geoImport/lod2TileSchema.ts` (`selectGeraFacadeStyle`, `expandLod2WallsByGeraStyle`) and `src/rendering/cityTileStreamer.ts` with district-aware Gera style assignment (Lusan/Bieblach-Ost Plattenbau, Zentrum Gründerzeit, Zwötzen Klinker brick), ground-floor-aligned UVs across hillsides, and subtle per-building stucco hue variation.
+- [x] Authored headless **Blender 5.3.1** hero landmark generator (`tools/generateGeraHeroLandmarksGlb.py` -> editable `assets_src/landmarks/gera_hero_landmarks_m15.blend` + 5 `.glb` models mounted in `src/rendering/heroLandmarksRenderer.ts`): `gera_heinrichstrasse_canopies.glb` (4 oval tram hub canopies aligned at `+44°` NE–SW), `gera_arcaden_hero.glb` (curved blue-glass barrel-vault atrium, circular rotunda, green roof terraces & red storefront arches), `gera_johanniskirche_hero.glb` (Neo-Gothic belfry & 72 m copper-green spire), `gera_theater_hero.glb` (copper-green mansard cupola & foyer), and `gera_hbf_hero.glb` (clock gable & arched glass train-sheds).
+- [x] Added GPU-instanced **working 3D street lamps** (`src/rendering/streetLampRenderer.ts`: steel poles, arms, glowing lantern heads, overhead halos, ground pools, `14.5 m` canopy clearance) and **working directional front headlight beams & rear red taillight halos** on all 8 trams (`tramVisualController.ts`, auto-swapping on reverse) and all 48 moving sedans (`roadTrafficRenderer.ts`).
+- [x] Verified M15 QA: `24` test files / `66/66` Vitest tests passed, `tsc --noEmit && vite build` exit `0`, and live `1920×1080` WebGL 2 Day & Night browser QA (`0` console/page/network errors, `0` `tile.googleapis.com` calls, all 5 hero landmark `.glb`s HTTP `200`, `23–26 FPS`, `54–167` draws; caught & fixed `+44°` Heinrichstraße/Arcaden alignment and `useEmissiveAsIllumination = true` night-window radiance, re-verified crisp lived-in night facades, aligned canopies & atrium, working street lamps, and lit trams/sedans).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -164,6 +172,7 @@
 | **M12** | Overhead tram catenary wires/masts (3 draw calls) & hero landmark rooftop signage/accents | **Complete** |
 | **M13** | 512×512 category-specific architectural facades, tiled roofs & flicker-free static shadows | **Complete** |
 | **M14** | 4 real-life Gera tram models (up to 43.9 m), Driver Mode model switcher & Blender road sedans | **Complete** |
+| **M15** | €0 multi-style PBR Gera facades, ground-floor shopfronts, 5 Blender hero landmarks & working night lights | **Complete** |
 
 ---
 
@@ -171,4 +180,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M14 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M15 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 & DOP20 CC BY 4.0) | €0.00 | €0.00 / €50.00 |
