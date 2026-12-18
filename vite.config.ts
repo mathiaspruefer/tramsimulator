@@ -11,5 +11,15 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => {
+          if (id.includes('node_modules/@babylonjs/core')) {
+            return 'babylon-core';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

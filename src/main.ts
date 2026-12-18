@@ -1,27 +1,15 @@
 import './style.css';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
-import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
-import { Camera } from '@babylonjs/core/Cameras/camera';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import {
-  DEFAULT_RUNTIME_CONFIG,
-  computeOrthographicBounds,
-  selectRenderBackend,
-} from './core/engineConfig';
+import { IsometricCameraController } from './camera/isometricCameraController';
+import { DEFAULT_CAMERA_CONFIG } from './camera/isometricCameraState';
+import { DEFAULT_RUNTIME_CONFIG, selectRenderBackend } from './core/engineConfig';
+import { LightingController } from './rendering/lightingController';
+import { createPlaceholderGroundRig } from './rendering/placeholderGround';
+import { RenderMetricsCollector } from './rendering/renderMetrics';
+import { M1Hud } from './ui/m1Hud';
 
-function setHudStatus(message: string): void {
-  const statusEl = document.getElementById('hud-status');
-  if (statusEl) {
-    statusEl.textContent = message;
-  }
-}
-
-function bootstrapM0Scene(): void {
+function bootstrapM1App(): void {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
@@ -33,7 +21,7 @@ function bootstrapM0Scene(): void {
     DEFAULT_RUNTIME_CONFIG.allowOptionalWebGpu,
   );
 
-  // M0 uses WebGL 2 Engine directly as the mandatory baseline renderer.
+  // WebGL 2 is the mandatory baseline rendering engine.
   const engine = new Engine(canvas, true, {
     antialias: true,
     preserveDrawingBuffer: false,
@@ -41,60 +29,97 @@ function bootstrapM0Scene(): void {
   });
 
   const scene = new Scene(engine);
-  scene.clearColor = new Color4(0.14, 0.16, 0.19, 1);
 
-  // [Placeholder] Minimal M0 fixed orthographic camera (~45 deg tilt); full 4-rotation / 3-zoom controller is M1.
-  const camera = new FreeCamera('m0_ortho_camera', new Vector3(-60, 85, -60), scene);
-  camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
-  camera.setTarget(Vector3.Zero());
+  let hud: M1Hud | null = null;
 
-  const applyOrthoBounds = (): void => {
-    const width = Math.max(1, engine.getRenderWidth());
-    const height = Math.max(1, engine.getRenderHeight());
-    const bounds = computeOrthographicBounds(width, height, 45);
-    camera.orthoLeft = bounds.left;
-    camera.orthoRight = bounds.right;
-    camera.orthoTop = bounds.top;
-    camera.orthoBottom = bounds.bottom;
-  };
-  applyOrthoBounds();
+  const lightingController = new LightingController(scene, 'day', (mode) => {
+    hud?.updateLighting(mode);
+  });
 
-  const light = new HemisphericLight('m0_ambient_light', new Vector3(0.4, 1, 0.2), scene);
-  light.intensity = 0.95;
-
-  // [Placeholder] 100 m x 100 m reference ground plane for M0 smoke verification only (no Gera geography yet).
-  const ground = CreateGround('m0_placeholder_ground', { width: 100, height: 100, subdivisions: 10 }, scene);
-  const groundMaterial = new StandardMaterial('m0_placeholder_ground_mat', scene);
-  groundMaterial.diffuseColor = new Color3(0.42, 0.45, 0.39);
-  groundMaterial.specularColor = new Color3(0.05, 0.05, 0.05);
-  groundMaterial.wireframe = false;
-  ground.material = groundMaterial;
-
-  setHudStatus(
-    `M0 Foundation • Backend: ${selectedBackend.toUpperCase()} (WebGL ${engine.webGLVersion}) • Placeholder ground only`,
+  const cameraController = new IsometricCameraController(
+    scene,
+    engine,
+    canvas,
+    DEFAULT_CAMERA_CONFIG,
+    (snapshot) => {
+      hud?.updateCamera(snapshot);
+    },
   );
 
+  const groundRig = createPlaceholderGroundRig(
+    scene,
+    lightingController,
+    DEFAULT_RUNTIME_CONFIG.defaultTileSizeMeters,
+  );
+
+  const metricsCollector = new RenderMetricsCollector(engine, scene);
+
+  hud = new M1Hud({
+    onRotateCCW: () => cameraController.rotateCounterClockwise(),
+    onRotateCW: () => cameraController.rotateClockwise(),
+    onSelectZoom: (index) => cameraController.setZoomPreset(index),
+    onToggleLighting: () => lightingController.toggle(),
+    onResetCamera: () => cameraController.reset(),
+  });
+
+  hud.updateCamera(cameraController.getSnapshot());
+  hud.updateLighting(lightingController.getTargetMode());
+
+  const handleGlobalKeyDown = (event: KeyboardEvent): void => {
+    if (event.repeat) {
+      return;
+    }
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+      return;
+    }
+    if (event.code === 'KeyN') {
+      lightingController.toggle();
+    }
+  };
+  window.addEventListener('keydown', handleGlobalKeyDown);
+
+  let telemetryAccumulatorSeconds = 0;
+
   engine.runRenderLoop(() => {
+    const dtSeconds = Math.min(0.1, engine.getDeltaTime() / 1000);
+    cameraController.update(dtSeconds);
+    lightingController.update(dtSeconds);
     scene.render();
+
+    telemetryAccumulatorSeconds += dtSeconds;
+    if (telemetryAccumulatorSeconds >= 0.25) {
+      telemetryAccumulatorSeconds = 0;
+      hud?.updateCamera(cameraController.getSnapshot());
+      hud?.updateTelemetry(selectedBackend, metricsCollector.sample());
+    }
   });
 
   const onResize = (): void => {
     engine.resize();
-    applyOrthoBounds();
+    cameraController.handleResize();
   };
   window.addEventListener('resize', onResize);
 
   window.addEventListener('beforeunload', () => {
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('keydown', handleGlobalKeyDown);
+    hud?.dispose();
+    metricsCollector.dispose();
+    groundRig.dispose();
+    cameraController.dispose();
+    lightingController.dispose();
     scene.dispose();
     engine.dispose();
   });
 }
 
 try {
-  bootstrapM0Scene();
+  bootstrapM1App();
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  setHudStatus(`Initialization error: ${message}`);
-  console.error('[GeraTramSimulator] M0 bootstrap failed:', error);
+  const telemetryEl = document.getElementById('hud-telemetry');
+  if (telemetryEl) {
+    telemetryEl.textContent = `Initialization error: ${message}`;
+  }
+  console.error('[GeraTramSimulator] M1 bootstrap failed:', error);
 }

@@ -3,15 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — M0 Foundation</title>
+    <title>Gera Tram Simulator — M1 Isometric Camera Sandbox</title>
   </head>
   <body>
     <div id="app">
       <canvas id="render-canvas" aria-label="Gera Tram Simulator 3D Viewport"></canvas>
-      <aside id="hud-overlay" role="status" aria-live="polite">
-        <div class="hud-title">Gera Tram Simulator</div>
-        <div id="hud-status" class="hud-meta">Initializing WebGL 2...</div>
-      </aside>
+
+      <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
+        <div class="hud-header-row">
+          <span class="hud-title">Gera Tram Simulator</span>
+          <span class="hud-badge">M1 Sandbox • Placeholder 500 m Tile</span>
+        </div>
+        <div id="hud-telemetry" class="hud-meta">Initializing WebGL 2...</div>
+      </header>
+
+      <section id="hud-controls" class="hud-panel" aria-label="Camera and Lighting Controls">
+        <div class="control-group">
+          <span class="control-label">Rotation</span>
+          <button id="btn-rotate-ccw" class="hud-btn" type="button" title="Rotate 90° Counter-Clockwise (Q)">↺ Q</button>
+          <span id="hud-orientation" class="hud-readout">0°</span>
+          <button id="btn-rotate-cw" class="hud-btn" type="button" title="Rotate 90° Clockwise (E)">E ↻</button>
+        </div>
+
+        <div class="control-divider" aria-hidden="true"></div>
+
+        <div class="control-group">
+          <span class="control-label">Zoom</span>
+          <button id="btn-zoom-0" class="hud-btn" type="button" title="City Overview (1)">1 Overview</button>
+          <button id="btn-zoom-1" class="hud-btn is-active" type="button" title="District View (2)">2 District</button>
+          <button id="btn-zoom-2" class="hud-btn" type="button" title="Street Detail (3)">3 Street</button>
+        </div>
+
+        <div class="control-divider" aria-hidden="true"></div>
+
+        <div class="control-group">
+          <span class="control-label">Lighting</span>
+          <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day Mode (N)</button>
+          <button id="btn-reset" class="hud-btn" type="button" title="Reset Camera (R)">Reset (R)</button>
+        </div>
+
+        <div class="control-footer">
+          <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
+          <span class="hud-hint">WASD / Arrows / Right-Drag: Pan • Wheel: Zoom</span>
+        </div>
+      </section>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
