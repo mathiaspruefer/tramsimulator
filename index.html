@@ -137,7 +137,7 @@
 
         <div class="control-footer">
           <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
-          <span id="hud-toast" class="hud-hint">M: Driver/Network • L: Timetable • N: Day/Night • WASD: Pan</span>
+          <span id="hud-toast" class="hud-hint">Drag Map: Left/Right Mouse • M: Driver/Network • L: Timetable • N: Day/Night • WASD: Pan</span>
         </div>
       </section>
 
@@ -214,12 +214,23 @@
               <span>Auto Day/Night Cycle from Sim Clock</span>
               <input id="chk-auto-daynight" type="checkbox" />
             </label>
+            <label class="setting-row">
+              <span>Google Maps Satellite Ground Overlay (Live API)</span>
+              <input id="chk-gmaps-enabled" type="checkbox" checked />
+            </label>
+            <label class="setting-row">
+              <span>Google Maps API Key (Local IndexedDB / .env.local)</span>
+              <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optional API key (never committed)" autocomplete="off" />
+            </label>
+            <div id="gmaps-status-text" class="fleet-card">Google Maps layer: Checking status...</div>
           </div>
 
           <div class="section-heading">Data Attribution &amp; Open-Source Credits</div>
           <div class="credits-box">
+            <p><strong>3D City Buildings (LoD2):</strong> Official Thuringia 3D Building Models LoD2 (2026-02-19, 27,562 buildings incl. Gera Arcaden, Hauptbahnhof, Theater &amp; St. Johanniskirche), © GDI-Th / TLBG Thüringen (CC BY 4.0).</p>
             <p><strong>Map &amp; City Data:</strong> © OpenStreetMap contributors, licensed under the Open Database License (ODbL 1.0).</p>
             <p><strong>Elevation / Topography:</strong> Mapzen / Tilezen Terrain Tiles (AWS Open Data Registry — EU-DEM &amp; SRTM mosaic, 125 m contoured Gera grid).</p>
+            <p><strong>Optional Satellite Overlay:</strong> Live Google Maps Map Tiles API (© Google) when enabled with a user-supplied API key.</p>
             <p><strong>Transit Verification:</strong> Gera 1,000 mm tram network Lines 1, 2, 3 &amp; Peak 3E (Lusan/Brüte) stops and corridors cross-verified against GVB Verkehrs- und Betriebsgesellschaft Gera mbH public network information (2026-12-18). Schedules are clearly labeled prototype timetables.</p>
             <p><strong>Engine &amp; Original Art:</strong> Built with Babylon.js (WebGL 2), TypeScript, Vite, and original Blender `.glb` assets. €0 hobby static web build.</p>
           </div>

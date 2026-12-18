@@ -203,12 +203,16 @@ For each source, record in `DATA_SOURCES.md`:
 
 Do not assume that a publicly viewable map or web portal permits downloading, transforming, or hosting data on a public website.
 
-## 4.2 Google Maps / Google 3D policy
+## 4.2 Google Maps / Google 3D policy & optional runtime visual layer
 
-- Google Maps may be used manually as a human visual reference for architectural and street-character research where permitted.
-- Do **not** scrape Google Maps, extract Google 3D meshes, bypass access controls, or convert Google imagery into permanent game assets.
-- Do **not** depend on Google Photorealistic 3D Tiles (which also has EEA regional billing restrictions and licensing prohibitions on asset extraction/storage).
-- Rely exclusively on independently licensed open geodata and 100% original Blender `.glb` assets.
+- **Optional Runtime Google Maps Satellite Layer (User Requirement, 2026-12-18):** The player may optionally enable live **Google Maps Map Tiles API** (`satellite`) ground imagery at runtime via a locally provided API key (loaded from gitignored `.env.local` as `VITE_GOOGLE_MAPS_API_KEY` or entered in the in-game Settings modal and stored locally in IndexedDB).
+- **Zero Secrets in Git:** Never commit an API key into source code, documentation, or static build artifacts. Warn the user to restrict any key by HTTP referrer and daily quota in Google Cloud Console to stay within the **€50** budget ceiling.
+- **Strict ToS Compliance & Fallback:** Never scrape Google Maps, extract Google 3D meshes, bypass access controls, or save Google imagery into permanent static game assets. Always display required `© Google` attribution when the live layer is active, and fall back gracefully to the stylized open-data terrain when no key is configured or the Map Tiles API is disabled.
+- **Official Thuringia LoD2 3D Buildings (User Requirement, 2026-12-18):** Incorporate the official free Thuringia TLBG LoD2 CityGML 3D building dataset (`ETRS89_UTM32 * DE_DHHN2016_NH`, `© GDI-Th`, CC BY 4.0) supplied in `external sources/` into the repeatable offline tile pipeline so complex landmarks (including **Gera Arcaden**, **Hauptbahnhof**, **Theater**, **St. Johanniskirche**, and authentic pitched/gable/hipped roofs across Gera) render with true 3D LoD2 geometry.
+
+## 4.2.1 Camera navigation requirement (User Requirement, 2026-12-18)
+
+- The user must be able to **drag smoothly across the entire municipal map of Gera** using standard left-click drag (as well as right-click / middle-click drag) and keyboard panning, clamped to the full municipal map bounds rather than only the inner tram track bounds.
 
 ## 4.3 Repeatable city generation pipeline
 

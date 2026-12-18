@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M8 — Real 3D Gera Elevation Topography & Line 3 `Lusan/Brüte` Peak-Hour Reinforcements  
-**Overall project status:** **All Milestones M0–M8 Complete & Verified** (Browser-native 3D Gera Tram Simulator with real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full 23,637-building 500 m tile streaming, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams with block/switch reservations & slope physics, Driver Mode + Network Management Mode, Prototype Timetable & Service Calendar, Web Audio bell & door chimes, IndexedDB Save/Load & Settings persistence, responsive 1920×1080 & 1280×720 HUD, static deployment workflow, 57/57 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M9 — Full-Map Drag Panning, Official TLBG LoD2 3D Buildings (incl. Gera Arcaden) & Optional Live Google Maps Satellite Layer  
+**Overall project status:** **All Milestones M0–M9 Complete & Verified** (Browser-native 3D Gera Tram Simulator with **27,562 official Thuringia TLBG LoD2 3D buildings** [`© GDI-Th`, CC BY 4.0] incl. Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, real contoured 125 m DEM topography [`174.5–371.2 m NHN`], full-map left/right/middle-click drag panning, optional live Google Maps Map Tiles API satellite overlay with graceful offline fallback, real bidirectional GVB Lines 1, 2, 3 & Weekday Peak Line 3E `Lusan/Brüte`, 8 trams, IndexedDB saves, 61/61 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -99,6 +99,14 @@
 - [x] Surfaced live Elevation (`m NHN`), Track Grade (`%`), `Peak 3E` active/standby status, and AWS Open Data / Mapzen attribution in the HUD, Driver Cab, Timetable modal, and Credits modal.
 - [x] Verified M8 QA: `tsc --noEmit` exit `0`, `20` test files / `57/57` Vitest tests passed, `vite build` exit `0` (`index-*.js` `30.11 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests; verified `8/8` Weekday peak trams & `Tram 303E` climbing `+2.9%` at `194.1 m NHN`, `Lusan / Zeulsdorf` hillside at `244.5 m NHN` with grounded buildings/rails, and Sunday off-peak stand-down to `6/8` active trams).
 
+### Milestone M9 — Full-Map Drag Panning, Official TLBG LoD2 3D Buildings (incl. Gera Arcaden) & Optional Live Google Maps Satellite Layer (Complete)
+- [x] Updated `Gera_Tram_Simulator_Browser_Master_Brief.md` with the 3 new user requirements (full-map dragging, official TLBG LoD2 3D data, optional runtime Google Maps API with zero committed secrets) and authored `docs/M9_IMPLEMENTATION_PLAN.md`.
+- [x] Enabled full-map **left-click, right-click, and middle-click drag panning** (`src/camera/isometricCameraController.ts`) with pointer capture, automatic `Follow Tram` disengagement on drag/keyboard pan, and expanded camera bounds to full municipal Gera (`X [-5500..+6000] × Z [-9000..+7000]`).
+- [x] Built repeatable pure-Node TLBG CityGML LoD2 pipeline (`tools/buildGeraLod2Tiles.mjs`) processing all 9 official ZIP archives in `external sources/` (`27,562` 3D buildings, `235,577` wall faces, `59,951` pitched/gable/hipped/flat roofs, `662,470` triangles across `143` static `500 m` tiles under `public/data/lod2/`), capturing **Gera Arcaden** (`Heinrichstraße 30`, `-145 m, -461 m`, tile `-1_-1`), Hauptbahnhof, Theater, and St. Johanniskirche; logged as `[DS-006]` in `DATA_SOURCES.md`.
+- [x] Implemented `src/geoImport/lod2TileSchema.ts` (+ 2 tests) and upgraded `src/rendering/cityTileStreamer.ts` to stream and render authentic 3D LoD2 walls & pitched roofs at both LOD 3 (textured + night windows + shadows) and LOD 2 (2 draw calls).
+- [x] Implemented `src/rendering/googleMapsTileService.ts` (+ 2 tests) supporting optional runtime Google Maps Map Tiles API (`satellite`, `© Google`) via gitignored `.env.local` or local IndexedDB Settings override, with draped `4×4` terrain patches and graceful fallback when `Map Tiles API` is disabled on the key.
+- [x] Verified M9 QA: `tsc --noEmit` exit `0`, `22` test files / `61/61` Vitest tests passed, `vite build` exit `0` (`index-*.js` `34.24 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page errors, `25/25` `/data/lod2/*.json` HTTP 200, `30 LoD2-3D` streamed tiles, **Gera Arcaden** complex & authentic pitched/gabled/hipped LoD2 roofs visually confirmed, plain left-click drag smoothly disengaging `Follow (F)` and panning across the map without snap-back, Settings showing Google Maps key status & `© GDI-Th` Credits).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -114,6 +122,7 @@
 | **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | **Complete** |
 | **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | **Complete** |
 | **M8** | Real 3D Gera elevation topography (DEM) & Line 3 `Lusan/Brüte` peak-hour reinforcements | **Complete** |
+| **M9** | Full-map drag panning, official TLBG LoD2 3D buildings (incl. Gera Arcaden) & live Google Maps layer | **Complete** |
 
 ---
 
@@ -121,4 +130,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | Complete M0–M8 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, AWS Open Data Terrarium DEM) | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M9 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL, Terrarium DEM, TLBG LoD2 CC BY 4.0) | €0.00 | €0.00 / €50.00 |

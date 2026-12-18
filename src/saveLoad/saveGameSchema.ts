@@ -13,6 +13,8 @@ export interface UserSettingsV1 {
   readonly audioEnabled: boolean;
   readonly autoDayNight: boolean;
   readonly preferWebGpu: boolean;
+  readonly googleMapsOverlayEnabled: boolean;
+  readonly googleMapsApiKeyOverride: string;
 }
 
 export interface SavedTramStateV1 {
@@ -52,6 +54,8 @@ export const DEFAULT_USER_SETTINGS: UserSettingsV1 = {
   audioEnabled: true,
   autoDayNight: false,
   preferWebGpu: false,
+  googleMapsOverlayEnabled: true,
+  googleMapsApiKeyOverride: '',
 };
 
 export function validateUserSettings(raw: unknown): UserSettingsV1 {
@@ -65,6 +69,10 @@ export function validateUserSettings(raw: unknown): UserSettingsV1 {
     audioEnabled: typeof obj.audioEnabled === 'boolean' ? obj.audioEnabled : true,
     autoDayNight: typeof obj.autoDayNight === 'boolean' ? obj.autoDayNight : false,
     preferWebGpu: typeof obj.preferWebGpu === 'boolean' ? obj.preferWebGpu : false,
+    googleMapsOverlayEnabled:
+      typeof obj.googleMapsOverlayEnabled === 'boolean' ? obj.googleMapsOverlayEnabled : true,
+    googleMapsApiKeyOverride:
+      typeof obj.googleMapsApiKeyOverride === 'string' ? obj.googleMapsApiKeyOverride : '',
   };
 }
 

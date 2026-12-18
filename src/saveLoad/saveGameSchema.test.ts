@@ -55,6 +55,8 @@ describe('saveGameSchema (IndexedDB Local Save & Settings Validation)', () => {
       audioEnabled: false,
       autoDayNight: false,
       preferWebGpu: false,
+      googleMapsOverlayEnabled: true,
+      googleMapsApiKeyOverride: '',
     });
   });
 });

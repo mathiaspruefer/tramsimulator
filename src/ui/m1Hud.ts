@@ -169,6 +169,10 @@ export class M1Hud {
   private readonly qualitySelectEl: HTMLSelectElement | null;
   private readonly audioCheckboxEl: HTMLInputElement | null;
   private readonly autoDayNightCheckboxEl: HTMLInputElement | null;
+  private readonly gmapsEnabledCheckboxEl: HTMLInputElement | null;
+  private readonly gmapsKeyInputEl: HTMLInputElement | null;
+  private readonly gmapsStatusEl: HTMLElement | null;
+  private baseAttributionText = '';
 
   private readonly zoomButtons: readonly HTMLButtonElement[];
   private readonly speedButtons: ReadonlyMap<SimulationSpeedMultiplier, HTMLButtonElement>;
@@ -226,6 +230,9 @@ export class M1Hud {
     this.qualitySelectEl = document.getElementById('sel-quality-preset') as HTMLSelectElement | null;
     this.audioCheckboxEl = document.getElementById('chk-audio-enabled') as HTMLInputElement | null;
     this.autoDayNightCheckboxEl = document.getElementById('chk-auto-daynight') as HTMLInputElement | null;
+    this.gmapsEnabledCheckboxEl = document.getElementById('chk-gmaps-enabled') as HTMLInputElement | null;
+    this.gmapsKeyInputEl = document.getElementById('inp-gmaps-key') as HTMLInputElement | null;
+    this.gmapsStatusEl = document.getElementById('gmaps-status-text');
 
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
@@ -283,6 +290,24 @@ export class M1Hud {
       };
       this.autoDayNightCheckboxEl.addEventListener('change', h);
       this.cleanupFns.push(() => this.autoDayNightCheckboxEl?.removeEventListener('change', h));
+    }
+    if (this.gmapsEnabledCheckboxEl) {
+      const h = (): void => {
+        callbacks.onChangeSettings({
+          googleMapsOverlayEnabled: this.gmapsEnabledCheckboxEl!.checked,
+        });
+      };
+      this.gmapsEnabledCheckboxEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.gmapsEnabledCheckboxEl?.removeEventListener('change', h));
+    }
+    if (this.gmapsKeyInputEl) {
+      const h = (): void => {
+        callbacks.onChangeSettings({
+          googleMapsApiKeyOverride: this.gmapsKeyInputEl!.value.trim(),
+        });
+      };
+      this.gmapsKeyInputEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.gmapsKeyInputEl?.removeEventListener('change', h));
     }
 
     const calEntries: Array<[ServiceDayType, string]> = [
@@ -382,6 +407,23 @@ export class M1Hud {
     if (this.qualitySelectEl) this.qualitySelectEl.value = settings.qualityPreset;
     if (this.audioCheckboxEl) this.audioCheckboxEl.checked = settings.audioEnabled;
     if (this.autoDayNightCheckboxEl) this.autoDayNightCheckboxEl.checked = settings.autoDayNight;
+    if (this.gmapsEnabledCheckboxEl) {
+      this.gmapsEnabledCheckboxEl.checked = settings.googleMapsOverlayEnabled;
+    }
+    if (this.gmapsKeyInputEl) {
+      this.gmapsKeyInputEl.value = settings.googleMapsApiKeyOverride;
+    }
+  }
+
+  public setGoogleMapsStatus(message: string, attributionSuffix: string): void {
+    if (this.gmapsStatusEl) {
+      this.gmapsStatusEl.textContent = `Google Maps layer: ${message}`;
+    }
+    if (this.attributionEl && this.baseAttributionText) {
+      this.attributionEl.textContent = attributionSuffix
+        ? `${this.baseAttributionText} • ${attributionSuffix}`
+        : this.baseAttributionText;
+    }
   }
 
   public flashBellButton(): void {
@@ -399,8 +441,9 @@ export class M1Hud {
     totalTiles: number,
     districts: readonly GeraDistrictPin[],
   ): void {
+    this.baseAttributionText = `${attribution} • ${totalBuildings.toLocaleString()} buildings • ${totalRoads.toLocaleString()} roads • ${totalTiles} tiles (500 m)`;
     if (this.attributionEl) {
-      this.attributionEl.textContent = `${attribution} • ${totalBuildings.toLocaleString()} buildings • ${totalRoads.toLocaleString()} roads • ${totalTiles} tiles (500 m)`;
+      this.attributionEl.textContent = this.baseAttributionText;
     }
 
     if (this.landmarksContainer) {
@@ -433,7 +476,7 @@ export class M1Hud {
         `Sim ${status.simTimeFormatted} (${status.simSpeed}× • ${peakBadge}) • ` +
         `Active Trams: ${status.activeTramsCount}/${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
         `Elev: ${status.cameraGroundElevationNhn.toFixed(1)} m NHN • ` +
-        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (disp ${ts.totalDisposedCount}) • ` +
+        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (${ts.loadedLod2MeshCount} LoD2-3D • disp ${ts.totalDisposedCount}) • ` +
         `Cars: ${status.activeTrafficCars}`;
     }
 

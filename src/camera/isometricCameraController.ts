@@ -151,7 +151,11 @@ export class IsometricCameraController {
     const { rightInput, upInput } = this.readKeyboardPanInput();
 
     if (rightInput !== 0 || upInput !== 0) {
+      const wasFollowing = this.state.followTarget !== null;
       panCameraByInput(this.state, rightInput, upInput, clampedDt, this.config);
+      if (wasFollowing) {
+        this.emitSnapshot();
+      }
     }
 
     stepCameraSmoothing(this.state, clampedDt, this.config);
@@ -280,13 +284,21 @@ export class IsometricCameraController {
     this.isDragging = false;
   };
 
+  private activePointerId: number | null = null;
+
   private readonly handlePointerDown = (event: PointerEvent): void => {
-    // Support right-click, middle-click, or Shift+left-click drag panning.
-    if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
+    // Support left-click, middle-click, and right-click drag panning across the entire map.
+    if (event.button === 0 || event.button === 1 || event.button === 2) {
       this.isDragging = true;
+      this.activePointerId = event.pointerId;
       this.lastPointerX = event.clientX;
       this.lastPointerY = event.clientY;
       this.canvas.style.cursor = 'grabbing';
+      try {
+        this.canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore capture errors in synthetic test environments
+      }
     }
   };
 
@@ -297,17 +309,32 @@ export class IsometricCameraController {
 
     const dx = event.clientX - this.lastPointerX;
     const dy = event.clientY - this.lastPointerY;
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+      return;
+    }
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
 
+    const wasFollowing = this.state.followTarget !== null;
     const viewportHeight = Math.max(1, this.canvas.clientHeight);
     panCameraByScreenDrag(this.state, dx, dy, viewportHeight, this.config);
+    if (wasFollowing) {
+      this.emitSnapshot();
+    }
   };
 
   private readonly handlePointerUp = (): void => {
     if (this.isDragging) {
+      if (this.activePointerId !== null) {
+        try {
+          this.canvas.releasePointerCapture(this.activePointerId);
+        } catch {
+          // Ignore if already released
+        }
+        this.activePointerId = null;
+      }
       this.isDragging = false;
-      this.canvas.style.cursor = 'default';
+      this.canvas.style.cursor = 'grab';
     }
   };
 

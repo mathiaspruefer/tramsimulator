@@ -18,6 +18,7 @@ import {
 } from './gameModes/gameModeController';
 import { validateTileManifest } from './geoImport/tileManifestSchema';
 import { CityTileStreamer } from './rendering/cityTileStreamer';
+import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
@@ -111,9 +112,10 @@ async function bootstrapApp(): Promise<void> {
     tileStreamer?.setNightStreetlampsVisible(mode === 'night');
   });
 
+  // Allow dragging and panning across the entire municipal Gera map (not only inner track bounds)
   const cameraConfig: IsometricCameraConfig = {
     ...DEFAULT_CAMERA_CONFIG,
-    bounds: trackDataset.bounds ?? tileManifest.bounds,
+    bounds: tileManifest.bounds,
   };
 
   const cameraController = new IsometricCameraController(
@@ -130,6 +132,15 @@ async function bootstrapApp(): Promise<void> {
     (x, z) => elevationGrid.sampleLocalY(x, z),
   );
 
+  const googleMapsService = new GoogleMapsTileService((snap) => {
+    hud?.setGoogleMapsStatus(snap.message, snap.attributionText);
+    tileStreamer?.refreshSatelliteOverlays();
+  });
+
+  const getEffectiveGoogleMapsKey = (): string =>
+    userSettings.googleMapsApiKeyOverride.trim() ||
+    (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+
   const trafficSim = new RoadTrafficSimulation(userSettings.qualityPreset === 'balanced' ? 24 : 48);
   tileStreamer = new CityTileStreamer(
     scene,
@@ -138,6 +149,7 @@ async function bootstrapApp(): Promise<void> {
     trafficSim,
     elevationGrid,
     DEFAULT_TILE_STREAMING_CONFIG,
+    googleMapsService,
   );
   if (userSettings.qualityPreset === 'balanced') {
     tileStreamer.setQualityPreset('balanced', 0, 0);
@@ -242,6 +254,7 @@ async function bootstrapApp(): Promise<void> {
       tileStats: tileStreamer?.getStats() ?? {
         loadedLod3Count: 0,
         loadedLod2Count: 0,
+        loadedLod2MeshCount: 0,
         pendingFetchCount: 0,
         totalManifestTiles: 0,
         totalDisposedCount: 0,
@@ -461,6 +474,15 @@ async function bootstrapApp(): Promise<void> {
       bellAudio.setEnabled(userSettings.audioEnabled);
       const camSnap = cameraController.getSnapshot();
       tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
+      if (
+        partial.googleMapsOverlayEnabled !== undefined ||
+        partial.googleMapsApiKeyOverride !== undefined
+      ) {
+        void googleMapsService.configure(
+          userSettings.googleMapsOverlayEnabled,
+          getEffectiveGoogleMapsKey(),
+        );
+      }
       void saveStore.saveSettings(userSettings);
       hud?.showToast(`Settings saved (${userSettings.qualityPreset.toUpperCase()} quality)`);
     },
@@ -468,11 +490,15 @@ async function bootstrapApp(): Promise<void> {
 
   hud.syncSettingsInputs(userSettings);
   hud.setCityInfo(
-    `${tileManifest.attribution} • Elevation: Mapzen/Tilezen (EU-DEM/SRTM)`,
-    tileManifest.stats.totalBuildings,
+    `© GDI-Th TLBG LoD2 (CC BY 4.0) • ${tileManifest.attribution} • Elevation: Mapzen/Tilezen`,
+    tileManifest.lod2Stats?.totalLod2Buildings ?? tileManifest.stats.totalBuildings,
     tileManifest.stats.totalRoads,
     tileManifest.stats.tileCount,
     tileManifest.districts,
+  );
+  void googleMapsService.configure(
+    userSettings.googleMapsOverlayEnabled,
+    getEffectiveGoogleMapsKey(),
   );
   hud.updateCamera(cameraController.getSnapshot());
   hud.updateLighting(lightingController.getTargetMode());
@@ -650,6 +676,7 @@ async function bootstrapApp(): Promise<void> {
     metricsCollector.dispose();
     trafficRenderer.dispose();
     tileStreamer?.dispose();
+    googleMapsService.dispose();
     visualPool.dispose();
     trackRig.dispose();
     cameraController.dispose();

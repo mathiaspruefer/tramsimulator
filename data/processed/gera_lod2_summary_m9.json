@@ -1,0 +1,67 @@
+{
+  "generatedAtIso": "2026-12-18T12:11:45.813Z",
+  "sourceArchives": [
+    {
+      "filename": "LoD2_32_714_5636_2_TH.zip",
+      "bytes": 2110632,
+      "sha256": "17bcfb8101feeda649ebb5c2f5c7431925d14ad9030dc53fa358cb1343e5d3a0",
+      "buildingsParsed": 1977
+    },
+    {
+      "filename": "LoD2_32_714_5638_2_TH.zip",
+      "bytes": 2326814,
+      "sha256": "9e2dacf4947ab6587701dcecc83649cf7bccb125b0fd20b0630a5d9e0f78879e",
+      "buildingsParsed": 1693
+    },
+    {
+      "filename": "LoD2_32_714_5640_2_TH.zip",
+      "bytes": 2744965,
+      "sha256": "4ab156bc7465a1aa3411d9570053f6e246c9417b6869b97ec5b86ee996f4fb72",
+      "buildingsParsed": 2042
+    },
+    {
+      "filename": "LoD2_32_714_5642_2_TH.zip",
+      "bytes": 2343661,
+      "sha256": "ea976614f18711383774f7630134345f0754b3808e50754578584ce2e4a4bd9c",
+      "buildingsParsed": 1961
+    },
+    {
+      "filename": "LoD2_32_716_5636_2_TH.zip",
+      "bytes": 5028113,
+      "sha256": "d2f6f88416bc5d49c6cf5dfad446d46648cc5891cce69de087c760eec299e6c3",
+      "buildingsParsed": 4021
+    },
+    {
+      "filename": "LoD2_32_716_5638_2_TH.zip",
+      "bytes": 6519282,
+      "sha256": "68cee881074a1c6bf8d176b18625e8ce4fc04d68de77de1a58de7590385d0818",
+      "buildingsParsed": 4751
+    },
+    {
+      "filename": "LoD2_32_716_5640_2_TH.zip",
+      "bytes": 9582785,
+      "sha256": "f184dbd43d5733594e2cfa40a2087b14034a13bb777d7633be7892915b3b1480",
+      "buildingsParsed": 5897
+    },
+    {
+      "filename": "LoD2_32_716_5642_2_TH.zip",
+      "bytes": 4281023,
+      "sha256": "2e2d874979604856f9957cf3e8c1b8b150a258761542348abfd94bb96847c4d5",
+      "buildingsParsed": 4006
+    },
+    {
+      "filename": "LoD2_32_718_5642_2_TH.zip",
+      "bytes": 1454702,
+      "sha256": "7aa2ebe7871068598362f94d5f02363f2d9882994cadcd3c892133468222baaa",
+      "buildingsParsed": 1214
+    }
+  ],
+  "writtenTiles": 143,
+  "linkedManifestTiles": 143,
+  "totalBuildings": 27562,
+  "totalWallFaces": 235577,
+  "totalRoofFaces": 59951,
+  "totalTriangles": 662470,
+  "totalBytes": 25926190,
+  "geraArcadenZoneBuildings": 22
+}

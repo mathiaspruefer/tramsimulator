@@ -2,7 +2,7 @@
 
 This document tracks every external geographic, elevation, imagery, and public transport dataset considered or used in **Gera Tram Simulator** (hosted as a public static browser game).
 
-> **Status as of M8 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 + Peak Line 3 `Lusan/Brüte` (`[DS-003]`), official Gera municipal boundary + full urban Gera 500 m tile dataset (`[DS-004]`), and **real 3D Gera elevation topography (`[DS-005]`, Mapzen / Tilezen Terrarium Z12 AWS Open Data — EU-DEM & SRTM mosaic, `174.5 m–371.2 m NHN`)** are logged below.
+> **Status as of M9 (2026-12-18):** Verified OpenStreetMap central Gera extract (`[DS-001]`), central corridor verification (`[DS-002]`), complete Gera 1,000 mm tram network & bidirectional Lines 1–3 + Peak Line 3 `Lusan/Brüte` (`[DS-003]`), official Gera municipal boundary + full urban Gera 500 m tile dataset (`[DS-004]`), real 3D Gera elevation topography (`[DS-005]`), and **official Thuringia TLBG LoD2 3D CityGML building models (`[DS-006]`, `27,562` buildings including Gera Arcaden, Hauptbahnhof, Theater & St. Johanniskirche, `© GDI-Th` CC BY 4.0)** are logged below. Optional runtime Google Maps Map Tiles API (`satellite`, `© Google`) is supported via local `.env.local` or IndexedDB settings with zero stored imagery or committed secrets.
 
 ---
 
@@ -129,6 +129,15 @@ This document tracks every external geographic, elevation, imagery, and public t
 - **Verified Relief Spot-Checks:** White Elster valley at Untermhaus `189.6 m NHN` (`-9.0 m`), Central Gera `198.6 m NHN` (`0.0 m`), Zwötzen `205.7 m NHN` (`+7.1 m`), Bieblach-Ost `218.2 m NHN` (`+19.6 m`), Lusan/Brüte `233.3 m NHN` (`+34.7 m`), Lusan/Zeulsdorf `239.2 m NHN` (`+40.6 m`); full Gera municipal range `174.5 m`–`371.2 m NHN`.
 - **License & Attribution:** AWS Open Data Registry (free to use, modify, and redistribute statically for €0 with attribution: `Elevation: Mapzen / Tilezen Terrain Tiles (AWS Open Data Registry — EU-DEM & SRTM)`, surfaced in HUD footer & Credits modal).
 - **Modifications Made:** Decoded Terrarium RGB PNGs via pure Node.js (`tools/buildGeraElevationGrid.mjs`, zero external dependencies), bilinearly sampled onto Gera's `125 m` `EPSG:25832` local meter grid, and quantized to decimeter offsets relative to `198.6 m NHN`.
+
+### [DS-006] Official Thuringia TLBG LoD2 3D CityGML Building Models — Gera (Milestone M9)
+- **Provider:** Thüringer Landesamt für Bodenmanagement und Geoinformation (TLBG) / Geoportal Thüringen (GDI-Th).
+- **Source Files (local gitignored `external sources/`):** 9 official `2 km × 2 km` CityGML LoD2 archives (`LoD2_32_714_5636_2_TH.zip` through `LoD2_32_718_5642_2_TH.zip`, `36.4 MB` compressed; delivery/freshness `2026-02-19`, per-archive SHA-256 checksums recorded in `data/processed/gera_lod2_summary_m9.json`).
+- **Source CRS -> Target CRS:** Native `ETRS89_UTM32 * DE_DHHN2016_NH` (`EPSG:25832` Easting/Northing + `DHHN2016` height) -> shifted directly to `GERA_LOCAL_ORIGIN (E=716600 m, N=5641000 m)` with ground heights aligned flush to Gera's M8 contoured terrain mesh and `-2.2 m` hillside foundation skirts.
+- **Local Processed / Static Web Paths:** `143` static `500 m × 500 m` LoD2 geometry tiles under `public/data/lod2/lod2_<tx>_<tz>.json` (`24.73 MB` total, avg `177.1 kB/tile`, linked via `lod2Url` in `public/data/gera_tile_manifest.json`), summary in `data/processed/gera_lod2_summary_m9.json`.
+- **Coverage & Highlights:** `27,562` authentic 3D LoD2 buildings (`235,577` wall faces, `59,951` pitched/gable/hipped/flat roof faces, `662,470` triangles) covering Central Gera (**Gera Arcaden**, Hauptbahnhof, Theater Gera, St. Johanniskirche, Markt), Untermhaus, Debschwitz, Zwötzen, Lusan, Zeulsdorf, Tinz, and Bieblach-Ost. Outer rural tiles beyond the 9 LoD2 blocks seamlessly retain OSM buildings (`[DS-004]`).
+- **License & Attribution:** Creative Commons Attribution 4.0 International (**CC BY 4.0**) — required attribution `© GDI-Th / TLBG Thüringen (CC BY 4.0)` displayed continuously in the HUD and Credits modal.
+- **Modifications Made:** Parsed CityGML XML directly from ZIP streams via `tools/buildGeraLod2Tiles.mjs` (zero external dependencies), classified ALKIS `<bldg:function>` and `<bldg:roofType>` codes into wall/roof materials, triangulated arbitrary 3D planar roof & wall faces, quantized coordinates to decimeters relative to tile origins, and partitioned into Gera's `500 m` streaming grid.
 - **Modifications Made:** Deduplicated ways across strips via `tools/buildGeraCityTiles.mjs`, reprojected to local Gera meters, partitioned into `500 m × 500 m` tiles, generated coarse `LOD 1` silhouette blocks, and snapped district navigation pins to verified tram termini.
 
 When acquiring any additional dataset in M7+, record it using this template:

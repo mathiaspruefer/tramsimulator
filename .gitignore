@@ -16,6 +16,7 @@ pnpm-debug.log*
 # --- Raw downloaded geographic datasets (preserved locally, excluded from Git) ---
 data/raw/*
 !data/raw/README.md
+external sources/
 
 # --- Python / GIS offline tooling caches ---
 __pycache__/

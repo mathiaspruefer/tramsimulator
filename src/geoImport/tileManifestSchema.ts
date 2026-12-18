@@ -25,6 +25,8 @@ export interface TileManifestEntry {
   readonly roadCount: number;
   readonly areaCount: number;
   readonly waterwayCount: number;
+  readonly lod2Url?: string;
+  readonly lod2BuildingCount?: number;
   readonly lod1Blocks: readonly Lod1BlockSummary[];
 }
 
@@ -51,6 +53,13 @@ export interface GeraTileManifest {
     readonly totalWaterways: number;
     readonly totalTileBytes: number;
     readonly boundarySegments: number;
+  };
+  readonly lod2Stats?: {
+    readonly source: string;
+    readonly lod2TileCount: number;
+    readonly totalLod2Buildings: number;
+    readonly totalLod2Triangles: number;
+    readonly totalLod2Bytes: number;
   };
   readonly districts: readonly GeraDistrictPin[];
   readonly municipalBoundary: readonly (readonly number[])[];
