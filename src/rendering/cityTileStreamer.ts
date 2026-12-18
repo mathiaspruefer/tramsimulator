@@ -392,6 +392,8 @@ export class CityTileStreamer {
   private readonly treeCanopyMesh: Mesh;
   private readonly streetlampPoolMesh: Mesh;
   private readonly streetlampPoolMat: StandardMaterial;
+  private readonly groundMesh: Mesh;
+  private suppressedTileKeys = new Set<string>();
 
   private activeConfig: TileStreamingConfig;
   private groundImageryMode: GroundImageryMode = 'ortho';
@@ -431,6 +433,7 @@ export class CityTileStreamer {
     groundMat.specularColor = new Color3(0.03, 0.03, 0.03);
     this.sharedMaterials.push(groundMat);
     const ground = buildGeraTerrainMesh(scene, elevationGrid, groundMat);
+    this.groundMesh = ground;
     this.staticMeshes.push(ground);
 
     // 2. Official Gera municipal boundary cartographic ribbon (AGS 16052000), draped on terrain
@@ -566,6 +569,35 @@ export class CityTileStreamer {
 
   public setNightStreetlampsVisible(isNight: boolean): void {
     this.streetlampPoolMesh.isVisible = isNight && this.streetlampPoolMesh.thinInstanceCount > 0;
+  }
+
+  /**
+   * Temporarily suppresses LoD2/OSM/DOP20 visuals on specific 500 m tiles (used when
+   * overlaying the Google Photorealistic 3D Tiles central-Gera test patch) and lowers the
+   * coarse DEM terrain plane slightly so it never pokes through photogrammetry streets.
+   */
+  public setSuppressedTileKeys(keys: readonly string[]): void {
+    this.suppressedTileKeys = new Set(keys);
+    this.groundMesh.unfreezeWorldMatrix();
+    this.groundMesh.position.y = this.suppressedTileKeys.size > 0 ? -12.0 : 0;
+    this.groundMesh.computeWorldMatrix(true);
+    this.groundMesh.freezeWorldMatrix();
+    for (const tile of this.loadedTiles.values()) {
+      this.applyTileSuppression(tile);
+    }
+  }
+
+  private applyTileSuppression(tile: LoadedTileVisual): void {
+    const visible = !this.suppressedTileKeys.has(tile.key);
+    for (const m of tile.meshes) {
+      m.isVisible = visible;
+    }
+    if (tile.orthoPatch) {
+      tile.orthoPatch.mesh.isVisible = visible;
+    }
+    if (tile.satellitePatch) {
+      tile.satellitePatch.mesh.isVisible = visible;
+    }
   }
 
   public setQualityPreset(preset: QualityPreset, camX: number, camZ: number): void {
@@ -757,6 +789,7 @@ export class CityTileStreamer {
       }
 
       this.loadedTiles.set(key, visual);
+      this.applyTileSuppression(visual);
       if (
         targetLod === 3 &&
         this.groundImageryMode === 'google_live' &&
@@ -784,6 +817,7 @@ export class CityTileStreamer {
     const useOrtho = this.shouldShowOrthoForTile(tile);
     tile.meshes = this.buildTileMeshes(tile.data, nextLod, tile.lod2Data, useOrtho);
     tile.lod = nextLod;
+    this.applyTileSuppression(tile);
 
     if (nextLod === 3 && !tile.hasTrafficRegistered) {
       this.trafficSim.addTileRoads(tile.key, extractTrafficRoadsFromTile(tile.data));

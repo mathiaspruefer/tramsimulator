@@ -20,6 +20,11 @@ import { validateTileManifest } from './geoImport/tileManifestSchema';
 import { createCatenaryRenderer } from './rendering/catenaryRenderer';
 import { CityTileStreamer } from './rendering/cityTileStreamer';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
+import {
+  GOOGLE_3D_PATCH_CENTER_LOCAL,
+  GOOGLE_3D_SUPPRESSED_TILE_KEYS,
+  GooglePhotorealistic3dPatch,
+} from './rendering/googlePhotorealistic3dTiles';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
@@ -181,6 +186,36 @@ async function bootstrapApp(): Promise<void> {
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
   const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController);
+  const google3dPatch = new GooglePhotorealistic3dPatch(
+    scene,
+    elevationGrid,
+    trackGraph,
+    (st) => {
+      hud?.setGoogle3dPatchState(st.active, st.loading, st.attribution);
+      tileStreamer?.setSuppressedTileKeys(st.active ? GOOGLE_3D_SUPPRESSED_TILE_KEYS : []);
+      hud?.showToast(st.message);
+    },
+  );
+  google3dPatch.setNightBlend(lightingController.getNightBlend());
+
+  const toggleGoogle3dPatch = (): void => {
+    const nextActive = !google3dPatch.isActive();
+    const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+    google3dPatch.setActive(nextActive, getEffectiveGoogleMapsKey(), envKey);
+    if (nextActive && google3dPatch.isActive()) {
+      followTramEnabled = false;
+      cameraController.setFollowTarget(null);
+      cameraController.focusOnPosition(
+        GOOGLE_3D_PATCH_CENTER_LOCAL.x,
+        GOOGLE_3D_PATCH_CENTER_LOCAL.z,
+      );
+      cameraController.setZoomPreset(1);
+      tileStreamer?.setSuppressedTileKeys(GOOGLE_3D_SUPPRESSED_TILE_KEYS);
+      pushTramHud();
+    } else {
+      tileStreamer?.setSuppressedTileKeys([]);
+    }
+  };
 
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
@@ -517,6 +552,7 @@ async function bootstrapApp(): Promise<void> {
       }
       pushTramHud();
     },
+    onToggleGoogle3dPatch: toggleGoogle3dPatch,
     onSaveGame: () => void handleSaveGame(),
     onLoadGame: () => void handleLoadGame(),
     onDeleteSave: () => void handleDeleteSave(),
@@ -577,6 +613,9 @@ async function bootstrapApp(): Promise<void> {
     switch (event.code) {
       case 'KeyN':
         lightingController.toggle();
+        break;
+      case 'KeyP':
+        toggleGoogle3dPatch();
         break;
       case 'KeyL':
         hud?.toggleTimetableModal();
@@ -699,6 +738,7 @@ async function bootstrapApp(): Promise<void> {
 
     trafficRenderer.syncCars(trafficSim.cars);
     lightingController.update(realDtSeconds);
+    google3dPatch.setNightBlend(lightingController.getNightBlend());
     scene.render();
 
     telemetryAccumulatorSeconds += realDtSeconds;
@@ -725,6 +765,7 @@ async function bootstrapApp(): Promise<void> {
     metricsCollector.dispose();
     trafficRenderer.dispose();
     tileStreamer?.dispose();
+    google3dPatch.dispose();
     googleMapsService.dispose();
     visualPool.dispose();
     heroLandmarksRig.dispose();

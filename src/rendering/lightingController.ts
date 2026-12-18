@@ -61,6 +61,10 @@ export class LightingController {
     return this.state.targetMode;
   }
 
+  public getNightBlend(): number {
+    return this.state.nightBlend;
+  }
+
   public toggle(): LightingMode {
     const next = toggleLightingMode(this.state);
     this.onModeChange?.(next);
