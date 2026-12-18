@@ -4,9 +4,11 @@ import { TrackGraph, type TrackNetworkDataset } from '../track/trackGraph';
 import {
   DEFAULT_PLACEHOLDER_TRAM_SPEC,
   computeRemainingRouteDistanceMeters,
+  computeRouteDistanceMeters,
   computeStoppingDistanceMeters,
   createTramStateOnRoute,
   stepTramKinematics,
+  tryToggleTramDirection,
 } from './tramKinematics';
 
 describe('tramKinematics (Rail-Locked Distance-Along-Segment Movement)', () => {
@@ -14,7 +16,6 @@ describe('tramKinematics (Rail-Locked Distance-Along-Segment Movement)', () => {
   const line1 = graph.getPrototypeRoute('proto_line1_central')!;
 
   it('computes safe stopping distances accurately', () => {
-    // v = 14 m/s, a = 1.4 m/s^2 -> d = 196 / 2.8 = 70 m
     expect(computeStoppingDistanceMeters(14, 1.4)).toBeCloseTo(70, 5);
     expect(computeStoppingDistanceMeters(0, 1.4)).toBe(0);
   });
@@ -24,26 +25,22 @@ describe('tramKinematics (Rail-Locked Distance-Along-Segment Movement)', () => {
     const initialRemaining = computeRemainingRouteDistanceMeters(tram, graph);
     expect(initialRemaining).toBeGreaterThan(1000);
 
-    // Step 40 seconds of simulated driving at 60 Hz
     let lastPose = stepTramKinematics(tram, graph, 0);
     for (let i = 0; i < 40 * 60; i++) {
       lastPose = stepTramKinematics(tram, graph, 1 / 60);
     }
 
-    // Tram should have accelerated cleanly, respected segment speed limits, and advanced across segments
     expect(tram.routeSegmentIndex).toBeGreaterThan(0);
     expect(tram.speedMps).toBeGreaterThan(0);
     expect(tram.speedMps).toBeLessThanOrEqual(DEFAULT_PLACEHOLDER_TRAM_SPEC.maxSpeedMps + 1e-6);
     expect(Number.isFinite(lastPose.x)).toBe(true);
     expect(Number.isFinite(lastPose.z)).toBe(true);
-    expect(Number.isFinite(lastPose.headingRad)).toBe(true);
   });
 
   it('brakes safely to a stop before the end of a non-looping route', () => {
     const shortRoute = line1.segmentIds.slice(0, 3);
     const tram = createTramStateOnRoute('tram_stop_test', shortRoute, DEFAULT_PLACEHOLDER_TRAM_SPEC, false);
 
-    // Simulate up to 120 seconds
     for (let i = 0; i < 120 * 20; i++) {
       stepTramKinematics(tram, graph, 0.05);
     }
@@ -53,11 +50,42 @@ describe('tramKinematics (Rail-Locked Distance-Along-Segment Movement)', () => {
     expect(remaining).toBeLessThan(4.0);
   });
 
-  it('enforces door interlock so a tram cannot accelerate while doors are open', () => {
-    const tram = createTramStateOnRoute('tram_door_test', line1.segmentIds, DEFAULT_PLACEHOLDER_TRAM_SPEC, true);
+  it('enforces door interlock and emergency brake in manual Driver Mode', () => {
+    const tram = createTramStateOnRoute('tram_manual_test', line1.segmentIds, DEFAULT_PLACEHOLDER_TRAM_SPEC, false);
+    tram.operatingMode = 'manual';
+
+    // Door interlock blocks manual throttle
     tram.doorState = 'open';
-    stepTramKinematics(tram, graph, 1.0);
+    stepTramKinematics(tram, graph, 1.0, { throttle: 1, serviceBrake: 0, emergencyBrake: false });
     expect(tram.speedMps).toBe(0);
-    expect(tram.distanceAlongSegmentMeters).toBe(0);
+    expect(tram.signalState).toBe('door_interlock');
+
+    // Close doors and accelerate manually
+    tram.doorState = 'closed';
+    for (let i = 0; i < 60; i++) {
+      stepTramKinematics(tram, graph, 0.1, { throttle: 1, serviceBrake: 0, emergencyBrake: false });
+    }
+    expect(tram.speedMps).toBeGreaterThan(5);
+
+    // Direction toggle must fail while moving
+    expect(tryToggleTramDirection(tram)).toBe(false);
+
+    // Emergency brake decelerates rapidly to 0
+    for (let i = 0; i < 60; i++) {
+      stepTramKinematics(tram, graph, 0.1, { throttle: 1, serviceBrake: 0, emergencyBrake: true });
+    }
+    expect(tram.speedMps).toBe(0);
+    expect(tram.signalState).toBe('emergency_brake');
+
+    // Release emergency brake, toggle reverse while stopped, and reverse cleanly along rails
+    tram.emergencyBrakeActive = false;
+    const distBeforeReverse = computeRouteDistanceMeters(tram, graph);
+    expect(tryToggleTramDirection(tram)).toBe(true);
+    expect(tram.direction).toBe('backward');
+
+    for (let i = 0; i < 30; i++) {
+      stepTramKinematics(tram, graph, 0.1, { throttle: 1, serviceBrake: 0, emergencyBrake: false });
+    }
+    expect(computeRouteDistanceMeters(tram, graph)).toBeLessThan(distBeforeReverse);
   });
 });

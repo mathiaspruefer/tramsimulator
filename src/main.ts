@@ -1,9 +1,21 @@
 import './style.css';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
+import { TramBellAudio } from './audio/tramBellAudio';
 import { IsometricCameraController } from './camera/isometricCameraController';
 import { DEFAULT_CAMERA_CONFIG, type IsometricCameraConfig } from './camera/isometricCameraState';
 import { DEFAULT_RUNTIME_CONFIG, selectRenderBackend } from './core/engineConfig';
+import {
+  createInitialGameModeState,
+  getManualDriveInput,
+  setActiveGameMode,
+  setManualServiceBrake,
+  setManualThrottle,
+  toggleEmergencyBrake,
+  toggleGameMode,
+  tryToggleDriverDirection,
+  tryToggleManualDoors,
+} from './gameModes/gameModeController';
 import { validateCityDistrictDataset } from './geoImport/cityDataSchema';
 import { createGeraCityRenderer } from './rendering/geraCityRenderer';
 import { LightingController } from './rendering/lightingController';
@@ -18,6 +30,11 @@ import {
   toggleSimulationPaused,
 } from './simulation/simulationClock';
 import { TrackGraph, type TrackNetworkDataset } from './track/trackGraph';
+import {
+  createPrototypeTrip,
+  getTripStatusSnapshot,
+  updatePrototypeTrip,
+} from './transit/prototypeTripController';
 import { M1Hud } from './ui/m1Hud';
 import {
   DEFAULT_PLACEHOLDER_TRAM_SPEC,
@@ -26,13 +43,12 @@ import {
 } from './vehicles/tramKinematics';
 import { loadTramVisualInstance } from './vehicles/tramVisualController';
 
-async function bootstrapM3App(): Promise<void> {
+async function bootstrapM4App(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
   }
 
-  // Load verified central Gera M2 city dataset and M3 track network dataset in parallel
   const [cityRes, trackRes] = await Promise.all([
     fetch('./data/central_gera_m2.json'),
     fetch('./data/central_gera_tracks_m3.json'),
@@ -107,14 +123,25 @@ async function bootstrapM3App(): Promise<void> {
     new Set(line1Route.segmentIds),
   );
 
-  // Spawn first functional Blender .glb placeholder tram on verified Line 1 central corridor
-  const simClock = createSimulationClock(8 * 3600 + 15 * 60);
+  // Shared live simulation state powering both Network Management Mode and Driver Mode
+  const startTimeSec = 8 * 3600 + 15 * 60;
+  const simClock = createSimulationClock(startTimeSec);
   const tramState = createTramStateOnRoute(
     'tram_line1_proto_01',
     line1Route.segmentIds,
     DEFAULT_PLACEHOLDER_TRAM_SPEC,
     true,
   );
+  const prototypeTrip = createPrototypeTrip(
+    'trip_line1_proto_01',
+    line1Route,
+    trackGraph,
+    startTimeSec,
+    true,
+  );
+  const modeState = createInitialGameModeState('network');
+  const bellAudio = new TramBellAudio();
+
   const initialPose = stepTramKinematics(tramState, trackGraph, 0);
 
   const tramVisual = await loadTramVisualInstance(
@@ -130,15 +157,29 @@ async function bootstrapM3App(): Promise<void> {
   const metricsCollector = new RenderMetricsCollector(engine, scene);
 
   const pushTramHud = (): void => {
+    const activeSeg = trackGraph.getSegment(tramState.segmentId);
+    const speedLimitMps = Math.min(
+      tramState.spec.maxSpeedMps,
+      activeSeg?.maxSpeedMps ?? tramState.spec.maxSpeedMps,
+    );
     hud?.updateTramStatus({
+      activeMode: modeState.activeMode,
       lineNumber: line1Route.lineNumber,
       speedKmh: tramState.speedMps * 3.6,
-      segmentId: tramState.segmentId,
-      segmentIndex: tramState.routeSegmentIndex,
-      totalSegments: tramState.routeSegmentIds.length,
+      speedLimitKmh: speedLimitMps * 3.6,
+      throttleActive: modeState.manualThrottle > 0,
+      brakeActive: modeState.manualServiceBrake > 0,
+      emergencyBrakeActive: tramState.emergencyBrakeActive || modeState.manualEmergencyBrake,
+      direction: tramState.direction,
+      doorState: tramState.doorState,
+      activeDoorSide: tramState.activeDoorSide,
+      signalState: tramState.signalState,
+      passengerCount: tramState.passengerCount,
+      passengerCapacity: tramState.spec.passengerCapacity,
       simTimeFormatted: formatTimeOfDay(simClock.timeOfDaySeconds),
       simSpeed: getEffectiveSpeedMultiplier(simClock),
       isFollowingTram: followTramEnabled,
+      trip: getTripStatusSnapshot(prototypeTrip, tramState, trackGraph),
     });
   };
 
@@ -148,6 +189,11 @@ async function bootstrapM3App(): Promise<void> {
       cameraController.setFollowTarget(null);
     }
     pushTramHud();
+  };
+
+  const triggerBell = (): void => {
+    modeState.bellRingCount++;
+    bellAudio.ring();
   };
 
   hud = new M1Hud({
@@ -165,11 +211,44 @@ async function bootstrapM3App(): Promise<void> {
       cameraController.focusOnPosition(landmark.x, landmark.z);
       pushTramHud();
     },
+    onFocusStop: (x, z) => {
+      followTramEnabled = false;
+      cameraController.focusOnPosition(x, z);
+      pushTramHud();
+    },
     onToggleFollowTram: toggleFollowTram,
     onSetSimSpeed: (speed) => {
       setSimulationSpeed(simClock, speed);
       pushTramHud();
     },
+    onSetGameMode: (nextMode) => {
+      setActiveGameMode(modeState, nextMode, tramState, prototypeTrip);
+      if (nextMode === 'driver') {
+        followTramEnabled = true;
+      }
+      pushTramHud();
+    },
+    onDriverThrottleToggle: () => {
+      setManualThrottle(modeState, modeState.manualThrottle > 0 ? 0 : 1);
+      pushTramHud();
+    },
+    onDriverBrakeToggle: () => {
+      setManualServiceBrake(modeState, modeState.manualServiceBrake > 0 ? 0 : 1);
+      pushTramHud();
+    },
+    onDriverEmergencyBrake: () => {
+      toggleEmergencyBrake(modeState, tramState);
+      pushTramHud();
+    },
+    onDriverToggleDoors: () => {
+      tryToggleManualDoors(tramState);
+      pushTramHud();
+    },
+    onDriverToggleDirection: () => {
+      tryToggleDriverDirection(tramState);
+      pushTramHud();
+    },
+    onDriverBell: triggerBell,
   });
 
   hud.setDistrictInfo(
@@ -183,23 +262,87 @@ async function bootstrapM3App(): Promise<void> {
   pushTramHud();
 
   const handleGlobalKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat) {
-      return;
-    }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
       return;
     }
-    if (event.code === 'KeyN') {
-      lightingController.toggle();
-    } else if (event.code === 'KeyF') {
-      toggleFollowTram();
-    } else if (event.code === 'Space') {
-      event.preventDefault();
-      toggleSimulationPaused(simClock);
+
+    if (event.code === 'KeyT' && modeState.activeMode === 'driver') {
+      setManualThrottle(modeState, 1);
+      pushTramHud();
+      return;
+    }
+    if (event.code === 'KeyG' && modeState.activeMode === 'driver') {
+      setManualServiceBrake(modeState, 1);
+      pushTramHud();
+      return;
+    }
+
+    if (event.repeat) {
+      return;
+    }
+
+    switch (event.code) {
+      case 'KeyN':
+        lightingController.toggle();
+        break;
+      case 'KeyF':
+        toggleFollowTram();
+        break;
+      case 'Space':
+        event.preventDefault();
+        toggleSimulationPaused(simClock);
+        pushTramHud();
+        break;
+      case 'KeyM': {
+        const next = toggleGameMode(modeState, tramState, prototypeTrip);
+        if (next === 'driver') {
+          followTramEnabled = true;
+        }
+        pushTramHud();
+        break;
+      }
+      case 'KeyB':
+        if (modeState.activeMode === 'driver') {
+          toggleEmergencyBrake(modeState, tramState);
+          pushTramHud();
+        }
+        break;
+      case 'KeyO':
+        if (modeState.activeMode === 'driver') {
+          tryToggleManualDoors(tramState);
+          pushTramHud();
+        }
+        break;
+      case 'KeyV':
+        if (modeState.activeMode === 'driver') {
+          tryToggleDriverDirection(tramState);
+          pushTramHud();
+        }
+        break;
+      case 'KeyH':
+        triggerBell();
+        hud?.flashBellButton();
+        break;
+      default:
+        break;
+    }
+  };
+
+  const handleGlobalKeyUp = (event: KeyboardEvent): void => {
+    if (modeState.activeMode !== 'driver') {
+      return;
+    }
+    if (event.code === 'KeyT') {
+      setManualThrottle(modeState, 0);
+      pushTramHud();
+    } else if (event.code === 'KeyG') {
+      setManualServiceBrake(modeState, 0);
       pushTramHud();
     }
   };
+
   window.addEventListener('keydown', handleGlobalKeyDown);
+  window.addEventListener('keyup', handleGlobalKeyUp);
 
   let telemetryAccumulatorSeconds = 0;
 
@@ -207,7 +350,17 @@ async function bootstrapM3App(): Promise<void> {
     const realDtSeconds = Math.min(0.1, engine.getDeltaTime() / 1000);
     const simDtSeconds = advanceSimulationClock(simClock, realDtSeconds);
 
-    const pose = stepTramKinematics(tramState, trackGraph, simDtSeconds);
+    updatePrototypeTrip(
+      prototypeTrip,
+      tramState,
+      trackGraph,
+      simClock.timeOfDaySeconds,
+      simDtSeconds,
+    );
+
+    const manualInput =
+      modeState.activeMode === 'driver' ? getManualDriveInput(modeState) : undefined;
+    const pose = stepTramKinematics(tramState, trackGraph, simDtSeconds, manualInput);
     tramVisual.setPose(pose);
 
     if (followTramEnabled) {
@@ -236,6 +389,8 @@ async function bootstrapM3App(): Promise<void> {
   window.addEventListener('beforeunload', () => {
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', handleGlobalKeyDown);
+    window.removeEventListener('keyup', handleGlobalKeyUp);
+    bellAudio.dispose();
     hud?.dispose();
     metricsCollector.dispose();
     tramVisual.dispose();
@@ -248,11 +403,11 @@ async function bootstrapM3App(): Promise<void> {
   });
 }
 
-bootstrapM3App().catch((error) => {
+bootstrapM4App().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   const telemetryEl = document.getElementById('hud-telemetry');
   if (telemetryEl) {
     telemetryEl.textContent = `Initialization error: ${message}`;
   }
-  console.error('[GeraTramSimulator] M3 bootstrap failed:', error);
+  console.error('[GeraTramSimulator] M4 bootstrap failed:', error);
 });

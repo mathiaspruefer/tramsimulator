@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — M3 Central Gera Tracks & Tram</title>
+    <title>Gera Tram Simulator — M4 Playable Vertical Slice</title>
   </head>
   <body>
     <div id="app">
@@ -12,17 +12,74 @@
       <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
         <div class="hud-header-row">
           <span class="hud-title">Gera Tram Simulator</span>
-          <span class="hud-badge">M3 • 1,000 mm Tracks & Placeholder Tram</span>
+          <span class="hud-badge">M4 • Central Gera Vertical Slice</span>
         </div>
-        <div id="hud-telemetry" class="hud-meta">Loading Central Gera city & track graph...</div>
-        <div id="hud-tram-status" class="hud-tram-status">Initializing Line 1 Prototype Tram...</div>
+        <div id="hud-telemetry" class="hud-meta">Loading Central Gera vertical slice...</div>
+        <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Line 1 [Prototype Schedule]</div>
         <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
       </header>
 
-      <nav id="hud-landmarks-panel" class="hud-panel" aria-label="Central Gera Landmarks">
-        <div class="control-label">Central Gera Landmarks</div>
-        <div id="hud-landmarks" class="landmarks-row"></div>
-      </nav>
+      <aside id="hud-mode-panel" class="hud-panel" aria-label="Game Modes: Network Management and Driver Controls">
+        <div class="mode-tabs">
+          <button id="btn-mode-network" class="hud-btn is-active" type="button" title="Network Management Mode (M)">Network Mode (M)</button>
+          <button id="btn-mode-driver" class="hud-btn" type="button" title="Manual Driver Mode (M)">Driver Mode (M)</button>
+        </div>
+
+        <div id="panel-network-view" class="mode-section">
+          <div class="section-heading">Active Fleet (Line 1 Prototype)</div>
+          <div id="net-fleet-summary" class="fleet-card">Initializing Line 1 service...</div>
+          <button id="btn-net-take-control" class="hud-btn full-width-btn" type="button">Take Manual Control (Driver Mode)</button>
+
+          <div class="section-heading">Verified Line 1 Central Stops</div>
+          <div id="net-stop-list" class="stop-list"></div>
+
+          <div class="section-heading">Central Gera Landmarks</div>
+          <div id="hud-landmarks" class="landmarks-row"></div>
+        </div>
+
+        <div id="panel-driver-view" class="mode-section" hidden>
+          <div class="cab-speed-row">
+            <span id="drv-speed" class="cab-speed-value">0.0 km/h</span>
+            <span id="drv-limit" class="cab-limit-badge">Limit 40 km/h</span>
+          </div>
+
+          <div class="cab-grid">
+            <div class="cab-cell">
+              <span class="cab-label">Next Stop</span>
+              <span id="drv-next-stop" class="cab-val">—</span>
+            </div>
+            <div class="cab-cell">
+              <span class="cab-label">Signal</span>
+              <span id="drv-signal" class="cab-val">CLEAR</span>
+            </div>
+            <div class="cab-cell">
+              <span class="cab-label">Doors</span>
+              <span id="drv-doors" class="cab-val">CLOSED</span>
+            </div>
+            <div class="cab-cell">
+              <span class="cab-label">Passengers</span>
+              <span id="drv-passengers" class="cab-val">0 / 145</span>
+            </div>
+            <div class="cab-cell">
+              <span class="cab-label">Schedule</span>
+              <span id="drv-delay" class="cab-val">On time</span>
+            </div>
+            <div class="cab-cell">
+              <span class="cab-label">Direction</span>
+              <span id="drv-dir" class="cab-val">FWD</span>
+            </div>
+          </div>
+
+          <div class="driver-controls-grid">
+            <button id="btn-drv-throttle" class="hud-btn" type="button" title="Accelerate / Throttle (T)">Throttle (T)</button>
+            <button id="btn-drv-brake" class="hud-btn" type="button" title="Service Brake (G)">Service Brake (G)</button>
+            <button id="btn-drv-ebrake" class="hud-btn btn-danger" type="button" title="Emergency Brake (B)">E-Brake (B)</button>
+            <button id="btn-drv-doors" class="hud-btn" type="button" title="Open / Close Doors when stopped (O)">Open Doors (O)</button>
+            <button id="btn-drv-bell" class="hud-btn" type="button" title="Ring Warning Bell (H)">Bell (H)</button>
+            <button id="btn-drv-dir" class="hud-btn" type="button" title="Toggle Forward / Reverse when stopped (V)">Dir: FWD (V)</button>
+          </div>
+        </div>
+      </aside>
 
       <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, and Simulation Controls">
         <div class="control-group">
@@ -44,25 +101,25 @@
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <span class="control-label">Tram & Sim</span>
-          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Prototype Tram (F)">Following Tram (F)</button>
+          <span class="control-label">Sim</span>
+          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Tram (F)">Following Tram (F)</button>
           <button id="btn-sim-0" class="hud-btn" type="button" title="Pause Simulation (Space)">❚❚</button>
           <button id="btn-sim-1" class="hud-btn is-active" type="button" title="1x Simulation Speed">1×</button>
           <button id="btn-sim-2" class="hud-btn" type="button" title="2x Simulation Speed">2×</button>
           <button id="btn-sim-5" class="hud-btn" type="button" title="5x Simulation Speed">5×</button>
+          <button id="btn-sim-10" class="hud-btn" type="button" title="10x Simulation Speed">10×</button>
         </div>
 
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <span class="control-label">Lighting</span>
           <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day Mode (N)</button>
           <button id="btn-reset" class="hud-btn" type="button" title="Reset Camera (R)">Reset (R)</button>
         </div>
 
         <div class="control-footer">
           <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
-          <span class="hud-hint">WASD / Right-Drag: Pan • F: Follow Tram • Space: Pause • N: Day/Night</span>
+          <span class="hud-hint">M: Driver/Network • T/G/B: Drive • O: Doors • H: Bell • WASD: Pan</span>
         </div>
       </section>
     </div>

@@ -7,6 +7,21 @@ import {
 
 export type TramOperatingMode = 'automatic' | 'manual' | 'stopped' | 'disabled';
 export type TramDoorState = 'closed' | 'opening' | 'open' | 'closing';
+export type TramSignalState =
+  | 'clear'
+  | 'stop_approaching'
+  | 'door_interlock'
+  | 'emergency_brake'
+  | 'terminus_stop';
+
+export interface ManualDriveInput {
+  /** 0..1 manual traction lever */
+  readonly throttle: number;
+  /** 0..1 service brake lever */
+  readonly serviceBrake: number;
+  /** Latched emergency brake */
+  readonly emergencyBrake: boolean;
+}
 
 export interface TramVehicleSpec {
   readonly id: string;
@@ -31,6 +46,9 @@ export interface TramVehicleState {
   targetSpeedMps: number;
   operatingMode: TramOperatingMode;
   doorState: TramDoorState;
+  activeDoorSide: 'right' | 'left' | 'both' | null;
+  signalState: TramSignalState;
+  emergencyBrakeActive: boolean;
   passengerCount: number;
   loopRoute: boolean;
 }
@@ -71,7 +89,10 @@ export function createTramStateOnRoute(
     targetSpeedMps: spec.maxSpeedMps,
     operatingMode: 'automatic',
     doorState: 'closed',
-    passengerCount: 0,
+    activeDoorSide: null,
+    signalState: 'clear',
+    emergencyBrakeActive: false,
+    passengerCount: 18,
     loopRoute,
   };
 }
@@ -87,6 +108,21 @@ export function computeStoppingDistanceMeters(speedMps: number, decelerationMps2
     throw new RangeError('decelerationMps2 must be positive.');
   }
   return (speedMps * speedMps) / (2 * decelerationMps2);
+}
+
+/**
+ * Computes cumulative distance in meters from the start of routeSegmentIds[0]
+ * to the tram's current rail position.
+ */
+export function computeRouteDistanceMeters(tram: TramVehicleState, graph: TrackGraph): number {
+  let dist = 0;
+  for (let i = 0; i < tram.routeSegmentIndex; i++) {
+    const seg = graph.getSegment(tram.routeSegmentIds[i]!);
+    if (seg) {
+      dist += seg.lengthMeters;
+    }
+  }
+  return dist + tram.distanceAlongSegmentMeters;
 }
 
 /**
@@ -111,102 +147,182 @@ export function computeRemainingRouteDistanceMeters(
 }
 
 /**
+ * Safely toggles forward/reverse travel direction only when fully stopped and doors closed.
+ */
+export function tryToggleTramDirection(tram: TramVehicleState): boolean {
+  if (tram.speedMps > 0.05 || tram.doorState !== 'closed') {
+    return false;
+  }
+  tram.direction = tram.direction === 'forward' ? 'backward' : 'forward';
+  return true;
+}
+
+/**
  * Advances tram kinematics along the directed track graph using elapsed simulation time.
- * Keeps position strictly locked to segment distance (zero off-rail drift).
+ * Supports both automatic speed tracking and manual throttle/service/emergency braking,
+ * forward/reverse rail-locked movement, speed-limit compliance, and door interlocks.
  */
 export function stepTramKinematics(
   tram: TramVehicleState,
   graph: TrackGraph,
   simDeltaSeconds: number,
+  manualInput?: ManualDriveInput,
 ): TrackPose {
   const currentSeg = graph.getSegment(tram.segmentId);
   if (!currentSeg) {
     throw new Error(`Tram ${tram.id} references missing TrackSegment ${tram.segmentId}`);
   }
 
+  const speedLimitMps = Math.min(tram.spec.maxSpeedMps, currentSeg.maxSpeedMps);
+
   if (simDeltaSeconds > 0 && tram.operatingMode !== 'disabled') {
-    // Respect both vehicle max speed and active segment speed limit
-    let effectiveTargetSpeed = Math.min(
-      tram.targetSpeedMps,
-      tram.spec.maxSpeedMps,
-      currentSeg.maxSpeedMps,
-    );
+    const doorsBlocked = tram.doorState !== 'closed';
+    const emergencyActive =
+      tram.emergencyBrakeActive || (tram.operatingMode === 'manual' && Boolean(manualInput?.emergencyBrake));
 
-    // Door interlock: tram cannot move while doors are not closed
-    if (tram.doorState !== 'closed' || tram.operatingMode === 'stopped') {
-      effectiveTargetSpeed = 0;
-    }
+    if (emergencyActive) {
+      tram.emergencyBrakeActive = true;
+      tram.signalState = 'emergency_brake';
+      tram.speedMps = Math.max(0, tram.speedMps - tram.spec.emergencyBrakeMps2 * simDeltaSeconds);
+    } else if (doorsBlocked) {
+      tram.signalState = 'door_interlock';
+      tram.speedMps = Math.max(0, tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds);
+    } else if (tram.operatingMode === 'manual') {
+      const throttle = Math.max(0, Math.min(1, manualInput?.throttle ?? 0));
+      const serviceBrake = Math.max(0, Math.min(1, manualInput?.serviceBrake ?? 0));
+      tram.signalState = 'clear';
 
-    // Look ahead to upcoming segment speed limit or non-looping route terminus
-    if (!tram.loopRoute) {
-      const remainingToEnd = computeRemainingRouteDistanceMeters(tram, graph);
-      const safeStopDist = computeStoppingDistanceMeters(
-        tram.speedMps,
-        tram.spec.serviceBrakeMps2,
-      );
-      if (remainingToEnd <= safeStopDist + 1.5) {
+      if (serviceBrake > 0) {
+        tram.speedMps = Math.max(
+          0,
+          tram.speedMps - tram.spec.serviceBrakeMps2 * serviceBrake * simDeltaSeconds,
+        );
+      } else if (throttle > 0) {
+        if (tram.speedMps < speedLimitMps) {
+          tram.speedMps = Math.min(
+            speedLimitMps,
+            tram.speedMps + tram.spec.accelerationMps2 * throttle * simDeltaSeconds,
+          );
+        } else {
+          // Gently enforce track speed limit if entering a slower zone
+          tram.speedMps = Math.max(
+            speedLimitMps,
+            tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds,
+          );
+        }
+      } else {
+        // Gentle rolling resistance coasting deceleration (~0.12 m/s^2)
+        const coastDecel = tram.speedMps > speedLimitMps ? tram.spec.serviceBrakeMps2 : 0.12;
+        tram.speedMps = Math.max(0, tram.speedMps - coastDecel * simDeltaSeconds);
+      }
+    } else {
+      // Automatic or stopped mode
+      let effectiveTargetSpeed = Math.min(tram.targetSpeedMps, speedLimitMps);
+      if (tram.operatingMode === 'stopped') {
         effectiveTargetSpeed = 0;
+      }
+
+      if (!tram.loopRoute && tram.direction === 'forward') {
+        const remainingToEnd = computeRemainingRouteDistanceMeters(tram, graph);
+        const safeStopDist = computeStoppingDistanceMeters(
+          tram.speedMps,
+          tram.spec.serviceBrakeMps2,
+        );
+        if (remainingToEnd <= safeStopDist + 1.5) {
+          effectiveTargetSpeed = 0;
+          tram.signalState = 'terminus_stop';
+        }
+      }
+
+      if (tram.speedMps < effectiveTargetSpeed) {
+        tram.speedMps = Math.min(
+          effectiveTargetSpeed,
+          tram.speedMps + tram.spec.accelerationMps2 * simDeltaSeconds,
+        );
+      } else if (tram.speedMps > effectiveTargetSpeed) {
+        tram.speedMps = Math.max(
+          effectiveTargetSpeed,
+          tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds,
+        );
       }
     }
 
-    // Smooth acceleration / service braking toward effectiveTargetSpeed
-    if (tram.speedMps < effectiveTargetSpeed) {
-      tram.speedMps = Math.min(
-        effectiveTargetSpeed,
-        tram.speedMps + tram.spec.accelerationMps2 * simDeltaSeconds,
-      );
-    } else if (tram.speedMps > effectiveTargetSpeed) {
-      tram.speedMps = Math.max(
-        effectiveTargetSpeed,
-        tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds,
-      );
-    }
-
-    // Advance distance along current segment and hand off across segment boundaries
+    // Advance along active segment strictly locked to rail centerline
     let advanceMeters = tram.speedMps * simDeltaSeconds;
     let activeSeg = currentSeg;
 
-    while (advanceMeters > 0) {
-      const remainingOnSeg = activeSeg.lengthMeters - tram.distanceAlongSegmentMeters;
-      if (advanceMeters < remainingOnSeg) {
-        tram.distanceAlongSegmentMeters += advanceMeters;
-        advanceMeters = 0;
-      } else {
-        advanceMeters -= remainingOnSeg;
-        const nextRouteIdx = tram.routeSegmentIndex + 1;
-        if (nextRouteIdx < tram.routeSegmentIds.length) {
-          const nextSegId = tram.routeSegmentIds[nextRouteIdx]!;
-          const nextSeg = graph.getSegment(nextSegId);
-          if (!nextSeg) {
+    if (tram.direction === 'forward') {
+      while (advanceMeters > 0) {
+        const remainingOnSeg = activeSeg.lengthMeters - tram.distanceAlongSegmentMeters;
+        if (advanceMeters < remainingOnSeg) {
+          tram.distanceAlongSegmentMeters += advanceMeters;
+          advanceMeters = 0;
+        } else {
+          advanceMeters -= remainingOnSeg;
+          const nextRouteIdx = tram.routeSegmentIndex + 1;
+          if (nextRouteIdx < tram.routeSegmentIds.length) {
+            const nextSegId = tram.routeSegmentIds[nextRouteIdx]!;
+            const nextSeg = graph.getSegment(nextSegId);
+            if (!nextSeg) {
+              tram.distanceAlongSegmentMeters = activeSeg.lengthMeters;
+              tram.speedMps = 0;
+              break;
+            }
+            tram.routeSegmentIndex = nextRouteIdx;
+            tram.segmentId = nextSegId;
+            tram.distanceAlongSegmentMeters = 0;
+            activeSeg = nextSeg;
+          } else if (tram.loopRoute && tram.operatingMode === 'automatic') {
+            const firstSegId = tram.routeSegmentIds[0]!;
+            const firstSeg = graph.getSegment(firstSegId);
+            if (!firstSeg) {
+              tram.speedMps = 0;
+              break;
+            }
+            tram.routeSegmentIndex = 0;
+            tram.segmentId = firstSegId;
+            tram.distanceAlongSegmentMeters = 0;
+            activeSeg = firstSeg;
+          } else {
             tram.distanceAlongSegmentMeters = activeSeg.lengthMeters;
             tram.speedMps = 0;
-            break;
+            tram.signalState = 'terminus_stop';
+            advanceMeters = 0;
           }
-          tram.routeSegmentIndex = nextRouteIdx;
-          tram.segmentId = nextSegId;
-          tram.distanceAlongSegmentMeters = 0;
-          activeSeg = nextSeg;
-        } else if (tram.loopRoute) {
-          // Prototype M3 continuous corridor patrol loop: restart cleanly at start of route
-          const firstSegId = tram.routeSegmentIds[0]!;
-          const firstSeg = graph.getSegment(firstSegId);
-          if (!firstSeg) {
-            tram.speedMps = 0;
-            break;
-          }
-          tram.routeSegmentIndex = 0;
-          tram.segmentId = firstSegId;
-          tram.distanceAlongSegmentMeters = 0;
-          activeSeg = firstSeg;
-        } else {
-          tram.distanceAlongSegmentMeters = activeSeg.lengthMeters;
-          tram.speedMps = 0;
+        }
+      }
+    } else {
+      // Reverse rail-locked movement along previous route segments
+      while (advanceMeters > 0) {
+        if (advanceMeters <= tram.distanceAlongSegmentMeters) {
+          tram.distanceAlongSegmentMeters -= advanceMeters;
           advanceMeters = 0;
+        } else {
+          advanceMeters -= tram.distanceAlongSegmentMeters;
+          const prevRouteIdx = tram.routeSegmentIndex - 1;
+          if (prevRouteIdx >= 0) {
+            const prevSegId = tram.routeSegmentIds[prevRouteIdx]!;
+            const prevSeg = graph.getSegment(prevSegId);
+            if (!prevSeg) {
+              tram.distanceAlongSegmentMeters = 0;
+              tram.speedMps = 0;
+              break;
+            }
+            tram.routeSegmentIndex = prevRouteIdx;
+            tram.segmentId = prevSegId;
+            tram.distanceAlongSegmentMeters = prevSeg.lengthMeters;
+            activeSeg = prevSeg;
+          } else {
+            tram.distanceAlongSegmentMeters = 0;
+            tram.speedMps = 0;
+            tram.signalState = 'terminus_stop';
+            advanceMeters = 0;
+          }
         }
       }
     }
   }
 
   const finalSeg = graph.getSegment(tram.segmentId) ?? currentSeg;
-  return sampleSegmentPose(finalSeg, tram.distanceAlongSegmentMeters, tram.direction);
+  return sampleSegmentPose(finalSeg, tram.distanceAlongSegmentMeters, 'forward');
 }

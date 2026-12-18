@@ -137,6 +137,25 @@ def build_placeholder_tram():
     add_box("tram_panto_upper_arm", (0.10, 1.50, 0.08), (0.0, panto_y - 0.45, 4.46), mat_metal, rotation=(math.radians(-26), 0.0, 0.0))
     add_box("tram_panto_collector", (1.42, 0.14, 0.07), (0.0, panto_y + 0.15, 4.82), mat_metal)
 
+    # Join meshes that share the same material to minimize WebGL draw calls (~9 meshes instead of 33)
+    by_material = {}
+    for obj in list(bpy.data.objects):
+        if obj.type == "MESH" and obj.data.materials:
+            mat_name = obj.data.materials[0].name
+            by_material.setdefault(mat_name, []).append(obj)
+
+    for mat_name, objs in by_material.items():
+        if len(objs) <= 1:
+            if objs:
+                objs[0].name = f"mesh_{mat_name}"
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        bpy.context.active_object.name = f"mesh_{mat_name}"
+
     # Ensure output directories exist
     repo_root = os.getcwd()
     blend_dir = os.path.join(repo_root, "assets_src", "trams")
