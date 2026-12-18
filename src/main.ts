@@ -22,6 +22,8 @@ import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
 import { type LineHighlightFilter, createTrackNetworkRenderer } from './rendering/trackRenderer';
+import { DEFAULT_SAVE_SLOT_ID, IndexedDbSaveStore } from './saveLoad/indexedDbStore';
+import { type SaveGameSnapshotV1, type UserSettingsV1 } from './saveLoad/saveGameSchema';
 import {
   advanceSimulationClock,
   createSimulationClock,
@@ -33,6 +35,7 @@ import {
 import { TrackGraph, type TrackNetworkDataset } from './track/trackGraph';
 import { RoadTrafficSimulation } from './traffic/roadTrafficSimulation';
 import { FleetManager } from './transit/fleetManager';
+import { type ServiceDayType, computeAutoLightingMode } from './transit/serviceCalendar';
 import { M1Hud } from './ui/m1Hud';
 import {
   type TramVisualInstance,
@@ -43,16 +46,18 @@ import {
   isWithinVisualRange,
 } from './world/tileStreamingPolicy';
 
-async function bootstrapM6App(): Promise<void> {
+async function bootstrapApp(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
   }
 
-  // Load full Gera 500 m tile manifest + full Gera Lines 1, 2 & 3 track graph in parallel
-  const [manifestRes, trackRes] = await Promise.all([
+  const saveStore = new IndexedDbSaveStore();
+
+  const [manifestRes, trackRes, loadedSettings] = await Promise.all([
     fetch('./data/gera_tile_manifest.json'),
     fetch('./data/gera_tracks_m5.json'),
+    saveStore.loadSettings(),
   ]);
 
   if (!manifestRes.ok) {
@@ -71,10 +76,12 @@ async function bootstrapM6App(): Promise<void> {
     throw new Error(`Full Gera track graph validation failed: ${trackErrors[0]}`);
   }
 
+  let userSettings: UserSettingsV1 = loadedSettings;
+
   const webGpuSupported = typeof navigator !== 'undefined' && 'gpu' in navigator;
   const selectedBackend = selectRenderBackend(
     webGpuSupported,
-    DEFAULT_RUNTIME_CONFIG.allowOptionalWebGpu,
+    userSettings.preferWebGpu || DEFAULT_RUNTIME_CONFIG.allowOptionalWebGpu,
   );
 
   // WebGL 2 is the mandatory baseline rendering engine.
@@ -89,9 +96,13 @@ async function bootstrapM6App(): Promise<void> {
   let hud: M1Hud | null = null;
   let followTramEnabled = true;
   let highlightedLine: LineHighlightFilter = 'all';
+  let serviceDayType: ServiceDayType = 'weekday';
+
+  let tileStreamer: CityTileStreamer | null = null;
 
   const lightingController = new LightingController(scene, 'day', (mode) => {
     hud?.updateLighting(mode);
+    tileStreamer?.setNightStreetlampsVisible(mode === 'night');
   });
 
   const cameraConfig: IsometricCameraConfig = {
@@ -112,25 +123,26 @@ async function bootstrapM6App(): Promise<void> {
     },
   );
 
-  // Progressive 500 m spatial tile streamer + ThinInstance ambient road traffic
-  const trafficSim = new RoadTrafficSimulation(48);
-  const tileStreamer = new CityTileStreamer(
+  const trafficSim = new RoadTrafficSimulation(userSettings.qualityPreset === 'balanced' ? 24 : 48);
+  tileStreamer = new CityTileStreamer(
     scene,
     lightingController,
     tileManifest,
     trafficSim,
     DEFAULT_TILE_STREAMING_CONFIG,
   );
-  const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, trafficSim.maxCars);
-
+  if (userSettings.qualityPreset === 'balanced') {
+    tileStreamer.setQualityPreset('balanced', 0, 0);
+  }
+  const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, 48);
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph);
 
-  // Shared live multi-tram fleet simulation across Gera Lines 1, 2, and 3
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
   const fleet = new FleetManager(trackGraph, startTimeSec);
   const modeState = createInitialGameModeState('network');
   const bellAudio = new TramBellAudio();
+  bellAudio.setEnabled(userSettings.audioEnabled);
 
   const visualPool = await createTramVisualPool(
     './assets/trams/placeholder_tram.glb',
@@ -153,6 +165,22 @@ async function bootstrapM6App(): Promise<void> {
   tileStreamer.updateAroundCamera(initialSelected.lastPose.x, initialSelected.lastPose.z, true);
 
   const metricsCollector = new RenderMetricsCollector(engine, scene);
+  let lastSelectedDoorState = initialSelected.tram.doorState;
+
+  const refreshSaveStatusText = async (): Promise<void> => {
+    try {
+      const existing = await saveStore.loadGame(DEFAULT_SAVE_SLOT_ID);
+      if (existing) {
+        hud?.setSaveStatusText(
+          `Saved slot found • Sim ${formatTimeOfDay(existing.simTimeOfDaySeconds)} (${existing.serviceDayType}) • Saved ${new Date(existing.savedAtIso).toLocaleString()}`,
+        );
+      } else {
+        hud?.setSaveStatusText('No local save stored yet. Click "Save Game Now" to save to IndexedDB.');
+      }
+    } catch {
+      hud?.setSaveStatusText('IndexedDB unavailable in this browser context.');
+    }
+  };
 
   const pushTramHud = (): void => {
     const selected = fleet.getSelectedUnit();
@@ -187,22 +215,35 @@ async function bootstrapM6App(): Promise<void> {
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
       simTimeFormatted: formatTimeOfDay(simClock.timeOfDaySeconds),
+      simTimeOfDaySeconds: simClock.timeOfDaySeconds,
       simSpeed: getEffectiveSpeedMultiplier(simClock),
+      serviceDayType,
       isFollowingTram: followTramEnabled,
       highlightedLine,
       reservedBlocksCount: fleet.reservations.getAllReservedBlockCount(),
-      tileStats: tileStreamer.getStats(),
+      tileStats: tileStreamer?.getStats() ?? {
+        loadedLod3Count: 0,
+        loadedLod2Count: 0,
+        pendingFetchCount: 0,
+        totalManifestTiles: 0,
+        totalDisposedCount: 0,
+      },
       activeTrafficCars: trafficSim.cars.length,
       visibleTramsCount,
       fleet: fleet.units.map((u) => {
         const snap = fleet.getTripSnapshot(u);
+        const nextStop = snap.stops[snap.nextStopIndex];
         return {
           id: u.id,
           displayName: u.displayName,
           lineNumber: u.lineNumber,
           lineColor: u.lineColor,
+          routeName: u.route.name,
           speedKmh: u.tram.speedMps * 3.6,
           nextStopName: snap.nextStopName,
+          plannedArrivalSeconds: nextStop?.plannedArrivalSeconds ?? simClock.timeOfDaySeconds,
+          passengerCount: u.tram.passengerCount,
+          passengerCapacity: u.tram.spec.passengerCapacity,
           isManual: u.tram.operatingMode === 'manual',
           isBlocked: u.blockedByTramId !== null || u.tram.signalState === 'signal_red',
           delaySeconds: snap.delaySeconds,
@@ -238,17 +279,97 @@ async function bootstrapM6App(): Promise<void> {
     const next = fleet.selectTram(tramId);
     if (next) {
       followTramEnabled = true;
+      lastSelectedDoorState = next.tram.doorState;
       cameraController.setFollowTarget({ x: next.lastPose.x, z: next.lastPose.z });
-      tileStreamer.updateAroundCamera(next.lastPose.x, next.lastPose.z, true);
+      tileStreamer?.updateAroundCamera(next.lastPose.x, next.lastPose.z, true);
     }
     pushTramHud();
+  };
+
+  const handleSaveGame = async (): Promise<void> => {
+    try {
+      const camSnap = cameraController.getSnapshot();
+      const snapshot: SaveGameSnapshotV1 = {
+        schemaVersion: 1,
+        slotId: DEFAULT_SAVE_SLOT_ID,
+        savedAtIso: new Date().toISOString(),
+        simTimeOfDaySeconds: simClock.timeOfDaySeconds,
+        elapsedSimSeconds: simClock.elapsedSimSeconds,
+        speedMultiplier: simClock.speedMultiplier,
+        paused: simClock.paused,
+        serviceDayType,
+        lightingMode: lightingController.getTargetMode(),
+        highlightedLine,
+        selectedTramId: fleet.selectedTramId,
+        cameraTargetX: camSnap.targetX,
+        cameraTargetZ: camSnap.targetZ,
+        cameraOrientationDeg: camSnap.orientationDeg,
+        cameraZoomIndex: camSnap.zoomIndex,
+        trams: fleet.captureTramSaveStates(),
+      };
+      await saveStore.saveGame(snapshot);
+      await refreshSaveStatusText();
+      hud?.showToast(`Saved to IndexedDB (Sim ${formatTimeOfDay(simClock.timeOfDaySeconds)})`);
+    } catch (err) {
+      hud?.showToast(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleLoadGame = async (): Promise<void> => {
+    try {
+      const saved = await saveStore.loadGame(DEFAULT_SAVE_SLOT_ID);
+      if (!saved) {
+        hud?.showToast('No local IndexedDB save found.');
+        return;
+      }
+
+      simClock.timeOfDaySeconds = saved.simTimeOfDaySeconds;
+      simClock.elapsedSimSeconds = saved.elapsedSimSeconds;
+      simClock.speedMultiplier = saved.speedMultiplier;
+      simClock.paused = saved.paused;
+      serviceDayType = saved.serviceDayType;
+      highlightedLine = saved.highlightedLine;
+      trackRig.setHighlightedLine(highlightedLine);
+      lightingController.setMode(saved.lightingMode);
+
+      fleet.restoreTramSaveStates(saved.trams);
+      fleet.selectTram(saved.selectedTramId);
+
+      cameraController.setOrientation(saved.cameraOrientationDeg);
+      cameraController.setZoomPreset(saved.cameraZoomIndex);
+      followTramEnabled = false;
+      cameraController.focusOnPosition(saved.cameraTargetX, saved.cameraTargetZ);
+      tileStreamer?.updateAroundCamera(saved.cameraTargetX, saved.cameraTargetZ, true);
+
+      for (const unit of fleet.units) {
+        tramVisuals.get(unit.id)?.setPose(unit.lastPose);
+      }
+
+      pushTramHud();
+      hud?.closeModals();
+      hud?.showToast(`Loaded IndexedDB save (Sim ${formatTimeOfDay(saved.simTimeOfDaySeconds)})`);
+    } catch (err) {
+      hud?.showToast(`Load failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleDeleteSave = async (): Promise<void> => {
+    try {
+      await saveStore.deleteSave(DEFAULT_SAVE_SLOT_ID);
+      await refreshSaveStatusText();
+      hud?.showToast('Deleted local IndexedDB save slot.');
+    } catch (err) {
+      hud?.showToast(`Delete failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   hud = new M1Hud({
     onRotateCCW: () => cameraController.rotateCounterClockwise(),
     onRotateCW: () => cameraController.rotateClockwise(),
     onSelectZoom: (index) => cameraController.setZoomPreset(index),
-    onToggleLighting: () => lightingController.toggle(),
+    onToggleLighting: () => {
+      lightingController.toggle();
+    },
     onResetCamera: () => {
       followTramEnabled = false;
       cameraController.reset();
@@ -257,13 +378,13 @@ async function bootstrapM6App(): Promise<void> {
     onFocusDistrict: (district) => {
       followTramEnabled = false;
       cameraController.focusOnPosition(district.x, district.z);
-      tileStreamer.updateAroundCamera(district.x, district.z, true);
+      tileStreamer?.updateAroundCamera(district.x, district.z, true);
       pushTramHud();
     },
     onFocusStop: (x, z) => {
       followTramEnabled = false;
       cameraController.focusOnPosition(x, z);
-      tileStreamer.updateAroundCamera(x, z, true);
+      tileStreamer?.updateAroundCamera(x, z, true);
       pushTramHud();
     },
     onSelectTram: selectTramById,
@@ -283,6 +404,10 @@ async function bootstrapM6App(): Promise<void> {
       if (nextMode === 'driver') followTramEnabled = true;
       pushTramHud();
     },
+    onSetServiceDayType: (dayType) => {
+      serviceDayType = dayType;
+      pushTramHud();
+    },
     onDriverThrottleToggle: () => {
       setManualThrottle(modeState, modeState.manualThrottle > 0 ? 0 : 1);
       pushTramHud();
@@ -296,7 +421,9 @@ async function bootstrapM6App(): Promise<void> {
       pushTramHud();
     },
     onDriverToggleDoors: () => {
-      tryToggleManualDoors(fleet.getSelectedUnit().tram);
+      if (tryToggleManualDoors(fleet.getSelectedUnit().tram)) {
+        bellAudio.playDoorChime();
+      }
       pushTramHud();
     },
     onDriverToggleDirection: () => {
@@ -304,8 +431,20 @@ async function bootstrapM6App(): Promise<void> {
       pushTramHud();
     },
     onDriverBell: triggerBell,
+    onSaveGame: () => void handleSaveGame(),
+    onLoadGame: () => void handleLoadGame(),
+    onDeleteSave: () => void handleDeleteSave(),
+    onChangeSettings: (partial) => {
+      userSettings = { ...userSettings, ...partial };
+      bellAudio.setEnabled(userSettings.audioEnabled);
+      const camSnap = cameraController.getSnapshot();
+      tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
+      void saveStore.saveSettings(userSettings);
+      hud?.showToast(`Settings saved (${userSettings.qualityPreset.toUpperCase()} quality)`);
+    },
   });
 
+  hud.syncSettingsInputs(userSettings);
   hud.setCityInfo(
     tileManifest.attribution,
     tileManifest.stats.totalBuildings,
@@ -316,9 +455,15 @@ async function bootstrapM6App(): Promise<void> {
   hud.updateCamera(cameraController.getSnapshot());
   hud.updateLighting(lightingController.getTargetMode());
   pushTramHud();
+  void refreshSaveStatusText();
 
   const handleGlobalKeyDown = (event: KeyboardEvent): void => {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+      return;
+    }
+
+    if (event.code === 'Escape') {
+      hud?.closeModals();
       return;
     }
 
@@ -339,6 +484,10 @@ async function bootstrapM6App(): Promise<void> {
     switch (event.code) {
       case 'KeyN':
         lightingController.toggle();
+        break;
+      case 'KeyL':
+        hud?.toggleTimetableModal();
+        pushTramHud();
         break;
       case 'KeyF':
         toggleFollowTram();
@@ -362,7 +511,9 @@ async function bootstrapM6App(): Promise<void> {
         break;
       case 'KeyO':
         if (modeState.activeMode === 'driver') {
-          tryToggleManualDoors(selected.tram);
+          if (tryToggleManualDoors(selected.tram)) {
+            bellAudio.playDoorChime();
+          }
           pushTramHud();
         }
         break;
@@ -403,19 +554,32 @@ async function bootstrapM6App(): Promise<void> {
 
     const manualInput =
       modeState.activeMode === 'driver' ? getManualDriveInput(modeState) : undefined;
-    fleet.step(simClock.timeOfDaySeconds, simDtSeconds, manualInput);
+    fleet.step(simClock.timeOfDaySeconds, simDtSeconds, manualInput, serviceDayType);
     trafficSim.step(simDtSeconds);
 
+    if (userSettings.autoDayNight) {
+      const autoMode = computeAutoLightingMode(simClock.timeOfDaySeconds);
+      if (autoMode !== lightingController.getTargetMode()) {
+        lightingController.setMode(autoMode);
+      }
+    }
+
+    const selected = fleet.getSelectedUnit();
+    if (selected.tram.doorState !== lastSelectedDoorState) {
+      if (selected.tram.doorState === 'opening' || selected.tram.doorState === 'closing') {
+        bellAudio.playDoorChime();
+      }
+      lastSelectedDoorState = selected.tram.doorState;
+    }
+
     if (followTramEnabled) {
-      const selected = fleet.getSelectedUnit();
       cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
     }
 
     cameraController.update(realDtSeconds);
     const camSnap = cameraController.getSnapshot();
 
-    // Progressive tile streaming, shadow focus tracking, and off-screen tram visual culling
-    tileStreamer.updateAroundCamera(camSnap.targetX, camSnap.targetZ);
+    tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ);
     lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ);
 
     for (const unit of fleet.units) {
@@ -460,7 +624,7 @@ async function bootstrapM6App(): Promise<void> {
     hud?.dispose();
     metricsCollector.dispose();
     trafficRenderer.dispose();
-    tileStreamer.dispose();
+    tileStreamer?.dispose();
     visualPool.dispose();
     trackRig.dispose();
     cameraController.dispose();
@@ -470,11 +634,11 @@ async function bootstrapM6App(): Promise<void> {
   });
 }
 
-bootstrapM6App().catch((error) => {
+bootstrapApp().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   const telemetryEl = document.getElementById('hud-telemetry');
   if (telemetryEl) {
     telemetryEl.textContent = `Initialization error: ${message}`;
   }
-  console.error('[GeraTramSimulator] M6 bootstrap failed:', error);
+  console.error('[GeraTramSimulator] Bootstrap failed:', error);
 });

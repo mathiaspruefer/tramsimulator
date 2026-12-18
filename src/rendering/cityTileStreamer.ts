@@ -3,8 +3,12 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { QualityPreset } from '../saveLoad/saveGameSchema';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -292,7 +296,12 @@ export class CityTileStreamer {
   private readonly lod2WallMat: StandardMaterial;
   private readonly lod2RoofMat: StandardMaterial;
   private readonly lod1ThinBox: Mesh;
+  private readonly treeTrunkMesh: Mesh;
+  private readonly treeCanopyMesh: Mesh;
+  private readonly streetlampPoolMesh: Mesh;
+  private readonly streetlampPoolMat: StandardMaterial;
 
+  private activeConfig: TileStreamingConfig;
   private lastCenterKey = '';
   private totalDisposedCount = 0;
   private isDisposed = false;
@@ -309,6 +318,7 @@ export class CityTileStreamer {
     this.manifest = manifest;
     this.trafficSim = trafficSim;
     this.config = { ...config, tileSizeMeters: manifest.tileSizeMeters };
+    this.activeConfig = { ...this.config };
 
     for (const t of manifest.tiles) {
       this.manifestByKey.set(t.key, t);
@@ -397,7 +407,62 @@ export class CityTileStreamer {
     this.lod1ThinBox.material = lod1Mat;
     this.lod1ThinBox.isPickable = false;
     this.staticMeshes.push(this.lod1ThinBox);
+
+    // 5. Stylized instanced park trees (2 ThinInstance draw calls for all loaded LOD 3 parks!)
+    this.treeTrunkMesh = CreateCylinder(
+      'gera_park_tree_trunks',
+      { height: 2.6, diameterTop: 0.35, diameterBottom: 0.55, tessellation: 6 },
+      scene,
+    );
+    const trunkMat = makeSimpleMat('gera_tree_trunk_mat', new Color3(0.36, 0.25, 0.18), 0.04);
+    this.treeTrunkMesh.material = trunkMat;
+    this.treeTrunkMesh.isPickable = false;
+    this.treeTrunkMesh.isVisible = false;
+    this.staticMeshes.push(this.treeTrunkMesh);
+
+    this.treeCanopyMesh = CreateSphere(
+      'gera_park_tree_canopies',
+      { diameter: 4.8, segments: 6 },
+      scene,
+    );
+    const canopyMat = makeSimpleMat('gera_tree_canopy_mat', new Color3(0.28, 0.42, 0.23), 0.05);
+    this.treeCanopyMesh.material = canopyMat;
+    this.treeCanopyMesh.isPickable = false;
+    this.treeCanopyMesh.isVisible = false;
+    this.staticMeshes.push(this.treeCanopyMesh);
+
+    // 6. Night streetlamp warm ground glow pools (1 ThinInstance draw call, visible at Night!)
+    this.streetlampPoolMesh = CreateDisc(
+      'gera_night_streetlamp_pools',
+      { radius: 7.5, tessellation: 14 },
+      scene,
+    );
+    this.streetlampPoolMat = makeSimpleMat('gera_streetlamp_pool_mat', new Color3(0.05, 0.04, 0.02), 0);
+    this.streetlampPoolMat.disableLighting = true;
+    this.streetlampPoolMat.alpha = 0.24;
+    lighting.registerNightEmissive({
+      material: this.streetlampPoolMat,
+      dayEmissiveColor: Color3.Black(),
+      nightEmissiveColor: new Color3(0.95, 0.74, 0.34),
+    });
+    this.streetlampPoolMesh.material = this.streetlampPoolMat;
+    this.streetlampPoolMesh.isPickable = false;
+    this.streetlampPoolMesh.isVisible = false;
+    this.staticMeshes.push(this.streetlampPoolMesh);
+
     this.rebuildLod1Silhouettes();
+  }
+
+  public setNightStreetlampsVisible(isNight: boolean): void {
+    this.streetlampPoolMesh.isVisible = isNight && this.streetlampPoolMesh.thinInstanceCount > 0;
+  }
+
+  public setQualityPreset(preset: QualityPreset, camX: number, camZ: number): void {
+    this.activeConfig =
+      preset === 'balanced'
+        ? { ...this.config, lod3RadiusTiles: 1, lod2RadiusTiles: 1, unloadRadiusTiles: 2 }
+        : { ...this.config, lod3RadiusTiles: 1, lod2RadiusTiles: 2, unloadRadiusTiles: 3 };
+    this.updateAroundCamera(camX, camZ, true);
   }
 
   public getStats(): TileStreamingStats {
@@ -428,7 +493,7 @@ export class CityTileStreamer {
       cameraTargetZ,
       this.availableCoords,
       new Set(this.loadedTiles.keys()),
-      this.config,
+      this.activeConfig,
     );
 
     const centerKey = `${plan.centerTile.tx}_${plan.centerTile.tz}`;
@@ -463,6 +528,7 @@ export class CityTileStreamer {
 
     if (lod1Dirty) {
       this.rebuildLod1Silhouettes();
+      this.rebuildInstancedEnvironmentProps();
     }
   }
 
@@ -514,6 +580,7 @@ export class CityTileStreamer {
 
       this.loadedTiles.set(key, visual);
       this.rebuildLod1Silhouettes();
+      this.rebuildInstancedEnvironmentProps();
     } catch (err) {
       console.warn(`[TileStreamer] Failed loading tile ${key}:`, err);
     } finally {
@@ -535,6 +602,7 @@ export class CityTileStreamer {
       this.trafficSim.removeTileRoads(tile.key);
       tile.hasTrafficRegistered = false;
     }
+    this.rebuildInstancedEnvironmentProps();
   }
 
   private unloadTile(key: string): void {
@@ -576,6 +644,106 @@ export class CityTileStreamer {
 
     this.lod1ThinBox.isVisible = true;
     this.lod1ThinBox.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16, false);
+  }
+
+  /**
+   * Rebuilds ThinInstance park trees and night arterial streetlamp pools across all loaded LOD 3 tiles.
+   */
+  private rebuildInstancedEnvironmentProps(): void {
+    const trunkMats: number[] = [];
+    const canopyMats: number[] = [];
+    const lampMats: number[] = [];
+    const idRot = Quaternion.Identity();
+    const flatDiscRot = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.PI / 2);
+    const maxTrees = 260;
+    const maxLamps = 180;
+
+    for (const tile of this.loadedTiles.values()) {
+      if (tile.lod !== 3) continue;
+
+      // Scatter stylized classic park trees inside park polygons
+      for (const area of tile.data.areas) {
+        if (area.c !== 'park' || trunkMats.length / 16 >= maxTrees) continue;
+        const ptsCount = area.ring.length / 2;
+        if (ptsCount < 3) continue;
+
+        let cx = 0;
+        let cz = 0;
+        for (let i = 0; i < area.ring.length; i += 2) {
+          cx += area.ring[i]!;
+          cz += area.ring[i + 1]!;
+        }
+        cx /= ptsCount;
+        cz /= ptsCount;
+
+        // Place 1 center tree + up to 3 inset perimeter trees per park
+        const candidates: Array<[number, number]> = [[cx, cz]];
+        const stride = Math.max(1, Math.floor(ptsCount / 3));
+        for (let idx = 0; idx < ptsCount && candidates.length < 4; idx += stride) {
+          const px = area.ring[idx * 2]!;
+          const pz = area.ring[idx * 2 + 1]!;
+          const tx = cx + (px - cx) * 0.55;
+          const tz = cz + (pz - cz) * 0.55;
+          if (Math.hypot(tx - cx, tz - cz) > 8) {
+            candidates.push([tx, tz]);
+          }
+        }
+
+        for (const [tx, tz] of candidates) {
+          if (trunkMats.length / 16 >= maxTrees) break;
+          const scale = 0.85 + ((Math.abs(Math.round(tx * 7 + tz * 13)) % 45) / 100);
+          Matrix.Compose(
+            new Vector3(scale, scale, scale),
+            idRot,
+            new Vector3(tx, 1.3 * scale, tz),
+          ).copyToArray(trunkMats, trunkMats.length);
+          Matrix.Compose(
+            new Vector3(scale, scale * 1.15, scale),
+            idRot,
+            new Vector3(tx, 4.1 * scale, tz),
+          ).copyToArray(canopyMats, canopyMats.length);
+        }
+      }
+
+      // Place warm night streetlamp glow pools along arterial streets (~45 m spacing)
+      for (const road of tile.data.roads) {
+        if (road.c !== 'arterial' || lampMats.length / 16 >= maxLamps) continue;
+        let accum = 0;
+        for (let i = 0; i < road.points.length - 2; i += 2) {
+          const x0 = road.points[i]!;
+          const z0 = road.points[i + 1]!;
+          const x1 = road.points[i + 2]!;
+          const z1 = road.points[i + 3]!;
+          const segLen = Math.hypot(x1 - x0, z1 - z0);
+          accum += segLen;
+          if (accum >= 45 && lampMats.length / 16 < maxLamps) {
+            accum = 0;
+            Matrix.Compose(
+              Vector3.OneReadOnly,
+              flatDiscRot,
+              new Vector3((x0 + x1) * 0.5, 0.165, (z0 + z1) * 0.5),
+            ).copyToArray(lampMats, lampMats.length);
+          }
+        }
+      }
+    }
+
+    if (trunkMats.length > 0) {
+      this.treeTrunkMesh.isVisible = true;
+      this.treeCanopyMesh.isVisible = true;
+      this.treeTrunkMesh.thinInstanceSetBuffer('matrix', new Float32Array(trunkMats), 16, false);
+      this.treeCanopyMesh.thinInstanceSetBuffer('matrix', new Float32Array(canopyMats), 16, false);
+    } else {
+      this.treeTrunkMesh.isVisible = false;
+      this.treeCanopyMesh.isVisible = false;
+    }
+
+    if (lampMats.length > 0) {
+      this.streetlampPoolMesh.thinInstanceSetBuffer('matrix', new Float32Array(lampMats), 16, false);
+      this.streetlampPoolMesh.isVisible = this.lighting.getTargetMode() === 'night';
+    } else {
+      this.streetlampPoolMesh.isVisible = false;
+    }
   }
 
   private buildTileMeshes(tile: CityTileData, lod: 2 | 3): Mesh[] {

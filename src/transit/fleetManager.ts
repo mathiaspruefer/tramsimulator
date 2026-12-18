@@ -1,5 +1,7 @@
+import type { SavedTramStateV1 } from '../saveLoad/saveGameSchema';
 import { BlockReservationService } from '../track/blockReservation';
 import type { PrototypeRouteSpec, TrackGraph, TrackPose } from '../track/trackGraph';
+import { type ServiceDayType, getPassengerDemandMultiplier } from './serviceCalendar';
 import {
   DEFAULT_PLACEHOLDER_TRAM_SPEC,
   type ManualDriveInput,
@@ -152,6 +154,59 @@ export class FleetManager {
     return getTripStatusSnapshot(unit.trip, unit.tram, this.graph);
   }
 
+  public captureTramSaveStates(): SavedTramStateV1[] {
+    return this.units.map((u) => ({
+      id: u.id,
+      routeSegmentIndex: u.tram.routeSegmentIndex,
+      segmentId: u.tram.segmentId,
+      distanceAlongSegmentMeters: u.tram.distanceAlongSegmentMeters,
+      direction: u.tram.direction,
+      speedMps: u.tram.speedMps,
+      passengerCount: u.tram.passengerCount,
+      nextStopIndex: u.trip.nextStopIndex,
+      servedStopFlags: u.trip.stops.map((s) => s.served),
+    }));
+  }
+
+  public restoreTramSaveStates(savedTrams: readonly SavedTramStateV1[]): void {
+    this.reservations.clearAll();
+    for (const saved of savedTrams) {
+      const unit = this.unitById.get(saved.id);
+      if (!unit) continue;
+      const seg = this.graph.getSegment(saved.segmentId);
+      if (!seg) continue;
+
+      unit.tram.routeSegmentIndex = Math.max(
+        0,
+        Math.min(unit.tram.routeSegmentIds.length - 1, saved.routeSegmentIndex),
+      );
+      unit.tram.segmentId = saved.segmentId;
+      unit.tram.distanceAlongSegmentMeters = Math.max(
+        0,
+        Math.min(seg.lengthMeters, saved.distanceAlongSegmentMeters),
+      );
+      unit.tram.direction = saved.direction;
+      unit.tram.speedMps = Math.max(0, saved.speedMps);
+      unit.tram.passengerCount = Math.max(
+        0,
+        Math.min(unit.tram.spec.passengerCapacity, saved.passengerCount),
+      );
+      unit.tram.doorState = 'closed';
+      unit.tram.activeDoorSide = null;
+      unit.trip.dwellPhase = 'en_route';
+      unit.trip.nextStopIndex = Math.max(
+        0,
+        Math.min(Math.max(0, unit.trip.stops.length - 1), saved.nextStopIndex),
+      );
+      for (let i = 0; i < unit.trip.stops.length; i++) {
+        unit.trip.stops[i]!.served = Boolean(saved.servedStopFlags[i]);
+      }
+
+      this.reservations.claimCurrentBlock(unit.tram.id, seg);
+      unit.lastPose = stepTramKinematics(unit.tram, this.graph, 0);
+    }
+  }
+
   /**
    * Deterministically advances all active trams in the fleet with exclusive block
    * reservations, switch locking, and automatic deadlock breaking.
@@ -160,8 +215,10 @@ export class FleetManager {
     simTimeOfDaySeconds: number,
     simDeltaSeconds: number,
     manualInputForSelected?: ManualDriveInput,
+    serviceDayType: ServiceDayType = 'weekday',
   ): void {
     const currentBlockByTram = new Map<string, string>();
+    const demandMultiplier = getPassengerDemandMultiplier(simTimeOfDaySeconds, serviceDayType);
 
     for (const unit of this.units) {
       const currSeg = this.graph.getSegment(unit.tram.segmentId);
@@ -211,6 +268,7 @@ export class FleetManager {
         this.graph,
         simTimeOfDaySeconds,
         simDeltaSeconds,
+        demandMultiplier,
       );
 
       const isManualSelected =

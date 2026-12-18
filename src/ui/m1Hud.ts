@@ -6,8 +6,10 @@ import type { TileStreamingStats } from '../rendering/cityTileStreamer';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
+import type { QualityPreset, UserSettingsV1 } from '../saveLoad/saveGameSchema';
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
+import { type ServiceDayType, getPassengerDemandMultiplier } from '../transit/serviceCalendar';
 import type { TramDoorState, TramSignalState } from '../vehicles/tramKinematics';
 
 export interface FleetItemSummary {
@@ -15,8 +17,12 @@ export interface FleetItemSummary {
   readonly displayName: string;
   readonly lineNumber: string;
   readonly lineColor: string;
+  readonly routeName: string;
   readonly speedKmh: number;
   readonly nextStopName: string;
+  readonly plannedArrivalSeconds: number;
+  readonly passengerCount: number;
+  readonly passengerCapacity: number;
   readonly isManual: boolean;
   readonly isBlocked: boolean;
   readonly delaySeconds: number;
@@ -39,7 +45,9 @@ export interface TramHudStatus {
   readonly passengerCount: number;
   readonly passengerCapacity: number;
   readonly simTimeFormatted: string;
+  readonly simTimeOfDaySeconds: number;
   readonly simSpeed: SimulationSpeedMultiplier;
+  readonly serviceDayType: ServiceDayType;
   readonly isFollowingTram: boolean;
   readonly highlightedLine: LineHighlightFilter;
   readonly reservedBlocksCount: number;
@@ -63,12 +71,17 @@ export interface M1HudCallbacks {
   readonly onToggleFollowTram: () => void;
   readonly onSetSimSpeed: (speed: SimulationSpeedMultiplier) => void;
   readonly onSetGameMode: (mode: ActiveGameMode) => void;
+  readonly onSetServiceDayType: (dayType: ServiceDayType) => void;
   readonly onDriverThrottleToggle: () => void;
   readonly onDriverBrakeToggle: () => void;
   readonly onDriverEmergencyBrake: () => void;
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
   readonly onDriverBell: () => void;
+  readonly onSaveGame: () => void;
+  readonly onLoadGame: () => void;
+  readonly onDeleteSave: () => void;
+  readonly onChangeSettings: (next: Partial<UserSettingsV1>) => void;
 }
 
 function formatSignalLabel(signal: TramSignalState): string {
@@ -99,6 +112,7 @@ function formatDelayLabel(delaySeconds: number): string {
 export class M1Hud {
   private readonly orientationEl: HTMLElement | null;
   private readonly coordsEl: HTMLElement | null;
+  private readonly toastEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
   private readonly followTramBtn: HTMLButtonElement | null;
   private readonly telemetryEl: HTMLElement | null;
@@ -133,6 +147,17 @@ export class M1Hud {
   private readonly drvDirBtn: HTMLButtonElement | null;
   private readonly drvBellBtn: HTMLButtonElement | null;
 
+  private readonly timetableModalEl: HTMLElement | null;
+  private readonly timetableBodyEl: HTMLElement | null;
+  private readonly demandReadoutEl: HTMLElement | null;
+  private readonly calButtons: ReadonlyMap<ServiceDayType, HTMLButtonElement>;
+
+  private readonly settingsModalEl: HTMLElement | null;
+  private readonly saveStatusEl: HTMLElement | null;
+  private readonly qualitySelectEl: HTMLSelectElement | null;
+  private readonly audioCheckboxEl: HTMLInputElement | null;
+  private readonly autoDayNightCheckboxEl: HTMLInputElement | null;
+
   private readonly zoomButtons: readonly HTMLButtonElement[];
   private readonly speedButtons: ReadonlyMap<SimulationSpeedMultiplier, HTMLButtonElement>;
   private readonly callbacks: M1HudCallbacks;
@@ -144,6 +169,7 @@ export class M1Hud {
     this.callbacks = callbacks;
     this.orientationEl = document.getElementById('hud-orientation');
     this.coordsEl = document.getElementById('hud-coords');
+    this.toastEl = document.getElementById('hud-toast');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
     this.followTramBtn = document.getElementById('btn-follow-tram') as HTMLButtonElement | null;
     this.telemetryEl = document.getElementById('hud-telemetry');
@@ -177,6 +203,16 @@ export class M1Hud {
     this.drvDirBtn = document.getElementById('btn-drv-dir') as HTMLButtonElement | null;
     this.drvBellBtn = document.getElementById('btn-drv-bell') as HTMLButtonElement | null;
 
+    this.timetableModalEl = document.getElementById('modal-timetable');
+    this.timetableBodyEl = document.getElementById('timetable-body');
+    this.demandReadoutEl = document.getElementById('tt-demand-readout');
+
+    this.settingsModalEl = document.getElementById('modal-settings');
+    this.saveStatusEl = document.getElementById('save-status-text');
+    this.qualitySelectEl = document.getElementById('sel-quality-preset') as HTMLSelectElement | null;
+    this.audioCheckboxEl = document.getElementById('chk-audio-enabled') as HTMLInputElement | null;
+    this.autoDayNightCheckboxEl = document.getElementById('chk-auto-daynight') as HTMLInputElement | null;
+
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
     this.bindClick(this.lightingBtn, callbacks.onToggleLighting);
@@ -198,6 +234,57 @@ export class M1Hud {
       callbacks.onDriverBell();
       this.flashBellButton();
     });
+
+    // Modals open/close
+    this.bindClick(document.getElementById('btn-open-timetable'), () => this.openTimetableModal());
+    this.bindClick(document.getElementById('btn-close-timetable'), () => this.closeModals());
+    this.bindClick(document.getElementById('btn-open-settings'), () => this.openSettingsModal());
+    this.bindClick(document.getElementById('btn-close-settings'), () => this.closeModals());
+
+    // Save/Load buttons
+    this.bindClick(document.getElementById('btn-save-game'), callbacks.onSaveGame);
+    this.bindClick(document.getElementById('btn-load-game'), callbacks.onLoadGame);
+    this.bindClick(document.getElementById('btn-delete-save'), callbacks.onDeleteSave);
+
+    // Settings inputs
+    if (this.qualitySelectEl) {
+      const h = (): void => {
+        callbacks.onChangeSettings({
+          qualityPreset: this.qualitySelectEl!.value as QualityPreset,
+        });
+      };
+      this.qualitySelectEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.qualitySelectEl?.removeEventListener('change', h));
+    }
+    if (this.audioCheckboxEl) {
+      const h = (): void => {
+        callbacks.onChangeSettings({ audioEnabled: this.audioCheckboxEl!.checked });
+      };
+      this.audioCheckboxEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.audioCheckboxEl?.removeEventListener('change', h));
+    }
+    if (this.autoDayNightCheckboxEl) {
+      const h = (): void => {
+        callbacks.onChangeSettings({ autoDayNight: this.autoDayNightCheckboxEl!.checked });
+      };
+      this.autoDayNightCheckboxEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.autoDayNightCheckboxEl?.removeEventListener('change', h));
+    }
+
+    const calEntries: Array<[ServiceDayType, string]> = [
+      ['weekday', 'btn-cal-weekday'],
+      ['saturday', 'btn-cal-saturday'],
+      ['sunday', 'btn-cal-sunday'],
+    ];
+    const calMap = new Map<ServiceDayType, HTMLButtonElement>();
+    for (const [dayType, id] of calEntries) {
+      const btn = document.getElementById(id) as HTMLButtonElement | null;
+      if (btn) {
+        calMap.set(dayType, btn);
+        this.bindClick(btn, () => callbacks.onSetServiceDayType(dayType));
+      }
+    }
+    this.calButtons = calMap;
 
     const lineEntries: Array<[LineHighlightFilter, string]> = [
       ['all', 'btn-line-all'],
@@ -242,6 +329,45 @@ export class M1Hud {
       }
     }
     this.speedButtons = speedMap;
+  }
+
+  public openTimetableModal(): void {
+    if (this.settingsModalEl) this.settingsModalEl.hidden = true;
+    if (this.timetableModalEl) this.timetableModalEl.hidden = false;
+  }
+
+  public toggleTimetableModal(): void {
+    if (!this.timetableModalEl) return;
+    if (this.timetableModalEl.hidden) this.openTimetableModal();
+    else this.closeModals();
+  }
+
+  public openSettingsModal(): void {
+    if (this.timetableModalEl) this.timetableModalEl.hidden = true;
+    if (this.settingsModalEl) this.settingsModalEl.hidden = false;
+  }
+
+  public closeModals(): void {
+    if (this.timetableModalEl) this.timetableModalEl.hidden = true;
+    if (this.settingsModalEl) this.settingsModalEl.hidden = true;
+  }
+
+  public showToast(message: string): void {
+    if (this.toastEl) {
+      this.toastEl.textContent = message;
+    }
+  }
+
+  public setSaveStatusText(message: string): void {
+    if (this.saveStatusEl) {
+      this.saveStatusEl.textContent = message;
+    }
+  }
+
+  public syncSettingsInputs(settings: UserSettingsV1): void {
+    if (this.qualitySelectEl) this.qualitySelectEl.value = settings.qualityPreset;
+    if (this.audioCheckboxEl) this.audioCheckboxEl.checked = settings.audioEnabled;
+    if (this.autoDayNightCheckboxEl) this.autoDayNightCheckboxEl.checked = settings.autoDayNight;
   }
 
   public flashBellButton(): void {
@@ -307,7 +433,44 @@ export class M1Hud {
       btn.setAttribute('aria-pressed', String(active));
     }
 
-    // Fleet list in Network Management Mode
+    for (const [dayType, btn] of this.calButtons.entries()) {
+      const active = dayType === status.serviceDayType;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+
+    // Update Timetable modal rows if open
+    if (this.timetableModalEl && !this.timetableModalEl.hidden && this.timetableBodyEl) {
+      const demand = getPassengerDemandMultiplier(status.simTimeOfDaySeconds, status.serviceDayType);
+      if (this.demandReadoutEl) {
+        this.demandReadoutEl.textContent = `Demand: ${demand.toFixed(2)}× (${status.serviceDayType})`;
+      }
+      this.timetableBodyEl.innerHTML = '';
+      for (const item of status.fleet) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          `<td><span class="line-pill" style="background:${item.lineColor}">L${item.lineNumber}</span></td>` +
+          `<td>${item.displayName}</td>` +
+          `<td>${item.routeName}</td>` +
+          `<td>${item.nextStopName}</td>` +
+          `<td>${formatTimeOfDay(item.plannedArrivalSeconds).slice(0, 5)}</td>` +
+          `<td>${formatDelayLabel(item.delaySeconds)}</td>` +
+          `<td>${item.passengerCount}/${item.passengerCapacity}</td>`;
+        const tdAct = document.createElement('td');
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'hud-btn';
+        jumpBtn.textContent = 'Follow';
+        jumpBtn.addEventListener('click', () => {
+          this.callbacks.onSelectTram(item.id);
+          this.closeModals();
+        });
+        tdAct.appendChild(jumpBtn);
+        tr.appendChild(tdAct);
+        this.timetableBodyEl.appendChild(tr);
+      }
+    }
+
     const fleetSig =
       `${status.selectedTramId}|` +
       status.fleet
@@ -351,10 +514,9 @@ export class M1Hud {
     if (this.netStopListEl && stopSignature !== this.lastStopsSignature) {
       this.lastStopsSignature = stopSignature;
       this.netStopListEl.innerHTML = '';
-      // Show a clean focused window around nextStopIndex (up to 7 stops) or all stops if <= 10
       const stops = status.trip.stops;
       const startIdx = stops.length > 10 ? Math.max(0, status.trip.nextStopIndex - 2) : 0;
-      const endIdx = stops.length > 10 ? Math.min(stops.length, startIdx + 8) : stops.length;
+      const endIdx = stops.length > 10 ? Math.min(stops.length, startIdx + 7) : stops.length;
 
       for (let idx = startIdx; idx < endIdx; idx++) {
         const stop = stops[idx]!;
@@ -374,15 +536,9 @@ export class M1Hud {
     }
 
     // Driver Mode Cab HUD
-    if (this.drvHeaderEl) {
-      this.drvHeaderEl.textContent = `${status.selectedTramName} • ${status.trip.routeName}`;
-    }
-    if (this.drvSpeedEl) {
-      this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)} km/h`;
-    }
-    if (this.drvLimitEl) {
-      this.drvLimitEl.textContent = `Limit ${Math.round(status.speedLimitKmh)} km/h`;
-    }
+    if (this.drvHeaderEl) this.drvHeaderEl.textContent = `${status.selectedTramName} • ${status.trip.routeName}`;
+    if (this.drvSpeedEl) this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)} km/h`;
+    if (this.drvLimitEl) this.drvLimitEl.textContent = `Limit ${Math.round(status.speedLimitKmh)} km/h`;
     if (this.drvNextStopEl) {
       const atText = status.trip.isAtPlatform
         ? `AT PLATFORM: ${status.trip.atStopName}`
@@ -400,12 +556,8 @@ export class M1Hud {
     if (this.drvPassengersEl) {
       this.drvPassengersEl.textContent = `${status.passengerCount} / ${status.passengerCapacity}`;
     }
-    if (this.drvDelayEl) {
-      this.drvDelayEl.textContent = formatDelayLabel(status.trip.delaySeconds);
-    }
-    if (this.drvDirEl) {
-      this.drvDirEl.textContent = status.direction === 'forward' ? 'FWD' : 'REV';
-    }
+    if (this.drvDelayEl) this.drvDelayEl.textContent = formatDelayLabel(status.trip.delaySeconds);
+    if (this.drvDirEl) this.drvDirEl.textContent = status.direction === 'forward' ? 'FWD' : 'REV';
 
     this.drvThrottleBtn?.classList.toggle('is-active', status.throttleActive);
     this.drvBrakeBtn?.classList.toggle('is-active', status.brakeActive);
@@ -421,7 +573,7 @@ export class M1Hud {
     if (this.followTramBtn) {
       this.followTramBtn.classList.toggle('is-active', status.isFollowingTram);
       this.followTramBtn.setAttribute('aria-pressed', String(status.isFollowingTram));
-      this.followTramBtn.textContent = status.isFollowingTram ? 'Following Tram (F)' : 'Follow Tram (F)';
+      this.followTramBtn.textContent = status.isFollowingTram ? 'Follow (F)' : 'Free Cam (F)';
     }
 
     for (const [speed, btn] of this.speedButtons.entries()) {
@@ -432,9 +584,7 @@ export class M1Hud {
   }
 
   public updateCamera(snapshot: CameraSnapshot): void {
-    if (this.orientationEl) {
-      this.orientationEl.textContent = `${snapshot.orientationDeg}°`;
-    }
+    if (this.orientationEl) this.orientationEl.textContent = `${snapshot.orientationDeg}°`;
     if (this.coordsEl) {
       this.coordsEl.textContent = `Target: X ${snapshot.targetX.toFixed(1)} m • Z ${snapshot.targetZ.toFixed(1)} m`;
     }
@@ -448,7 +598,7 @@ export class M1Hud {
   public updateLighting(mode: LightingMode): void {
     if (!this.lightingBtn) return;
     const isNight = mode === 'night';
-    this.lightingBtn.textContent = isNight ? 'Night Mode (N)' : 'Day Mode (N)';
+    this.lightingBtn.textContent = isNight ? 'Night (N)' : 'Day (N)';
     this.lightingBtn.classList.toggle('is-active', isNight);
     this.lightingBtn.setAttribute('aria-pressed', String(isNight));
   }

@@ -37,5 +37,18 @@ describe('FleetManager & Full Gera Tram Network (Lines 1, 2, and 3)', () => {
       expect(Number.isFinite(unit.lastPose.x)).toBe(true);
       expect(Number.isFinite(unit.lastPose.z)).toBe(true);
     }
+
+    // Verify exact save/restore round-trip across all 6 trams
+    const savedStates = fleet.captureTramSaveStates();
+    const freshFleet = new FleetManager(graph, startSec);
+    freshFleet.restoreTramSaveStates(savedStates);
+    for (let i = 0; i < fleet.units.length; i++) {
+      expect(freshFleet.units[i]!.tram.segmentId).toBe(fleet.units[i]!.tram.segmentId);
+      expect(freshFleet.units[i]!.tram.distanceAlongSegmentMeters).toBeCloseTo(
+        fleet.units[i]!.tram.distanceAlongSegmentMeters,
+        6,
+      );
+      expect(freshFleet.units[i]!.tram.passengerCount).toBe(fleet.units[i]!.tram.passengerCount);
+    }
   });
 });

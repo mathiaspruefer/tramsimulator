@@ -126,9 +126,16 @@ export function createPrototypeTrip(
   };
 }
 
-function exchangePassengersAtStop(tram: TramVehicleState, stopIndex: number): number {
-  const alighting = Math.min(tram.passengerCount, 4 + ((stopIndex * 5 + 3) % 11));
-  const boarding = 6 + ((stopIndex * 7 + 5) % 14);
+function exchangePassengersAtStop(
+  tram: TramVehicleState,
+  stopIndex: number,
+  demandMultiplier = 1.0,
+): number {
+  const alighting = Math.min(
+    tram.passengerCount,
+    Math.round((4 + ((stopIndex * 5 + 3) % 11)) * Math.max(0.5, demandMultiplier * 0.85)),
+  );
+  const boarding = Math.round((6 + ((stopIndex * 7 + 5) % 14)) * demandMultiplier);
   const nextCount = Math.max(
     0,
     Math.min(tram.spec.passengerCapacity, tram.passengerCount - alighting + boarding),
@@ -148,6 +155,7 @@ export function updatePrototypeTrip(
   graph: TrackGraph,
   simTimeOfDaySeconds: number,
   simDeltaSeconds: number,
+  demandMultiplier = 1.0,
 ): void {
   if (trip.stops.length === 0) {
     return;
@@ -174,7 +182,7 @@ export function updatePrototypeTrip(
       Math.abs(distToStop) <= MANUAL_PLATFORM_TOLERANCE_METERS
     ) {
       targetStop.served = true;
-      trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex);
+      trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex, demandMultiplier);
       if (trip.nextStopIndex < trip.stops.length - 1) {
         trip.nextStopIndex++;
       } else {
@@ -233,7 +241,7 @@ export function updatePrototypeTrip(
     trip.phaseTimerSeconds = STOP_DWELL_SECONDS;
     if (!targetStop.served) {
       targetStop.served = true;
-      trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex);
+      trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex, demandMultiplier);
     }
   } else if (trip.dwellPhase === 'boarding' && trip.phaseTimerSeconds <= 0) {
     tram.doorState = 'closing';

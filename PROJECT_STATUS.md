@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M6 — Full city progressive tile streaming, LOD, instancing & ambient traffic  
-**Overall M6 status:** Complete (Official Gera municipal boundary + 23,637 buildings, 7,685 roads, 1,053 parks/water & White Elster partitioned into 323 `500 m × 500 m` static tiles, 3-level LOD progressive tile streamer with verified GPU disposal across districts, off-screen tram visual culling, ThinInstance 1-draw-call ambient traffic, 48/48 unit tests, Vite build, and live 1920×1080 WebGL 2 streaming verification passing; awaiting user approval to begin final Milestone M7).
+**Active milestone:** M7 — Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy  
+**Overall project status:** **All Milestones M0–M7 Complete & Verified** (Zero-install browser-native Gera Tram Simulator with full 23,637-building 500 m tile streaming, real bidirectional GVB Lines 1, 2 & 3, 6 simultaneous trams with block/switch reservations, Driver Mode + Network Management Mode, Prototype Timetable & Service Calendar, Web Audio bell & door chimes, IndexedDB Save/Load & Settings persistence, responsive 1920×1080 & 1280×720 HUD, static deployment workflow, 52/52 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -80,6 +80,15 @@
 - [x] Built 1-draw-call `ThinInstance` ambient car renderer (`src/rendering/roadTrafficRenderer.ts`) and updated Network Management HUD with Gera district quick-jump controls snapped to verified tram termini (`Bieblach-Ost`, `Untermhaus`, `Hauptbahnhof`, `Heinrichstraße`, `Zwötzen`, `Lusan / Zeulsdorf`) and live tile/disposal/traffic telemetry.
 - [x] Verified `tsc --noEmit` exit `0`, `17` test files / `48/48` Vitest tests passed, `vite build` exit `0` (`index-*.js` `22.71 kB` gzip), and live 1920×1080 browser verification (`0` console errors, progressive tile streaming & disposal verified `0 -> 25 -> 57 -> 91 -> 113` across district jumps, `48` ThinInstance cars active, off-screen tram culling confirmed `4 vis -> 0 vis -> 1 vis -> 4 vis`).
 
+### Milestone M7 — Timetables, Passengers, Night Polish, IndexedDB Saves & Static Deployment (Complete)
+- [x] Created concise M7 implementation plan (`docs/M7_IMPLEMENTATION_PLAN.md`).
+- [x] Implemented `serviceCalendar.ts` (+ 2 tests): `Weekday / Saturday / Sunday` calendar abstraction, realistic time-of-day passenger demand curves connected to stop boarding/alighting, and optional automatic Day/Night cycle synced to simulation clock.
+- [x] Implemented IndexedDB local browser persistence (`src/saveLoad/saveGameSchema.ts`, `src/saveLoad/indexedDbStore.ts`, 2 schema tests + `fleetManager.test.ts` 6-tram round-trip save/restore verification) storing full simulation snapshots and user settings (`qualityPreset`, `audioEnabled`, `autoDayNight`) with zero account or backend.
+- [x] Expanded Web Audio engine (`src/audio/tramBellAudio.ts`) with synthesized boarding door chimes + mute setting, and added `ThinInstance` stylized park trees (2 draw calls), `ThinInstance` night arterial streetlamp glow pools (1 draw call), and dynamic `High / Balanced` quality presets in `src/rendering/cityTileStreamer.ts`.
+- [x] Built interactive **Timetable (`L`)** modal (service calendar selector + demand readout + live 6-tram schedule table) and **Settings / Save / Credits** modal (IndexedDB Save/Load/Delete, Quality/Audio/Auto-DayNight settings, complete ODbL 1.0 + GVB attribution) plus responsive CSS supporting `1920×1080`, `1440×900`, and `1280×720`.
+- [x] Added ready-to-deploy static hosting config (`.github/workflows/deploy-pages.yml`) and guide (`docs/DEPLOYMENT_STATIC_HOSTING.md`) for free Cloudflare Pages & GitHub Pages deployment.
+- [x] Verified final QA: `tsc --noEmit` exit `0`, `19` test files / `52/52` Vitest tests passed, `vite build` exit `0` (`index-*.js` `26.55 kB` gzip), and live browser QA (`0` console errors, park trees & Night Mode streetlamp pools visually confirmed, Timetable Weekday `1.65×` -> Sunday `0.44×` verified, real IndexedDB Save -> `page.reload()` -> Load restored exact clock & `balanced` quality setting, `1280×720` responsive check passed with `0` overlapping/clipped elements).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -92,8 +101,8 @@
 | **M3** | First functional tram (`.glb`) and verified central Gera track graph | **Complete** |
 | **M4** | Manual driving, doors, stops, automatic test trip & vertical slice verification | **Complete** |
 | **M5** | Real Gera tram lines 1, 2, and 3 + block reservations & switches | **Complete** |
-| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | **Complete (Awaiting M7 approval)** |
-| **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | Pending M7 approval |
+| **M6** | Full city progressive tile streaming, LOD, instancing, traffic & network management | **Complete** |
+| **M7** | Timetables, passengers, night lighting, IndexedDB saves, responsive UI & static deploy | **Complete** |
 
 ---
 
@@ -101,4 +110,4 @@
 
 | Date | Item | Cost (EUR) | Cumulative (EUR) |
 | --- | --- | --- | --- |
-| 2026-12-18 | M0–M6 open-source toolchain, Blender `.glb`, Web Audio synth, full Gera OSM ODbL data | €0.00 | €0.00 / €50.00 |
+| 2026-12-18 | Complete M0–M7 browser-native stack (Babylon.js, TypeScript, Vite, Blender, Web Audio, IndexedDB, OSM ODbL) | €0.00 | €0.00 / €50.00 |

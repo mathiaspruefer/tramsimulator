@@ -3,7 +3,7 @@
 A browser-native 3D tram simulation and public transport network management game recreating the municipal area of **Gera, Thuringia, Germany** in a classic isometric real-time strategy aesthetic (inspired by *Desperados 1* and *Commandos* using 100% original assets).
 
 > **Authoritative Master Brief:** [Gera_Tram_Simulator_Browser_Master_Brief.md](Gera_Tram_Simulator_Browser_Master_Brief.md)  
-> **Current Milestone:** `M0 — Repository & browser technical foundation` (In Progress — awaiting approval to run `npm install` and verify TypeScript/Vitest/Vite build). See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current state.
+> **Project Status:** **All Milestones M0–M7 Complete & Verified** — ready to play locally (`npm run dev`) or deploy as a free static site to Cloudflare Pages / GitHub Pages ([docs/DEPLOYMENT_STATIC_HOSTING.md](docs/DEPLOYMENT_STATIC_HOSTING.md)). See [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
 

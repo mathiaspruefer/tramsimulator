@@ -416,3 +416,171 @@ body,
 .hud-hint {
   color: rgba(198, 190, 176, 0.78);
 }
+
+/* Modals (Timetable & Settings/Credits) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 11, 10, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 40;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-card {
+  width: min(900px, 95vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: rgba(24, 23, 21, 0.97);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 16px 18px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+
+.modal-card-narrow {
+  width: min(560px, 95vw);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(209, 174, 114, 0.22);
+}
+
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brass);
+}
+
+.modal-subtitle {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.timetable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.timetable-table th,
+.timetable-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(209, 174, 114, 0.14);
+}
+
+.timetable-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--brass);
+}
+
+.settings-btn-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  background: rgba(38, 35, 31, 0.85);
+  border: 1px solid rgba(209, 174, 114, 0.16);
+}
+
+.hud-select {
+  background: var(--btn-bg);
+  color: var(--text-primary);
+  border: 1px solid rgba(209, 174, 114, 0.35);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.credits-box {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 4px;
+  background: rgba(38, 35, 31, 0.72);
+  border: 1px solid rgba(209, 174, 114, 0.16);
+}
+
+/* Responsive layout for smaller desktop screens (1440x900, 1280x720) */
+@media (max-width: 1440px) {
+  #hud-mode-panel {
+    width: 300px;
+    max-height: calc(100vh - 116px);
+  }
+  #hud-controls {
+    padding: 8px 10px;
+    gap: 7px;
+  }
+  .hud-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 1280px) {
+  #hud-top {
+    top: 10px;
+    left: 10px;
+    padding: 8px 10px;
+    max-width: 62vw;
+  }
+  #hud-mode-panel {
+    top: 10px;
+    right: 10px;
+    width: 280px;
+    max-height: calc(100vh - 108px);
+    padding: 8px 10px;
+  }
+  #hud-controls {
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100vw - 20px);
+  }
+  .control-divider {
+    display: none;
+  }
+}

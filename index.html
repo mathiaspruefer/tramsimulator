@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — M6 Full Gera City & Tile Streaming</title>
+    <title>Gera Tram Simulator — Browser-Native 3D Isometric Edition</title>
   </head>
   <body>
     <div id="app">
@@ -12,10 +12,10 @@
       <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
         <div class="hud-header-row">
           <span class="hud-title">Gera Tram Simulator</span>
-          <span class="hud-badge">M6 • Full Gera 500 m Tile Streaming</span>
+          <span class="hud-badge">Full Gera • Lines 1, 2 &amp; 3</span>
         </div>
-        <div id="hud-telemetry" class="hud-meta">Loading full Gera tram network...</div>
-        <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Initializing Fleet...</div>
+        <div id="hud-telemetry" class="hud-meta">Loading Gera city &amp; tram network...</div>
+        <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Initializing...</div>
         <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
       </header>
 
@@ -90,9 +90,9 @@
         </div>
       </aside>
 
-      <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, and Simulation Controls">
+      <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, Simulation, and Menu Controls">
         <div class="control-group">
-          <span class="control-label">Rotation</span>
+          <span class="control-label">Rot</span>
           <button id="btn-rotate-ccw" class="hud-btn" type="button" title="Rotate 90° Counter-Clockwise (Q)">↺ Q</button>
           <span id="hud-orientation" class="hud-readout">0°</span>
           <button id="btn-rotate-cw" class="hud-btn" type="button" title="Rotate 90° Clockwise (E)">E ↻</button>
@@ -102,16 +102,15 @@
 
         <div class="control-group">
           <span class="control-label">Zoom</span>
-          <button id="btn-zoom-0" class="hud-btn" type="button" title="City Overview (1)">1 Overview</button>
-          <button id="btn-zoom-1" class="hud-btn is-active" type="button" title="District View (2)">2 District</button>
-          <button id="btn-zoom-2" class="hud-btn" type="button" title="Street Detail (3)">3 Street</button>
+          <button id="btn-zoom-0" class="hud-btn" type="button" title="City Overview (1)">1</button>
+          <button id="btn-zoom-1" class="hud-btn is-active" type="button" title="District View (2)">2</button>
+          <button id="btn-zoom-2" class="hud-btn" type="button" title="Street Detail (3)">3</button>
         </div>
 
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <span class="control-label">Sim</span>
-          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Selected Tram (F)">Following Tram (F)</button>
+          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Selected Tram (F)">Follow (F)</button>
           <button id="btn-sim-0" class="hud-btn" type="button" title="Pause Simulation (Space)">❚❚</button>
           <button id="btn-sim-1" class="hud-btn is-active" type="button" title="1x Simulation Speed">1×</button>
           <button id="btn-sim-2" class="hud-btn" type="button" title="2x Simulation Speed">2×</button>
@@ -122,15 +121,101 @@
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day Mode (N)</button>
+          <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day (N)</button>
+          <button id="btn-open-timetable" class="hud-btn" type="button" title="Open Prototype Timetable (L)">Timetable (L)</button>
+          <button id="btn-open-settings" class="hud-btn" type="button" title="Save/Load, Settings & Credits">Settings / Save</button>
           <button id="btn-reset" class="hud-btn" type="button" title="Reset Camera (R)">Reset (R)</button>
         </div>
 
         <div class="control-footer">
           <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
-          <span class="hud-hint">M: Driver/Network • T/G/B: Drive • O: Doors • H: Bell • WASD: Pan</span>
+          <span id="hud-toast" class="hud-hint">M: Driver/Network • L: Timetable • N: Day/Night • WASD: Pan</span>
         </div>
       </section>
+
+      <!-- Prototype Timetable & Service Calendar Modal -->
+      <div id="modal-timetable" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Gera Prototype Timetable">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title">Gera Tram Timetable — [Prototype Schedule]</h2>
+              <p class="modal-subtitle">Real verified GVB Gera Lines 1, 2 &amp; 3 corridors with clearly labeled prototype departure intervals.</p>
+            </div>
+            <button id="btn-close-timetable" class="hud-btn" type="button">Close (Esc)</button>
+          </div>
+
+          <div class="modal-toolbar">
+            <span class="control-label">Service Calendar:</span>
+            <button id="btn-cal-weekday" class="hud-btn is-active" type="button">Weekday (Mo–Fr)</button>
+            <button id="btn-cal-saturday" class="hud-btn" type="button">Saturday (Sa)</button>
+            <button id="btn-cal-sunday" class="hud-btn" type="button">Sunday (So)</button>
+            <span id="tt-demand-readout" class="hud-meta">Demand: 1.00×</span>
+          </div>
+
+          <table class="timetable-table">
+            <thead>
+              <tr>
+                <th>Line</th>
+                <th>Tram</th>
+                <th>Route</th>
+                <th>Next Stop</th>
+                <th>Planned</th>
+                <th>Delay</th>
+                <th>Pax</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="timetable-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Local Save/Load, Settings & Credits Modal -->
+      <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Settings, Save Games and Credits">
+        <div class="modal-card modal-card-narrow">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title">Settings, Local Saves &amp; Credits</h2>
+              <p class="modal-subtitle">Stored locally in your browser via IndexedDB — no account or backend required.</p>
+            </div>
+            <button id="btn-close-settings" class="hud-btn" type="button">Close (Esc)</button>
+          </div>
+
+          <div class="section-heading">Local Save Game (IndexedDB)</div>
+          <div id="save-status-text" class="fleet-card">Checking local browser save slot...</div>
+          <div class="settings-btn-row">
+            <button id="btn-save-game" class="hud-btn" type="button">Save Game Now</button>
+            <button id="btn-load-game" class="hud-btn" type="button">Load Saved Game</button>
+            <button id="btn-delete-save" class="hud-btn btn-danger" type="button">Delete Save</button>
+          </div>
+
+          <div class="section-heading">Graphics, Audio &amp; Simulation Settings</div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Tile Streaming Quality</span>
+              <select id="sel-quality-preset" class="hud-select">
+                <option value="high">High (LOD3 3×3 + LOD2 5×5 + 48 cars)</option>
+                <option value="balanced">Balanced (LOD3 3×3 + 24 cars — lower draws)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Synthesized Tram Audio (Bell &amp; Door Chime)</span>
+              <input id="chk-audio-enabled" type="checkbox" checked />
+            </label>
+            <label class="setting-row">
+              <span>Auto Day/Night Cycle from Sim Clock</span>
+              <input id="chk-auto-daynight" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="section-heading">Data Attribution &amp; Open-Source Credits</div>
+          <div class="credits-box">
+            <p><strong>Map &amp; City Data:</strong> © OpenStreetMap contributors, licensed under the Open Database License (ODbL 1.0).</p>
+            <p><strong>Transit Verification:</strong> Gera 1,000 mm tram network Lines 1, 2 &amp; 3 stops and corridors cross-verified against GVB Verkehrs- und Betriebsgesellschaft Gera mbH public network information (2026-12-18). Schedules are clearly labeled prototype timetables.</p>
+            <p><strong>Engine &amp; Original Art:</strong> Built with Babylon.js (WebGL 2), TypeScript, Vite, and original Blender `.glb` assets. €0 hobby static web build.</p>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
