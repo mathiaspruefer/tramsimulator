@@ -2,8 +2,8 @@
 
 **Last updated:** 2026-12-18  
 **Authoritative Brief:** `Gera_Tram_Simulator_Browser_Master_Brief.md`  
-**Active milestone:** M11 — Production 3-Section Bending Articulated Gera Tram, Animated Doors & Line Badges  
-**Overall project status:** **All Milestones M0–M11 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring original **3-section bending articulated Gera trams** with independent rail-locked bogies, flexible bellows, diamond pantographs, animated sliding doors & GVB roof line badges, **88 official Thuringia DOP20 full-color aerial orthophoto tiles**, **27,562 official Thuringia TLBG LoD2 3D buildings** incl. Gera Arcaden, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 63/63 passing unit tests, and **€0.00 / €50.00** spent).
+**Active milestone:** M12 — Overhead Tram Catenary Network & Hero Landmark Accents  
+**Overall project status:** **All Milestones M0–M12 Complete & Verified** (Browser-native 3D Gera Tram Simulator featuring full **overhead tram catenary wires & steel support masts** [3 draw calls], **hero landmark architectural rooftop signs & night lighting** [Gera Arcaden, Hauptbahnhof, Theater, St. Johanniskirche, KuK Gera], original **3-section bending articulated Gera trams** with animated doors & roof badges, **88 official Thuringia DOP20 full-color aerial orthophotos**, **27,562 official TLBG LoD2 3D buildings**, real contoured 125 m DEM topography, full-map drag panning, real bidirectional GVB Lines 1, 2, 3 & Peak Line 3E, 8 trams, IndexedDB saves, 65/65 passing unit tests, and **€0.00 / €50.00** spent).
 
 ---
 
@@ -120,6 +120,12 @@
 - [x] Upgraded `src/vehicles/tramVisualController.ts` to instantiate all 8 Gera trams from 3 shared `AssetContainer`s with per-line GVB livery accent colors, crisp roof-mounted line badges (`1`, `2`, `3`, `3E`), night-emissive headlights/taillights/displays/windows, independent curve bending & slope hinging, and side-correct animated doors across all 3 cars.
 - [x] Verified M11 QA: `tsc --noEmit` exit `0`, `23` test files / `63/63` Vitest tests passed, `vite build` exit `0` (`index-*.js` `36.33 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors; all 3 `.glb` modules HTTP `200`; Street Detail close-up on the Heinrichstraße triangle curve visually confirmed seamless 3-section bending around a sharp junction, pleated bellows, diamond roof pantograph, orange `"1"` roof badge, visibly slid-open right-side doors across all 3 cars in Driver Mode, and Night Mode glowing lights/windows/display).
 
+### Milestone M12 — Overhead Tram Catenary Network & Hero Landmark Accents (Complete)
+- [x] Authored `docs/M12_IMPLEMENTATION_PLAN.md` and verified exact LoD2 roof heights & coordinates for Gera's 5 central hero landmarks (`Gera Arcaden`, `Hauptbahnhof Gera`, `Theater Gera`, `St. Johanniskirche Gera`, `Kultur- und Kongresszentrum Gera`).
+- [x] Implemented pure-TypeScript catenary mast deduplication & contact-wire elevation (`src/rendering/catenaryGeometry.ts` + 2 tests, `+5.08 m` matching M11 tram pantograph collector, `12 m` stop-platform clearance) and 3-draw-call renderer (`src/rendering/catenaryRenderer.ts`: 1 batched contact wire + 1 ThinInstance steel mast mesh + 1 ThinInstance cantilever cross-arm mesh across all of Gera).
+- [x] Implemented `src/rendering/heroLandmarksRenderer.ts` mounting architectural brass-framed rooftop signs (`GERA ARCADEN`, `GERA HBF`, `THEATER GERA`, `ST. JOHANNISKIRCHE`, `KuK GERA`), Gera Arcaden glass skylight lanterns, St. Johanniskirche gilded spire finial, and warm night-emissive illumination directly atop the official TLBG LoD2 buildings.
+- [x] Verified M12 QA: `tsc --noEmit` exit `0`, `24` test files / `65/65` Vitest tests passed, `vite build` exit `0` (`index-*.js` `38.50 kB` gzip), and live 1920×1080 WebGL 2 browser QA (`0` console/page/network errors across 50/50 requests; confirmed overhead catenary wire touching Tram 101's diamond pantograph with neat masts & cantilever arms at Zoom 3, crisp `GERA ARCADEN` + skylight lanterns and `GERA HBF` signs in Daylight & Night Mode).
+
 ---
 
 ## 3. Roadmap Overview (Browser-Only Sequence)
@@ -138,6 +144,7 @@
 | **M9** | Full-map drag panning, official TLBG LoD2 3D buildings (incl. Gera Arcaden) & live Google Maps layer | **Complete** |
 | **M10** | Official Thuringia DOP20 aerial orthophoto ground layer (`2024–2025` full-color 512×512 tiles) | **Complete** |
 | **M11** | Production 3-section bending articulated Gera tram, animated doors & roof line badges | **Complete** |
+| **M12** | Overhead tram catenary wires/masts (3 draw calls) & hero landmark rooftop signage/accents | **Complete** |
 
 ---
 

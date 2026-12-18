@@ -17,8 +17,10 @@ import {
   tryToggleManualDoors,
 } from './gameModes/gameModeController';
 import { validateTileManifest } from './geoImport/tileManifestSchema';
+import { createCatenaryRenderer } from './rendering/catenaryRenderer';
 import { CityTileStreamer } from './rendering/cityTileStreamer';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
+import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
@@ -177,6 +179,8 @@ async function bootstrapApp(): Promise<void> {
   tileStreamer.setGroundImageryMode(userSettings.groundImageryMode);
   const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
+  const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
+  const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController);
 
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
@@ -709,6 +713,8 @@ async function bootstrapApp(): Promise<void> {
     tileStreamer?.dispose();
     googleMapsService.dispose();
     visualPool.dispose();
+    heroLandmarksRig.dispose();
+    catenaryRig.dispose();
     trackRig.dispose();
     cameraController.dispose();
     lightingController.dispose();
