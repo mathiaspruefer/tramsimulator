@@ -216,17 +216,17 @@ const TREE_CULL_RADIUS_METERS = 720;
 const MAX_VISIBLE_TREES = 1400;
 
 const DECIDUOUS_COLORS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.24, 0.42, 0.21],
-  [0.29, 0.48, 0.24],
-  [0.34, 0.51, 0.25],
-  [0.22, 0.37, 0.19],
-  [0.38, 0.52, 0.26],
+  [0.88, 0.98, 0.84], // Fresh linden green
+  [0.98, 0.96, 0.82], // Warm sunlit oak
+  [0.80, 0.92, 0.80], // Deep park green
+  [1.02, 0.90, 0.74], // Subtle golden-olive beech
+  [0.86, 0.95, 0.86], // Cool maple
 ];
 
 const CONIFER_COLORS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.14, 0.28, 0.17],
-  [0.16, 0.32, 0.19],
-  [0.12, 0.25, 0.16],
+  [0.74, 0.88, 0.78], // Deep Thuringian spruce
+  [0.82, 0.94, 0.84], // Pine green
+  [0.68, 0.82, 0.74], // Dark fir
 ];
 
 /**
@@ -247,7 +247,7 @@ export function createGeraEnvironmentRenderer(
 ): GeraEnvironmentRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
-  const textures: DynamicTexture[] = [];
+  const textures: Array<DynamicTexture | Texture> = [];
 
   // 1. Reflective animated 3D Weiße Elster river & ponds (1 draw call)
   let waterDiffTex: DynamicTexture | null = null;
@@ -383,24 +383,44 @@ export function createGeraEnvironmentRenderer(
       });
     }
 
+    const loadTiledFpTex = (url: string, uScale: number, vScale: number): Texture => {
+      const t = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+      t.wrapU = Texture.WRAP_ADDRESSMODE;
+      t.wrapV = Texture.WRAP_ADDRESSMODE;
+      t.uScale = uScale;
+      t.vScale = vScale;
+      t.anisotropicFilteringLevel = 8;
+      textures.push(t);
+      return t;
+    };
+
     const trunkMat = new StandardMaterial('gera_forest_trunk_mat', scene);
-    trunkMat.diffuseColor = new Color3(0.32, 0.22, 0.15);
-    trunkMat.specularColor = new Color3(0.03, 0.03, 0.03);
+    trunkMat.diffuseTexture = loadTiledFpTex('./assets/textures/fp/tree_bark_albedo.jpg', 1.5, 2.2);
+    trunkMat.bumpTexture = loadTiledFpTex('./assets/textures/fp/tree_bark_normal.jpg', 1.5, 2.2);
+    trunkMat.bumpTexture.level = 0.88;
+    trunkMat.diffuseColor = new Color3(0.95, 0.92, 0.88);
+    trunkMat.specularColor = new Color3(0.05, 0.04, 0.03);
     materials.push(trunkMat);
 
     const decMat = new StandardMaterial('gera_forest_deciduous_mat', scene);
+    decMat.diffuseTexture = loadTiledFpTex('./assets/textures/fp/tree_foliage_deciduous_albedo.jpg', 2.4, 2.4);
+    decMat.bumpTexture = loadTiledFpTex('./assets/textures/fp/tree_foliage_deciduous_normal.jpg', 2.4, 2.4);
+    decMat.bumpTexture.level = 0.85;
     decMat.diffuseColor = Color3.White();
-    decMat.specularColor = new Color3(0.04, 0.05, 0.03);
+    decMat.specularColor = new Color3(0.07, 0.09, 0.05);
     materials.push(decMat);
 
     const conMat = new StandardMaterial('gera_forest_conifer_mat', scene);
+    conMat.diffuseTexture = loadTiledFpTex('./assets/textures/fp/tree_foliage_conifer_albedo.jpg', 2.6, 2.6);
+    conMat.bumpTexture = loadTiledFpTex('./assets/textures/fp/tree_foliage_conifer_normal.jpg', 2.6, 2.6);
+    conMat.bumpTexture.level = 0.88;
     conMat.diffuseColor = Color3.White();
-    conMat.specularColor = new Color3(0.04, 0.05, 0.04);
+    conMat.specularColor = new Color3(0.06, 0.08, 0.06);
     materials.push(conMat);
 
     trunkMesh = CreateCylinder(
       'gera_forest_trunks',
-      { height: 3.8, diameterTop: 0.26, diameterBottom: 0.56, tessellation: 6 },
+      { height: 3.9, diameterTop: 0.28, diameterBottom: 0.62, tessellation: 8 },
       scene,
     );
     trunkMesh.material = trunkMat;
@@ -409,13 +429,21 @@ export function createGeraEnvironmentRenderer(
     trunkMesh.isVisible = false;
     meshes.push(trunkMesh);
 
-    // Sculpted 2-lobe organic deciduous canopy (looks rich from isometric 45° angle!)
-    const lobeA = CreateSphere('dec_lobe_a', { diameter: 5.4, segments: 6 }, scene);
-    lobeA.scaling.set(1.05, 0.82, 1.0);
-    lobeA.position.set(0, 5.4, 0);
-    const lobeB = CreateSphere('dec_lobe_b', { diameter: 3.9, segments: 6 }, scene);
-    lobeB.position.set(0.75, 6.7, -0.45);
-    deciduousMesh = Mesh.MergeMeshes([lobeA, lobeB], true, true, undefined, false, false);
+    // Sculpted 5-cluster organic broadleaf crown (realistic at street level in First-Person AND 1 draw call!)
+    const decClusters: Array<{ d: number; pos: [number, number, number]; sc: [number, number, number] }> = [
+      { d: 4.5, pos: [0.0, 5.5, 0.0], sc: [1.08, 0.84, 1.04] },
+      { d: 3.6, pos: [1.25, 5.2, 0.65], sc: [0.96, 0.82, 0.92] },
+      { d: 3.5, pos: [-1.18, 5.0, -0.55], sc: [0.94, 0.80, 0.98] },
+      { d: 3.2, pos: [-0.45, 6.45, 0.72], sc: [0.95, 0.78, 0.90] },
+      { d: 3.1, pos: [0.68, 6.65, -0.52], sc: [0.92, 0.82, 0.92] },
+    ];
+    const decParts = decClusters.map((c, idx) => {
+      const m = CreateSphere(`dec_lobe_${idx}`, { diameter: c.d, segments: 7 }, scene);
+      m.scaling.set(c.sc[0], c.sc[1], c.sc[2]);
+      m.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      return m;
+    });
+    deciduousMesh = Mesh.MergeMeshes(decParts, true, true, undefined, false, false);
     if (deciduousMesh) {
       deciduousMesh.name = 'gera_forest_deciduous_crowns';
       deciduousMesh.material = decMat;
@@ -426,20 +454,26 @@ export function createGeraEnvironmentRenderer(
       meshes.push(deciduousMesh);
     }
 
-    // Tiered spruce/pine conifer silhouette for Gera's Stadtwald hills
+    // 3-tier textured spruce/pine conifer silhouette for Gera's Stadtwald hills
     const tierLo = CreateCylinder(
       'con_tier_lo',
-      { height: 4.8, diameterTop: 0.8, diameterBottom: 4.4, tessellation: 7 },
+      { height: 3.8, diameterTop: 1.5, diameterBottom: 4.5, tessellation: 9 },
       scene,
     );
-    tierLo.position.set(0, 4.4, 0);
+    tierLo.position.set(0, 3.8, 0);
+    const tierMid = CreateCylinder(
+      'con_tier_mid',
+      { height: 3.4, diameterTop: 1.0, diameterBottom: 3.6, tessellation: 9 },
+      scene,
+    );
+    tierMid.position.set(0, 5.9, 0);
     const tierHi = CreateCylinder(
       'con_tier_hi',
-      { height: 4.2, diameterTop: 0.1, diameterBottom: 3.1, tessellation: 7 },
+      { height: 3.2, diameterTop: 0.12, diameterBottom: 2.5, tessellation: 9 },
       scene,
     );
-    tierHi.position.set(0, 7.2, 0);
-    coniferMesh = Mesh.MergeMeshes([tierLo, tierHi], true, true, undefined, false, false);
+    tierHi.position.set(0, 7.9, 0);
+    coniferMesh = Mesh.MergeMeshes([tierLo, tierMid, tierHi], true, true, undefined, false, false);
     if (coniferMesh) {
       coniferMesh.name = 'gera_forest_conifer_crowns';
       coniferMesh.material = conMat;

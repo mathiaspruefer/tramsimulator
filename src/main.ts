@@ -394,6 +394,7 @@ async function bootstrapApp(): Promise<void> {
     firstPersonActive = next;
     firstPersonCab.setActive(next);
     trackRig.setFirstPersonMode(next);
+    tileStreamer?.setFirstPersonMode(next);
     cameraController.setInputActive(!next);
 
     const sel = fleet.getSelectedUnit();

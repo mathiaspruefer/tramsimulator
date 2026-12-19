@@ -220,6 +220,7 @@ interface LoadedTileVisual {
   readonly orthoUrl: string | null;
   lod: 2 | 3;
   meshes: Mesh[];
+  fpSurfaceMeshes: Mesh[];
   orthoPatch: GroundPatchVisual | null;
   satellitePatch: GroundPatchVisual | null;
   hasTrafficRegistered: boolean;
@@ -382,7 +383,7 @@ export class CityTileStreamer {
   private readonly desiredLodByKey = new Map<string, TileLodLevel>();
 
   private readonly sharedMaterials: StandardMaterial[] = [];
-  private readonly sharedTextures: DynamicTexture[] = [];
+  private readonly sharedTextures: Array<DynamicTexture | Texture> = [];
   private readonly archTextures: ArchitecturalTexturePack;
   private readonly staticMeshes: Mesh[] = [];
   private readonly staticShadowMat: StandardMaterial;
@@ -403,6 +404,7 @@ export class CityTileStreamer {
 
   private activeConfig: TileStreamingConfig;
   private groundImageryMode: GroundImageryMode = 'ortho';
+  private firstPersonMode = false;
   private lastCenterKey = '';
   private totalDisposedCount = 0;
   private isDisposed = false;
@@ -472,17 +474,99 @@ export class CityTileStreamer {
     this.staticShadowMat.disableLighting = true;
     this.staticShadowMat.alpha = 0.24;
 
+    const loadFpTex = (url: string, uScale = 1, vScale = 1): Texture => {
+      const t = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+      t.wrapU = Texture.WRAP_ADDRESSMODE;
+      t.wrapV = Texture.WRAP_ADDRESSMODE;
+      t.uScale = uScale;
+      t.vScale = vScale;
+      t.anisotropicFilteringLevel = 8;
+      this.sharedTextures.push(t);
+      return t;
+    };
+
+    const makeTexturedSurfaceMat = (
+      name: string,
+      albedoUrl: string,
+      normalUrl: string,
+      uScale: number,
+      vScale: number,
+      tint: Color3,
+      specular = 0.08,
+      bumpLevel = 0.72,
+    ): StandardMaterial => {
+      const m = makeSimpleMat(name, tint, specular);
+      m.diffuseTexture = loadFpTex(albedoUrl, uScale, vScale);
+      m.bumpTexture = loadFpTex(normalUrl, uScale, vScale);
+      m.bumpTexture.level = bumpLevel;
+      return m;
+    };
+
     this.areaMats = {
-      park: makeSimpleMat('tile_area_park', new Color3(0.42, 0.52, 0.34), 0.04),
+      park: makeTexturedSurfaceMat(
+        'tile_area_park',
+        './assets/textures/fp/grass_meadow_albedo.jpg',
+        './assets/textures/fp/grass_meadow_normal.jpg',
+        1.6,
+        1.6,
+        new Color3(0.96, 1.0, 0.94),
+        0.04,
+        0.78,
+      ),
       water: makeSimpleMat('tile_area_water', new Color3(0.22, 0.43, 0.54), 0.25),
-      plaza: makeSimpleMat('tile_area_plaza', new Color3(0.75, 0.71, 0.63), 0.06),
+      plaza: makeTexturedSurfaceMat(
+        'tile_area_plaza',
+        './assets/textures/fp/road_cobble_albedo.jpg',
+        './assets/textures/fp/road_cobble_normal.jpg',
+        2.2,
+        2.2,
+        new Color3(0.96, 0.94, 0.90),
+        0.08,
+        0.72,
+      ),
     };
 
     this.roadMats = {
-      footway: makeSimpleMat('tile_road_footway', new Color3(0.67, 0.64, 0.56)),
-      pedestrian: makeSimpleMat('tile_road_pedestrian', new Color3(0.74, 0.68, 0.58)),
-      local: makeSimpleMat('tile_road_local', new Color3(0.4, 0.39, 0.38)),
-      arterial: makeSimpleMat('tile_road_arterial', new Color3(0.28, 0.29, 0.31)),
+      footway: makeTexturedSurfaceMat(
+        'tile_road_footway',
+        './assets/textures/fp/road_cobble_albedo.jpg',
+        './assets/textures/fp/road_cobble_normal.jpg',
+        1.0,
+        1.0,
+        new Color3(0.96, 0.94, 0.90),
+        0.06,
+        0.65,
+      ),
+      pedestrian: makeTexturedSurfaceMat(
+        'tile_road_pedestrian',
+        './assets/textures/fp/road_cobble_albedo.jpg',
+        './assets/textures/fp/road_cobble_normal.jpg',
+        1.6,
+        1.6,
+        new Color3(0.98, 0.95, 0.90),
+        0.08,
+        0.70,
+      ),
+      local: makeTexturedSurfaceMat(
+        'tile_road_local',
+        './assets/textures/fp/road_local_albedo.jpg',
+        './assets/textures/fp/road_local_normal.jpg',
+        1.0,
+        0.85,
+        new Color3(0.96, 0.97, 0.98),
+        0.10,
+        0.68,
+      ),
+      arterial: makeTexturedSurfaceMat(
+        'tile_road_arterial',
+        './assets/textures/fp/road_arterial_albedo.jpg',
+        './assets/textures/fp/road_arterial_normal.jpg',
+        1.0,
+        0.75,
+        new Color3(0.96, 0.97, 0.98),
+        0.12,
+        0.72,
+      ),
     };
 
     const makeWallMat = (style: GeraFacadeStyle, tint: Color3): StandardMaterial => {
@@ -541,24 +625,52 @@ export class CityTileStreamer {
     this.lod1ThinBox.isPickable = false;
     this.staticMeshes.push(this.lod1ThinBox);
 
-    // 5. Stylized instanced park trees (2 ThinInstance draw calls for all loaded LOD 3 parks!)
+    // 5. Blender PBR-textured instanced park trees (2 ThinInstance draw calls for all loaded LOD 3 parks!)
     this.treeTrunkMesh = CreateCylinder(
       'gera_park_tree_trunks',
-      { height: 2.6, diameterTop: 0.35, diameterBottom: 0.55, tessellation: 6 },
+      { height: 2.8, diameterTop: 0.34, diameterBottom: 0.58, tessellation: 8 },
       scene,
     );
-    const trunkMat = makeSimpleMat('gera_tree_trunk_mat', new Color3(0.36, 0.25, 0.18), 0.04);
+    const trunkMat = makeTexturedSurfaceMat(
+      'gera_tree_trunk_mat',
+      './assets/textures/fp/tree_bark_albedo.jpg',
+      './assets/textures/fp/tree_bark_normal.jpg',
+      1.5,
+      2.0,
+      new Color3(0.95, 0.92, 0.88),
+      0.04,
+      0.86,
+    );
     this.treeTrunkMesh.material = trunkMat;
     this.treeTrunkMesh.isPickable = false;
     this.treeTrunkMesh.isVisible = false;
     this.staticMeshes.push(this.treeTrunkMesh);
 
-    this.treeCanopyMesh = CreateSphere(
-      'gera_park_tree_canopies',
-      { diameter: 4.8, segments: 6 },
-      scene,
+    const parkCanopyParts = [
+      { d: 4.1, pos: [0, 0, 0] as const, sc: [1.06, 0.86, 1.02] as const },
+      { d: 3.1, pos: [1.05, -0.25, 0.55] as const, sc: [0.95, 0.82, 0.92] as const },
+      { d: 3.0, pos: [-0.98, -0.35, -0.45] as const, sc: [0.94, 0.82, 0.95] as const },
+      { d: 2.7, pos: [0.25, 1.1, -0.35] as const, sc: [0.92, 0.8, 0.9] as const },
+    ].map((c, idx) => {
+      const s = CreateSphere(`gera_park_canopy_lobe_${idx}`, { diameter: c.d, segments: 7 }, scene);
+      s.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      s.scaling.set(c.sc[0], c.sc[1], c.sc[2]);
+      return s;
+    });
+    const mergedParkCanopy = Mesh.MergeMeshes(parkCanopyParts, true, true, undefined, false, false);
+    this.treeCanopyMesh =
+      mergedParkCanopy ?? CreateSphere('gera_park_tree_canopies', { diameter: 4.8, segments: 7 }, scene);
+    this.treeCanopyMesh.name = 'gera_park_tree_canopies';
+    const canopyMat = makeTexturedSurfaceMat(
+      'gera_tree_canopy_mat',
+      './assets/textures/fp/tree_foliage_deciduous_albedo.jpg',
+      './assets/textures/fp/tree_foliage_deciduous_normal.jpg',
+      2.3,
+      2.3,
+      new Color3(0.92, 0.98, 0.88),
+      0.06,
+      0.84,
     );
-    const canopyMat = makeSimpleMat('gera_tree_canopy_mat', new Color3(0.28, 0.42, 0.23), 0.05);
     this.treeCanopyMesh.material = canopyMat;
     this.treeCanopyMesh.isPickable = false;
     this.treeCanopyMesh.isVisible = false;
@@ -636,11 +748,31 @@ export class CityTileStreamer {
     for (const m of tile.meshes) {
       m.isVisible = visible;
     }
+    for (const m of tile.fpSurfaceMeshes) {
+      m.isVisible = visible;
+      m.setEnabled(visible && this.firstPersonMode);
+    }
     if (tile.orthoPatch) {
       tile.orthoPatch.mesh.isVisible = visible;
     }
     if (tile.satellitePatch) {
       tile.satellitePatch.mesh.isVisible = visible;
+    }
+  }
+
+  /**
+   * Toggles high-detail Blender-baked PBR street-level road & grass meshes on nearby LOD 3
+   * ortho tiles so First-Person Cab Mode has sharp asphalt, cobblestones & meadow grass up close
+   * while Isometric Overview preserves the crisp 2025 DOP20 aerial orthophoto mosaic!
+   */
+  public setFirstPersonMode(enabled: boolean): void {
+    if (this.firstPersonMode === enabled) return;
+    this.firstPersonMode = enabled;
+    for (const tile of this.loadedTiles.values()) {
+      const visible = !this.suppressedTileKeys.has(tile.key);
+      for (const m of tile.fpSurfaceMeshes) {
+        m.setEnabled(visible && enabled);
+      }
     }
   }
 
@@ -663,8 +795,14 @@ export class CityTileStreamer {
       for (const m of tile.meshes) {
         m.dispose(false, false);
       }
+      for (const m of tile.fpSurfaceMeshes) {
+        m.dispose(false, false);
+      }
       const useOrtho = this.shouldShowOrthoForTile(tile);
-      tile.meshes = this.buildTileMeshes(tile.data, tile.lod, tile.lod2Data, useOrtho);
+      const built = this.buildTileMeshes(tile.data, tile.lod, tile.lod2Data, useOrtho);
+      tile.meshes = built.meshes;
+      tile.fpSurfaceMeshes = built.fpSurfaceMeshes;
+      this.applyTileSuppression(tile);
 
       if (useOrtho && !tile.orthoPatch) {
         tile.orthoPatch = this.createOrthoPatch(tile);
@@ -823,7 +961,7 @@ export class CityTileStreamer {
       const targetLod: 2 | 3 = desired === 3 ? 3 : 2;
       const orthoUrl = meta.orthoUrl ?? null;
       const useOrtho = this.groundImageryMode === 'ortho' && orthoUrl !== null;
-      const meshes = this.buildTileMeshes(tileData, targetLod, lod2Data, useOrtho);
+      const built = this.buildTileMeshes(tileData, targetLod, lod2Data, useOrtho);
 
       const visual: LoadedTileVisual = {
         key,
@@ -831,7 +969,8 @@ export class CityTileStreamer {
         lod2Data,
         orthoUrl,
         lod: targetLod,
-        meshes,
+        meshes: built.meshes,
+        fpSurfaceMeshes: built.fpSurfaceMeshes,
         orthoPatch: null,
         satellitePatch: null,
         hasTrafficRegistered: false,
@@ -870,8 +1009,13 @@ export class CityTileStreamer {
     for (const m of tile.meshes) {
       m.dispose(false, false);
     }
+    for (const m of tile.fpSurfaceMeshes) {
+      m.dispose(false, false);
+    }
     const useOrtho = this.shouldShowOrthoForTile(tile);
-    tile.meshes = this.buildTileMeshes(tile.data, nextLod, tile.lod2Data, useOrtho);
+    const built = this.buildTileMeshes(tile.data, nextLod, tile.lod2Data, useOrtho);
+    tile.meshes = built.meshes;
+    tile.fpSurfaceMeshes = built.fpSurfaceMeshes;
     tile.lod = nextLod;
     this.applyTileSuppression(tile);
 
@@ -912,6 +1056,9 @@ export class CityTileStreamer {
       existing.satellitePatch = null;
     }
     for (const mesh of existing.meshes) {
+      mesh.dispose(false, false);
+    }
+    for (const mesh of existing.fpSurfaceMeshes) {
       mesh.dispose(false, false);
     }
     this.loadedTiles.delete(key);
@@ -1184,29 +1331,40 @@ export class CityTileStreamer {
     lod: 2 | 3,
     lod2Data: Lod2TileData | null,
     hasOrthoGround = false,
-  ): Mesh[] {
+  ): { meshes: Mesh[]; fpSurfaceMeshes: Mesh[] } {
     const meshes: Mesh[] = [];
+    const fpSurfaceMeshes: Mesh[] = [];
 
-    // 1. Areas & 2. Roads — Omit flat procedural ground fills on tiles draped with official
-    //    2024–2025 DOP20 aerial orthophotos so authentic streets, courtyards, lawns & riverbanks shine through.
-    if (!hasOrthoGround) {
+    // 1. Areas & 2. Roads — Always build on non-ortho tiles; on DOP20 ortho LOD 3 tiles,
+    //    build into `fpSurfaceMeshes` (enabled ONLY in First-Person Cab Mode!) so street-level
+    //    roads, cobblestones & park grass have sharp Blender PBR detail instead of stretched aerial pixels!
+    if (!hasOrthoGround || lod === 3) {
+      const targetList = hasOrthoGround ? fpSurfaceMeshes : meshes;
       const areaBatches: Record<AreaCategory, TileMeshBatchBuilder> = {
         park: new TileMeshBatchBuilder(),
         water: new TileMeshBatchBuilder(),
         plaza: new TileMeshBatchBuilder(),
       };
       for (const a of tile.areas) {
-        const y = a.c === 'park' ? 0.08 : a.c === 'water' ? 0.1 : 0.11;
-        areaBatches[a.c].addUpwardPolygon(a.ring, y, 0.05, this.elevationGrid);
+        if (hasOrthoGround && a.c === 'water') continue; // Preserve reflective 3D Weiße Elster river on ortho tiles!
+        const y = a.c === 'park' ? 0.08 : a.c === 'water' ? 0.1 : 0.105;
+        areaBatches[a.c].addUpwardPolygon(a.ring, y, 0.06, this.elevationGrid);
       }
-      for (const w of tile.waterways) {
-        areaBatches.water.addRibbon(w.points, w.widthMeters, 0.11, this.elevationGrid, 28);
+      if (!hasOrthoGround) {
+        for (const w of tile.waterways) {
+          areaBatches.water.addRibbon(w.points, w.widthMeters, 0.11, this.elevationGrid, 28);
+        }
       }
       for (const cat of ['park', 'water', 'plaza'] as const) {
-        const mesh = areaBatches[cat].buildMesh(`t_${tile.key}_area_${cat}`, this.scene, this.areaMats[cat]);
+        const mesh = areaBatches[cat].buildMesh(
+          `t_${tile.key}_${hasOrthoGround ? 'fp_' : ''}area_${cat}`,
+          this.scene,
+          this.areaMats[cat],
+        );
         if (mesh) {
           mesh.receiveShadows = lod === 3;
-          meshes.push(mesh);
+          mesh.isPickable = false;
+          targetList.push(mesh);
         }
       }
 
@@ -1216,21 +1374,27 @@ export class CityTileStreamer {
         local: new TileMeshBatchBuilder(),
         arterial: new TileMeshBatchBuilder(),
       };
+      // Keep every road cleanly below our 0.25 m grooved tram trackbed so rails never z-fight!
       const roadHeights: Record<RoadCategory, number> = {
-        footway: 0.13,
-        pedestrian: 0.15,
-        local: 0.17,
-        arterial: 0.2,
+        footway: 0.125,
+        pedestrian: 0.14,
+        local: 0.16,
+        arterial: 0.185,
       };
       for (const r of tile.roads) {
         if (lod === 2 && r.c === 'footway') continue; // Skip tiny footpaths in medium LOD 2
         roadBatches[r.c].addRibbon(r.points, r.w, roadHeights[r.c], this.elevationGrid, 26);
       }
       for (const cat of ['footway', 'pedestrian', 'local', 'arterial'] as const) {
-        const mesh = roadBatches[cat].buildMesh(`t_${tile.key}_road_${cat}`, this.scene, this.roadMats[cat]);
+        const mesh = roadBatches[cat].buildMesh(
+          `t_${tile.key}_${hasOrthoGround ? 'fp_' : ''}road_${cat}`,
+          this.scene,
+          this.roadMats[cat],
+        );
         if (mesh) {
           mesh.receiveShadows = lod === 3;
-          meshes.push(mesh);
+          mesh.isPickable = false;
+          targetList.push(mesh);
         }
       }
     }
@@ -1322,7 +1486,7 @@ export class CityTileStreamer {
       if (rMesh) meshes.push(rMesh);
     }
 
-    return meshes;
+    return { meshes, fpSurfaceMeshes };
   }
 
   private computeBuildingElevationRange(
