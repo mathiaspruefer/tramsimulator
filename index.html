@@ -188,14 +188,14 @@
           <div class="desk-module desk-lever-module">
             <div class="desk-mod-title">FAHR / BREMS</div>
             <div class="lever-assembly">
-              <div class="lever-scale">
-                <span class="ls-pwr">MAX</span>
-                <span class="ls-pwr">+2</span>
-                <span class="ls-pwr">+1</span>
-                <span class="ls-zero">0</span>
-                <span class="ls-brk">-1</span>
-                <span class="ls-brk">-2</span>
-                <span class="ls-brk">BRK</span>
+              <div id="drv-lever-scale" class="lever-scale" aria-label="Master Controller Notches">
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="1" title="Full Traction (+100%)">MAX</button>
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.67" title="Power Notch +2 (+67%)">+2</button>
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.33" title="Power Notch +1 (+33%)">+1</button>
+                <button type="button" class="lever-notch-btn ls-zero" data-lever="0" title="Coast / Neutral (0%)">0</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.33" title="Service Brake -1 (-33%)">-1</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.67" title="Service Brake -2 (-67%)">-2</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-1" title="Full Service Brake (-100%)">BRK</button>
               </div>
               <div id="drv-lever-track" class="lever-track" role="slider" aria-label="Master Controller Lever" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
                 <div class="lever-zero-notch"></div>

@@ -508,6 +508,22 @@ async function bootstrapApp(): Promise<void> {
       pushTramHud();
     },
     onDriverLeverChange: (leverValue) => {
+      const selUnit = fleet.getSelectedUnit();
+      // If Emergency Brake (or SPAD) was latched, moving lever to 0 (or clicking 0 COAST) at standstill releases it cleanly!
+      if (selUnit.tram.emergencyBrakeActive || modeState.manualEmergencyBrake) {
+        if (selUnit.tram.speedMps <= 0.05 && leverValue >= -0.05) {
+          toggleEmergencyBrake(modeState, selUnit.tram);
+          selUnit.spadWarningActive = false;
+          hud?.showToast('Emergency brake released — ready to drive');
+        } else {
+          hud?.showToast('E-BRAKE active — wait for 0 km/h, then click NOT-AUS (B) or 0 COAST');
+          pushTramHud();
+          return;
+        }
+      }
+      if (leverValue > 0.08 && selUnit.tram.doorState !== 'closed') {
+        hud?.showToast('Close doors (O) before accelerating');
+      }
       setMasterControllerLever(modeState, leverValue);
       const notch = Math.round(leverValue * 4);
       if (notch !== lastLeverNotch) {

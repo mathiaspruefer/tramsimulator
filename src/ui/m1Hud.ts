@@ -333,7 +333,7 @@ export class M1Hud {
     this.bindClick(this.drvDirBtn, callbacks.onDriverToggleDirection);
     this.bindClick(document.getElementById('btn-drv-coast'), () => callbacks.onDriverLeverChange(0));
 
-    // Interactive Master Controller Lever pointer drag & click
+    // Interactive Master Controller Lever pointer drag, handle grab, wheel & clickable notches
     if (this.drvLeverTrackEl) {
       let draggingLever = false;
       const updateLeverFromPointer = (clientY: number): void => {
@@ -344,30 +344,60 @@ export class M1Hud {
         callbacks.onDriverLeverChange(value);
       };
       const onDown = (e: PointerEvent): void => {
+        e.preventDefault();
+        e.stopPropagation();
         draggingLever = true;
-        this.drvLeverTrackEl!.setPointerCapture(e.pointerId);
+        try {
+          this.drvLeverTrackEl!.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore synthetic pointer events without active capture
+        }
         updateLeverFromPointer(e.clientY);
       };
       const onMove = (e: PointerEvent): void => {
         if (!draggingLever) return;
+        e.preventDefault();
         updateLeverFromPointer(e.clientY);
       };
       const onUp = (e: PointerEvent): void => {
         if (!draggingLever) return;
         draggingLever = false;
-        if (this.drvLeverTrackEl!.hasPointerCapture(e.pointerId)) {
-          this.drvLeverTrackEl!.releasePointerCapture(e.pointerId);
+        try {
+          if (this.drvLeverTrackEl!.hasPointerCapture(e.pointerId)) {
+            this.drvLeverTrackEl!.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
         }
+      };
+      const onWheel = (e: WheelEvent): void => {
+        e.preventDefault();
+        e.stopPropagation();
+        const cur = Number(this.drvLeverTrackEl!.getAttribute('aria-valuenow') ?? '0') / 100;
+        const step = e.deltaY < 0 ? 0.16 : -0.16;
+        let next = Math.max(-1, Math.min(1, cur + step));
+        if (Math.abs(next) < 0.08) next = 0;
+        callbacks.onDriverLeverChange(next);
       };
       this.drvLeverTrackEl.addEventListener('pointerdown', onDown);
       this.drvLeverTrackEl.addEventListener('pointermove', onMove);
       this.drvLeverTrackEl.addEventListener('pointerup', onUp);
       this.drvLeverTrackEl.addEventListener('pointercancel', onUp);
+      this.drvLeverTrackEl.addEventListener('wheel', onWheel, { passive: false });
       this.cleanupFns.push(() => {
         this.drvLeverTrackEl?.removeEventListener('pointerdown', onDown);
         this.drvLeverTrackEl?.removeEventListener('pointermove', onMove);
         this.drvLeverTrackEl?.removeEventListener('pointerup', onUp);
         this.drvLeverTrackEl?.removeEventListener('pointercancel', onUp);
+        this.drvLeverTrackEl?.removeEventListener('wheel', onWheel);
+      });
+    }
+    const leverScaleEl = document.getElementById('drv-lever-scale');
+    if (leverScaleEl) {
+      const notchBtns = leverScaleEl.querySelectorAll<HTMLButtonElement>('.lever-notch-btn');
+      notchBtns.forEach((btn) => {
+        const val = Number(btn.dataset.lever ?? '0');
+        this.bindClick(btn, () => callbacks.onDriverLeverChange(val));
       });
     }
     this.bindClick(this.drvBellBtn, () => {
