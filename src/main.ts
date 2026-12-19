@@ -2,6 +2,7 @@ import './style.css';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { TramSoundEngine } from './audio/tramSoundEngine';
+import { FirstPersonCabController } from './camera/firstPersonCabController';
 import { IsometricCameraController } from './camera/isometricCameraController';
 import { DEFAULT_CAMERA_CONFIG, type IsometricCameraConfig } from './camera/isometricCameraState';
 import { DEFAULT_RUNTIME_CONFIG, selectRenderBackend } from './core/engineConfig';
@@ -154,6 +155,8 @@ async function bootstrapApp(): Promise<void> {
     },
     (x, z) => elevationGrid.sampleLocalY(x, z),
   );
+  const firstPersonCab = new FirstPersonCabController(scene, canvas);
+  let firstPersonActive = false;
 
   const googleMapsService = new GoogleMapsTileService((snap) => {
     if (userSettings.groundImageryMode === 'google_live') {
@@ -214,6 +217,7 @@ async function bootstrapApp(): Promise<void> {
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
+  firstPersonCab.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
   const startTimeSec = 8 * 3600 + 15 * 60;
@@ -322,6 +326,7 @@ async function bootstrapApp(): Promise<void> {
       aheadSignal: selected.aheadSignal,
       spadWarningActive: selected.spadWarningActive,
       collidedWithDisplayName: selected.collidedWithDisplayName,
+      isFirstPersonCab: firstPersonActive,
       isNightMode: lightingController.getTargetMode() === 'night',
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
@@ -370,6 +375,30 @@ async function bootstrapApp(): Promise<void> {
     });
   };
 
+  const setFirstPersonCabMode = (enabled: boolean): void => {
+    const next = enabled && modeState.activeMode === 'driver';
+    if (next === firstPersonActive) return;
+    firstPersonActive = next;
+    firstPersonCab.setActive(next);
+    cameraController.setInputActive(!next);
+
+    const sel = fleet.getSelectedUnit();
+    for (const [tid, vis] of tramVisuals.entries()) {
+      vis.setLeadingCabHidden(next && tid === sel.id);
+    }
+    if (next) {
+      const lead = sel.articulatedPose.modulePoses[0] ?? sel.lastPose;
+      tileStreamer?.updateAroundCamera(lead.x, lead.z, true, lead.headingRad);
+      hud?.showToast('Führerstand aktiv — Maus ziehen zum Umschauen, Doppelklick/R zum Zentrieren, C für Außenansicht');
+    } else {
+      followTramEnabled = true;
+      cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
+      tileStreamer?.updateAroundCamera(sel.lastPose.x, sel.lastPose.z, true, null);
+      hud?.showToast('Außenansicht aktiv');
+    }
+    pushTramHud();
+  };
+
   const toggleFollowTram = (): void => {
     followTramEnabled = !followTramEnabled;
     if (!followTramEnabled) {
@@ -397,6 +426,7 @@ async function bootstrapApp(): Promise<void> {
       return;
     }
     if (modeState.activeMode === 'driver') {
+      setFirstPersonCabMode(false);
       setActiveGameMode(modeState, 'network', prev.tram, prev.trip);
     }
     const next = fleet.selectTram(tramId);
@@ -529,6 +559,9 @@ async function bootstrapApp(): Promise<void> {
     },
     onSetGameMode: (nextMode) => {
       const selected = fleet.getSelectedUnit();
+      if (nextMode !== 'driver') {
+        setFirstPersonCabMode(false);
+      }
       setActiveGameMode(modeState, nextMode, selected.tram, selected.trip);
       if (nextMode === 'driver') {
         followTramEnabled = true;
@@ -597,6 +630,9 @@ async function bootstrapApp(): Promise<void> {
         soundEngine.playCabSwitchClick(true);
       }
       pushTramHud();
+    },
+    onDriverToggleCabView: () => {
+      setFirstPersonCabMode(!firstPersonActive);
     },
     onDriverBell: triggerBell,
     onChangeTramModel: (modelId) => {
@@ -696,7 +732,9 @@ async function bootstrapApp(): Promise<void> {
         break;
       case 'KeyM': {
         const next = toggleGameMode(modeState, selected.tram, selected.trip);
-        if (next === 'driver') {
+        if (next !== 'driver') {
+          setFirstPersonCabMode(false);
+        } else {
           followTramEnabled = true;
           cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
           tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
@@ -704,6 +742,11 @@ async function bootstrapApp(): Promise<void> {
         pushTramHud();
         break;
       }
+      case 'KeyC':
+        if (modeState.activeMode === 'driver') {
+          setFirstPersonCabMode(!firstPersonActive);
+        }
+        break;
       case 'KeyB':
         if (modeState.activeMode === 'driver') {
           toggleEmergencyBrake(modeState, selected.tram);
@@ -825,18 +868,48 @@ async function bootstrapApp(): Promise<void> {
       distanceDeltaMeters: selected.tram.speedMps * simDtSeconds,
     });
 
-    if (followTramEnabled) {
-      cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+    if (firstPersonActive) {
+      const leadPose = selected.articulatedPose.modulePoses[0];
+      const cabX = leadPose?.x ?? selected.lastPose.x;
+      const cabZ = leadPose?.z ?? selected.lastPose.z;
+      const cabLocalY = leadPose?.localY ?? selected.currentLocalY;
+      const cabHeading = leadPose?.headingRad ?? selected.lastPose.headingRad;
+      const cabPitch = leadPose?.pitchRad ?? selected.currentPitchRad;
+
+      firstPersonCab.update({
+        cabX,
+        cabLocalY,
+        cabZ,
+        cabHeadingRad: cabHeading,
+        cabPitchRad: cabPitch,
+        speedMps: selected.tram.speedMps,
+        leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
+        emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
+        doorsOpen: selected.tram.doorState !== 'closed',
+        deltaSeconds: realDtSeconds,
+      });
+
+      // Stream ONLY the forward corridor tiles needed for a believable First-Person cab view!
+      tileStreamer?.updateAroundCamera(cabX, cabZ, false, cabHeading);
+      lightingController.setShadowFocus(cabX, cabZ, cabLocalY);
+    } else {
+      if (followTramEnabled) {
+        cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+      }
+      cameraController.update(realDtSeconds);
+      const camSnap = cameraController.getSnapshot();
+      tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ, false, null);
+      const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
+      lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
     }
 
-    cameraController.update(realDtSeconds);
     const camSnap = cameraController.getSnapshot();
+    const viewX = firstPersonActive ? selected.lastPose.x : camSnap.targetX;
+    const viewZ = firstPersonActive ? selected.lastPose.z : camSnap.targetZ;
 
-    tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ);
-    const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
-    lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
-
-    const tramCullMeters = Math.max(1650, camSnap.zoomPreset.halfHeightMeters * 3.0);
+    const tramCullMeters = firstPersonActive
+      ? 920
+      : Math.max(1650, camSnap.zoomPreset.halfHeightMeters * 3.0);
     for (const unit of fleet.units) {
       const vis = tramVisuals.get(unit.id);
       if (!vis) continue;
@@ -845,11 +918,12 @@ async function bootstrapApp(): Promise<void> {
         isWithinVisualRange(
           unit.lastPose.x,
           unit.lastPose.z,
-          camSnap.targetX,
-          camSnap.targetZ,
+          viewX,
+          viewZ,
           tramCullMeters,
         );
       vis.setVisible(inRange);
+      vis.setLeadingCabHidden(firstPersonActive && unit.id === selected.id);
       if (inRange) {
         vis.setArticulatedPose(
           unit.articulatedPose,
@@ -861,11 +935,11 @@ async function bootstrapApp(): Promise<void> {
     }
 
     trafficRenderer.syncCars(trafficSim.cars);
-    environmentRig.updateCameraAndWater(camSnap.targetX, camSnap.targetZ, realDtSeconds);
+    environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
     passengerRenderer.syncPassengers(
       fleet.stationPassengers.passengers,
-      camSnap.targetX,
-      camSnap.targetZ,
+      viewX,
+      viewZ,
     );
     lightingController.update(realDtSeconds);
     const nightBlend = lightingController.getNightBlend();
@@ -874,6 +948,7 @@ async function bootstrapApp(): Promise<void> {
     visualPool.setNightBlend(nightBlend);
     trafficRenderer.setNightBlend(nightBlend);
     environmentRig.setNightBlend(nightBlend);
+    firstPersonCab.setNightBlend(nightBlend);
     passengerRenderer.setNightBlend(nightBlend);
     scene.render();
 
@@ -910,6 +985,7 @@ async function bootstrapApp(): Promise<void> {
     streetLampRig.dispose();
     catenaryRig.dispose();
     trackRig.dispose();
+    firstPersonCab.dispose();
     cameraController.dispose();
     lightingController.dispose();
     scene.dispose();

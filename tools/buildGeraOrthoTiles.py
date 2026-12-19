@@ -120,6 +120,20 @@ def load_geotiff_as_rgb_u8(tif_path):
         bpy.data.images.remove(img)
 
 
+def load_existing_jpeg_as_rgb_f32(jpg_path):
+    """Loads an existing 512x512 ortho JPEG as (H, W, 3) float32 [0..1] bottom-to-top for seamless incremental merging."""
+    img = bpy.data.images.load(jpg_path, check_existing=False)
+    try:
+        w, h = img.size[0], img.size[1]
+        ch = img.channels
+        buf = np.empty(w * h * ch, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        arr = buf.reshape((h, w, ch))
+        return np.clip(arr[:, :, :3], 0.0, 1.0).astype(np.float32)
+    finally:
+        bpy.data.images.remove(img)
+
+
 def save_rgb_f32_as_jpeg(rgb_f32, out_path, quality=84):
     """Saves (H, W, 3) float32 [0..1] sRGB bottom-to-top array directly to JPEG without AgX washout."""
     h, w, _ = rgb_f32.shape
@@ -246,9 +260,15 @@ def main():
                     )
 
                     if key not in tile_canvases:
-                        canvas = np.empty((OUT_RES, OUT_RES, 3), dtype=np.float32)
-                        canvas[:, :, :] = FALLBACK_RGB
-                        mask = np.zeros((OUT_RES, OUT_RES), dtype=bool)
+                        existing_jpg = os.path.join(ORTHO_OUT_DIR, f"ortho_{key}.jpg")
+                        if os.path.exists(existing_jpg):
+                            canvas = load_existing_jpeg_as_rgb_f32(existing_jpg)
+                            # Existing tile already had real pixels; mark covered so new tiles fill or refine seamlessly
+                            mask = np.ones((OUT_RES, OUT_RES), dtype=bool)
+                        else:
+                            canvas = np.empty((OUT_RES, OUT_RES, 3), dtype=np.float32)
+                            canvas[:, :, :] = FALLBACK_RGB
+                            mask = np.zeros((OUT_RES, OUT_RES), dtype=bool)
                         tile_canvases[key] = (canvas, mask)
 
                     canvas, mask = tile_canvases[key]
@@ -257,13 +277,10 @@ def main():
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    # Write final JPEG tiles (keep tiles with >= 15% real aerial coverage)
-    if os.path.exists(ORTHO_OUT_DIR):
-        shutil.rmtree(ORTHO_OUT_DIR)
+    # Incremental merge: preserve all previously generated ortho_*.jpg tiles and write/update newly covered tiles!
     os.makedirs(ORTHO_OUT_DIR, exist_ok=True)
 
     written_tiles = 0
-    total_bytes = 0
     ortho_meta_by_key = {}
 
     for key, (canvas, mask) in sorted(tile_canvases.items()):
@@ -274,7 +291,6 @@ def main():
         out_path = os.path.join(ORTHO_OUT_DIR, filename)
         save_rgb_f32_as_jpeg(canvas, out_path, quality=84)
         size_bytes = os.path.getsize(out_path)
-        total_bytes += size_bytes
         written_tiles += 1
         ortho_meta_by_key[key] = {
             "orthoUrl": f"./data/ortho/{filename}",
@@ -282,13 +298,22 @@ def main():
             "bytes": size_bytes,
         }
 
-    # Update gera_tile_manifest.json with orthoUrl links
+    # Update gera_tile_manifest.json keeping ALL valid ortho JPEGs on disk
     linked = 0
+    total_bytes = 0
     for t in manifest["tiles"]:
-        om = ortho_meta_by_key.get(t["key"])
+        key = t["key"]
+        om = ortho_meta_by_key.get(key)
+        existing_file = os.path.join(ORTHO_OUT_DIR, f"ortho_{key}.jpg")
         if om:
             t["orthoUrl"] = om["orthoUrl"]
             t["orthoCoverage"] = om["orthoCoverage"]
+            total_bytes += om["bytes"]
+            linked += 1
+        elif os.path.exists(existing_file):
+            t["orthoUrl"] = f"./data/ortho/ortho_{key}.jpg"
+            t["orthoCoverage"] = t.get("orthoCoverage", 1.0)
+            total_bytes += os.path.getsize(existing_file)
             linked += 1
         else:
             t.pop("orthoUrl", None)

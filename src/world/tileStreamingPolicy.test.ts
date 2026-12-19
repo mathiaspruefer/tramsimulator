@@ -42,4 +42,33 @@ describe('tileStreamingPolicy (Progressive 500 m Streaming & 3-Level LOD)', () =
     expect(isWithinVisualRange(100, 100, 0, 0, 1650)).toBe(true);
     expect(isWithinVisualRange(0, -3500, 0, 0, 1650)).toBe(false);
   });
+
+  it('loads only the forward/flanking corridor in First-Person cab mode and unloads rear tiles', () => {
+    const currentlyLoaded = new Set<string>(['0_0', '0_1', '0_2', '0_-1', '0_-2', '1_-2', '-1_-2']);
+    // headingRad = 0 faces North (+Z)
+    const plan = computeTileStreamingPlan(
+      50,
+      50,
+      available,
+      currentlyLoaded,
+      DEFAULT_TILE_STREAMING_CONFIG,
+      { headingRad: 0 },
+    );
+    const desiredKeys = new Set(plan.desiredTiles.map((t) => t.key));
+
+    // Must load far fewer tiles than the 25-tile isometric 5x5 grid
+    expect(plan.desiredTiles.length).toBeLessThanOrEqual(12);
+    expect(plan.desiredTiles.length).toBeGreaterThanOrEqual(4);
+    // Current + forward corridor included
+    expect(desiredKeys.has('0_0')).toBe(true);
+    expect(desiredKeys.has('0_1')).toBe(true);
+    expect(desiredKeys.has('0_2')).toBe(true);
+    // Tiles strictly behind the cab are excluded and queued for unload
+    expect(desiredKeys.has('0_-1')).toBe(false);
+    expect(desiredKeys.has('0_-2')).toBe(false);
+    expect(plan.keysToUnload).toContain('0_-1');
+    expect(plan.keysToUnload).toContain('0_-2');
+    expect(plan.keysToUnload).not.toContain('0_0');
+    expect(plan.keysToUnload).not.toContain('0_1');
+  });
 });

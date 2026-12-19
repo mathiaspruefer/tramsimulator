@@ -1,141 +1,57 @@
 {
   "sourceArchives": [
     {
-      "filename": "Mehrfachdownload_73jUzd_O23QgH.zip",
-      "bytes": 649471516
+      "filename": "Mehrfachdownload_dxBpG3_RlRH7v.zip",
+      "bytes": 250291990
     },
     {
-      "filename": "Mehrfachdownload_Lc86Sb_EwTLU7.zip",
-      "bytes": 424624668
+      "filename": "Mehrfachdownload_mbGNjn_mZ4FZI.zip",
+      "bytes": 254074408
     },
     {
-      "filename": "Mehrfachdownload_Q8Kp3Q_LGPe3X.zip",
-      "bytes": 980907664
-    },
-    {
-      "filename": "Mehrfachdownload_cEtgeK_KIzY1y.zip",
-      "bytes": 687460678
-    },
-    {
-      "filename": "Mehrfachdownload_f92nLF_JUKzFk.zip",
-      "bytes": 494717689
-    },
-    {
-      "filename": "Mehrfachdownload_oxoqpy_X0Bcfz.zip",
-      "bytes": 262497491
+      "filename": "Mehrfachdownload_nj0jSm_r4FMSg.zip",
+      "bytes": 155941475
     }
   ],
   "colorBlocksProcessed": [
     {
-      "innerName": "dop20rgb_32714_5640_2_th_2008.zip",
-      "year": 2008,
-      "kind": "rgb",
-      "eMin": 714000.0,
-      "nMin": 5640000.0,
-      "spanM": 2000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_717_5640_1_th_2024.zip",
+      "innerName": "dop20rgbi_32_717_5636_1_th_2024.zip",
       "year": 2024,
       "kind": "rgbi",
       "eMin": 717000.0,
-      "nMin": 5640000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5641_1_th_2024.zip",
-      "year": 2024,
-      "kind": "rgbi",
-      "eMin": 716000.0,
-      "nMin": 5641000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5638_1_th_2024.zip",
-      "year": 2024,
-      "kind": "rgbi",
-      "eMin": 716000.0,
-      "nMin": 5638000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_717_5643_1_th_2024.zip",
-      "year": 2024,
-      "kind": "rgbi",
-      "eMin": 717000.0,
-      "nMin": 5643000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5642_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5642000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5642_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 716000.0,
-      "nMin": 5642000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5643_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 716000.0,
-      "nMin": 5643000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_717_5644_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 717000.0,
-      "nMin": 5644000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_718_5642_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 718000.0,
-      "nMin": 5642000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5643_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5643000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5644_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5644000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_714_5636_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 714000.0,
       "nMin": 5636000.0,
       "spanM": 1000.0
     },
     {
-      "innerName": "dop20rgbi_32_717_5637_1_th_2025.zip",
+      "innerName": "dop20rgbi_32_715_5637_1_th_2024.zip",
+      "year": 2024,
+      "kind": "rgbi",
+      "eMin": 715000.0,
+      "nMin": 5637000.0,
+      "spanM": 1000.0
+    },
+    {
+      "innerName": "dop20rgbi_32_717_5641_1_th_2025.zip",
       "year": 2025,
       "kind": "rgbi",
       "eMin": 717000.0,
-      "nMin": 5637000.0,
+      "nMin": 5641000.0,
+      "spanM": 1000.0
+    },
+    {
+      "innerName": "dop20rgbi_32_717_5642_1_th_2025.zip",
+      "year": 2025,
+      "kind": "rgbi",
+      "eMin": 717000.0,
+      "nMin": 5642000.0,
+      "spanM": 1000.0
+    },
+    {
+      "innerName": "dop20rgbi_32_716_5644_1_th_2025.zip",
+      "year": 2025,
+      "kind": "rgbi",
+      "eMin": 716000.0,
+      "nMin": 5644000.0,
       "spanM": 1000.0
     },
     {
@@ -147,72 +63,24 @@
       "spanM": 1000.0
     },
     {
-      "innerName": "dop20rgbi_32_717_5638_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 717000.0,
-      "nMin": 5638000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_717_5639_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 717000.0,
-      "nMin": 5639000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5640_1_th_2025.zip",
+      "innerName": "dop20rgbi_32_716_5636_1_th_2025.zip",
       "year": 2025,
       "kind": "rgbi",
       "eMin": 716000.0,
-      "nMin": 5640000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5641_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5641000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5639_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5639000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_716_5639_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 716000.0,
-      "nMin": 5639000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5638_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
-      "nMin": 5638000.0,
-      "spanM": 1000.0
-    },
-    {
-      "innerName": "dop20rgbi_32_715_5636_1_th_2025.zip",
-      "year": 2025,
-      "kind": "rgbi",
-      "eMin": 715000.0,
       "nMin": 5636000.0,
+      "spanM": 1000.0
+    },
+    {
+      "innerName": "dop20rgbi_32_714_5637_1_th_2025.zip",
+      "year": 2025,
+      "kind": "rgbi",
+      "eMin": 714000.0,
+      "nMin": 5637000.0,
       "spanM": 1000.0
     }
   ],
-  "writtenTiles": 118,
-  "linkedManifestTiles": 118,
-  "totalBytes": 11146298,
-  "geraArcadenTileCovered": true
+  "writtenTiles": 41,
+  "linkedManifestTiles": 141,
+  "totalBytes": 14088335,
+  "geraArcadenTileCovered": false
 }

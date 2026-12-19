@@ -720,18 +720,30 @@ export class CityTileStreamer {
    * Evaluates camera position against the 500 m spatial tile grid, triggering
    * progressive fetches, LOD upgrades/downgrades, and clean GPU disposal of distant tiles.
    */
-  public updateAroundCamera(cameraTargetX: number, cameraTargetZ: number, force = false): void {
+  public updateAroundCamera(
+    cameraTargetX: number,
+    cameraTargetZ: number,
+    force = false,
+    firstPersonHeadingRad: number | null = null,
+  ): void {
     if (this.isDisposed) return;
 
+    const fpHint =
+      firstPersonHeadingRad !== null ? { headingRad: firstPersonHeadingRad } : null;
     const plan = computeTileStreamingPlan(
       cameraTargetX,
       cameraTargetZ,
       this.availableCoords,
       new Set(this.loadedTiles.keys()),
       this.activeConfig,
+      fpHint,
     );
 
-    const centerKey = `${plan.centerTile.tx}_${plan.centerTile.tz}`;
+    const sector =
+      firstPersonHeadingRad !== null
+        ? Math.round(((firstPersonHeadingRad % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8
+        : -1;
+    const centerKey = `${plan.centerTile.tx}_${plan.centerTile.tz}_fp${sector}`;
     if (!force && centerKey === this.lastCenterKey) {
       return;
     }

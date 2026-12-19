@@ -61,6 +61,7 @@ export interface TramHudStatus {
   readonly aheadSignal: CabSignalLookahead;
   readonly spadWarningActive: boolean;
   readonly collidedWithDisplayName: string | null;
+  readonly isFirstPersonCab: boolean;
   readonly isNightMode: boolean;
   readonly passengerCount: number;
   readonly passengerCapacity: number;
@@ -99,6 +100,7 @@ export interface M1HudCallbacks {
   readonly onDriverEmergencyBrake: () => void;
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
+  readonly onDriverToggleCabView: () => void;
   readonly onDriverBell: () => void;
   readonly onChangeTramModel: (modelId: GeraTramModelId) => void;
   readonly onSaveGame: () => void;
@@ -214,6 +216,7 @@ export class M1Hud {
   private readonly drvEBrakeBtn: HTMLButtonElement | null;
   private readonly drvDoorsBtn: HTMLButtonElement | null;
   private readonly drvDirBtn: HTMLButtonElement | null;
+  private readonly drvCabViewBtn: HTMLButtonElement | null;
   private readonly drvBellBtn: HTMLButtonElement | null;
 
   // M16 Realistic Driver Console (Fahrerpult) instruments
@@ -303,6 +306,7 @@ export class M1Hud {
     this.drvEBrakeBtn = document.getElementById('btn-drv-ebrake') as HTMLButtonElement | null;
     this.drvDoorsBtn = document.getElementById('btn-drv-doors') as HTMLButtonElement | null;
     this.drvDirBtn = document.getElementById('btn-drv-dir') as HTMLButtonElement | null;
+    this.drvCabViewBtn = document.getElementById('btn-drv-cabview') as HTMLButtonElement | null;
     this.drvBellBtn = document.getElementById('btn-drv-bell') as HTMLButtonElement | null;
 
     this.drvLeverTrackEl = document.getElementById('drv-lever-track');
@@ -363,6 +367,7 @@ export class M1Hud {
     this.bindClick(this.drvEBrakeBtn, callbacks.onDriverEmergencyBrake);
     this.bindClick(this.drvDoorsBtn, callbacks.onDriverToggleDoors);
     this.bindClick(this.drvDirBtn, callbacks.onDriverToggleDirection);
+    this.bindClick(this.drvCabViewBtn, callbacks.onDriverToggleCabView);
     this.bindClick(document.getElementById('btn-drv-coast'), () => callbacks.onDriverLeverChange(0));
 
     // Interactive Master Controller Lever pointer drag, handle grab, wheel & clickable notches
@@ -954,6 +959,10 @@ export class M1Hud {
     }
     if (this.drvDirBtn) {
       this.drvDirBtn.textContent = `Richtung: ${status.direction === 'forward' ? 'VOR' : 'RÜCK'} (V)`;
+    }
+    if (this.drvCabViewBtn) {
+      this.drvCabViewBtn.classList.toggle('is-active', status.isFirstPersonCab);
+      this.drvCabViewBtn.textContent = status.isFirstPersonCab ? 'Außenansicht (C)' : 'Führerstand (C)';
     }
 
     if (this.followTramBtn) {

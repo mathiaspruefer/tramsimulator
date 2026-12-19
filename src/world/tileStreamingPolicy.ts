@@ -22,6 +22,11 @@ export interface TileStreamingConfig {
   readonly tramVisualCullDistanceMeters: number;
 }
 
+export interface FirstPersonStreamHint {
+  /** World viewing heading in radians (+Z = 0, +X = +PI/2) */
+  readonly headingRad: number;
+}
+
 export interface TileStreamingPlan {
   readonly centerTile: TileCoord;
   readonly desiredTiles: readonly TileLodAssignment[];
@@ -47,21 +52,57 @@ export function computeTileStreamingPlan(
   availableTiles: ReadonlyMap<string, TileCoord>,
   currentlyLoadedKeys: ReadonlySet<string>,
   config: TileStreamingConfig = DEFAULT_TILE_STREAMING_CONFIG,
+  firstPersonHint?: FirstPersonStreamHint | null,
 ): TileStreamingPlan {
   const centerTile = worldToTileCoord(cameraTargetX, cameraTargetZ, config.tileSizeMeters);
   const desiredTiles: TileLodAssignment[] = [];
+  const desiredKeySet = new Set<string>();
 
-  for (let dx = -config.lod2RadiusTiles; dx <= config.lod2RadiusTiles; dx++) {
-    for (let dz = -config.lod2RadiusTiles; dz <= config.lod2RadiusTiles; dz++) {
-      const tx = centerTile.tx + dx;
-      const tz = centerTile.tz + dz;
-      const key = makeTileKey(tx, tz);
-      if (!availableTiles.has(key)) {
-        continue;
+  if (firstPersonHint) {
+    // First-Person Cab Mode: load ONLY tiles ahead of and immediately flanking the cab!
+    // Tiles behind the driver are skipped & unloaded so FPS & memory stay lean while street-level view stays rich.
+    const fx = Math.sin(firstPersonHint.headingRad);
+    const fz = Math.cos(firstPersonHint.headingRad);
+    const rx = fz;
+    const rz = -fx;
+
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const tx = centerTile.tx + dx;
+        const tz = centerTile.tz + dz;
+        const key = makeTileKey(tx, tz);
+        if (!availableTiles.has(key)) continue;
+
+        const isSelf = dx === 0 && dz === 0;
+        const fwd = dx * fx + dz * fz;
+        const lat = Math.abs(dx * rx + dz * rz);
+
+        // Skip tiles behind the cab (fwd < -0.55) and far off to the sides (lat > 1.38)
+        if (!isSelf && (fwd < -0.55 || fwd > 2.25 || lat > 1.38)) {
+          continue;
+        }
+
+        const chebyshevDistance = Math.max(Math.abs(dx), Math.abs(dz));
+        // Full LOD 3 on current tile + straight-ahead tiles; LOD 2 on farther flanking tiles
+        const lod: TileLodLevel = isSelf || (fwd >= -0.2 && lat <= 0.95 && chebyshevDistance <= 1) ? 3 : 2;
+        desiredTiles.push({ key, tx, tz, lod, chebyshevDistance });
+        desiredKeySet.add(key);
       }
-      const chebyshevDistance = Math.max(Math.abs(dx), Math.abs(dz));
-      const lod: TileLodLevel = chebyshevDistance <= config.lod3RadiusTiles ? 3 : 2;
-      desiredTiles.push({ key, tx, tz, lod, chebyshevDistance });
+    }
+  } else {
+    for (let dx = -config.lod2RadiusTiles; dx <= config.lod2RadiusTiles; dx++) {
+      for (let dz = -config.lod2RadiusTiles; dz <= config.lod2RadiusTiles; dz++) {
+        const tx = centerTile.tx + dx;
+        const tz = centerTile.tz + dz;
+        const key = makeTileKey(tx, tz);
+        if (!availableTiles.has(key)) {
+          continue;
+        }
+        const chebyshevDistance = Math.max(Math.abs(dx), Math.abs(dz));
+        const lod: TileLodLevel = chebyshevDistance <= config.lod3RadiusTiles ? 3 : 2;
+        desiredTiles.push({ key, tx, tz, lod, chebyshevDistance });
+        desiredKeySet.add(key);
+      }
     }
   }
 
@@ -73,6 +114,15 @@ export function computeTileStreamingPlan(
     const coord = availableTiles.get(loadedKey);
     if (!coord) {
       keysToUnload.push(loadedKey);
+      continue;
+    }
+    if (firstPersonHint) {
+      // Unload tiles strictly outside the forward cab corridor (with 1-tile rear hysteresis only if right behind)
+      const dx = coord.tx - centerTile.tx;
+      const dz = coord.tz - centerTile.tz;
+      if (!desiredKeySet.has(loadedKey) && Math.max(Math.abs(dx), Math.abs(dz)) >= 1) {
+        keysToUnload.push(loadedKey);
+      }
       continue;
     }
     const chebyshev = Math.max(

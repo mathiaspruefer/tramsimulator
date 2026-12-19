@@ -37,12 +37,14 @@ export interface CameraSnapshot {
 }
 
 export class IsometricCameraController {
+  private readonly scene: Scene;
   private readonly engine: Engine;
   private readonly canvas: HTMLCanvasElement;
   private readonly config: IsometricCameraConfig;
   private readonly state: IsometricCameraState;
   private readonly camera: FreeCamera;
   private readonly pressedKeys = new Set<string>();
+  private inputActive = true;
 
   private isDragging = false;
   private lastPointerX = 0;
@@ -59,6 +61,7 @@ export class IsometricCameraController {
     onStateChange?: (snapshot: CameraSnapshot) => void,
     sampleGroundY?: (x: number, z: number) => number,
   ) {
+    this.scene = scene;
     this.engine = engine;
     this.canvas = canvas;
     this.config = config;
@@ -76,6 +79,17 @@ export class IsometricCameraController {
     this.applyCameraTransformAndFrustum();
     this.attachInputListeners();
     this.emitSnapshot();
+  }
+
+  public setInputActive(active: boolean): void {
+    this.inputActive = active;
+    if (!active) {
+      this.isDragging = false;
+      this.pressedKeys.clear();
+    } else {
+      this.scene.activeCamera = this.camera;
+      this.applyCameraTransformAndFrustum();
+    }
   }
 
   public getSnapshot(): CameraSnapshot {
@@ -254,6 +268,7 @@ export class IsometricCameraController {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this.inputActive) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
       return;
     }
@@ -314,6 +329,7 @@ export class IsometricCameraController {
   private activePointerId: number | null = null;
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (!this.inputActive) return;
     // Support left-click, middle-click, and right-click drag panning across the entire map.
     if (event.button === 0 || event.button === 1 || event.button === 2) {
       this.isDragging = true;
@@ -366,6 +382,7 @@ export class IsometricCameraController {
   };
 
   private readonly handleWheel = (event: WheelEvent): void => {
+    if (!this.inputActive) return;
     event.preventDefault();
     if (event.deltaY < 0) {
       this.zoomIn();

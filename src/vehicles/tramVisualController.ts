@@ -32,6 +32,7 @@ export interface TramVisualInstance {
     direction?: 'forward' | 'backward',
   ) => void;
   readonly setVisible: (visible: boolean) => void;
+  readonly setLeadingCabHidden: (hidden: boolean) => void;
   readonly dispose: () => void;
 }
 
@@ -291,6 +292,7 @@ export async function createTramVisualPool(
       let allRightDoors: DoorNodeBinding[] = [];
       let allLeftDoors: DoorNodeBinding[] = [];
       let currentlyVisible = true;
+      let leadingCabHidden = false;
       let lastDoorSignature = '';
       let currentDirection: 'forward' | 'backward' = 'forward';
       let forwardHeadlightMeshes: Mesh[] = [];
@@ -511,6 +513,9 @@ export async function createTramVisualPool(
 
         syncDirectionLights();
         groupRoot.setEnabled(currentlyVisible);
+        if (mountedSections[0]) {
+          mountedSections[0].root.setEnabled(!leadingCabHidden);
+        }
       };
 
       const applyDoorSlide = (doors: readonly DoorNodeBinding[], openRatio: number): void => {
@@ -561,6 +566,13 @@ export async function createTramVisualPool(
           if (visible === currentlyVisible) return;
           currentlyVisible = visible;
           groupRoot.setEnabled(visible);
+        },
+        setLeadingCabHidden: (hidden: boolean) => {
+          if (hidden === leadingCabHidden) return;
+          leadingCabHidden = hidden;
+          if (mountedSections[0]) {
+            mountedSections[0].root.setEnabled(!hidden);
+          }
         },
         dispose: () => {
           clearMountedSections();
