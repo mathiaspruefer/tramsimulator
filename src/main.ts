@@ -158,12 +158,12 @@ async function bootstrapApp(): Promise<void> {
       void googleMapsService.configure(false, '');
       const orthoCount = tileManifest.orthoStats?.orthoTileCount ?? 0;
       hud?.setGroundLayerStatus(
-        `Official TLBG DOP20 Aerial active (${orthoCount} tiles, © GDI-Th CC BY 4.0).`,
-        'DOP20 Aerial © GDI-Th',
+        `Offizielle TLBG-Luftbilder DOP20 aktiv (${orthoCount} Kacheln, © GDI-Th CC BY 4.0).`,
+        'DOP20 Luftbild © GDI-Th',
       );
     } else {
       void googleMapsService.configure(false, '');
-      hud?.setGroundLayerStatus('Stylized classic RTS terrain active.', '');
+      hud?.setGroundLayerStatus('Stilisiertes klassisches RTS-Gelände aktiv.', '');
     }
   };
 
@@ -234,14 +234,20 @@ async function bootstrapApp(): Promise<void> {
     try {
       const existing = await saveStore.loadGame(DEFAULT_SAVE_SLOT_ID);
       if (existing) {
+        const tag =
+          existing.serviceDayType === 'saturday'
+            ? 'Samstag'
+            : existing.serviceDayType === 'sunday'
+              ? 'Sonntag'
+              : 'Werktag';
         hud?.setSaveStatusText(
-          `Saved slot found • Sim ${formatTimeOfDay(existing.simTimeOfDaySeconds)} (${existing.serviceDayType}) • Saved ${new Date(existing.savedAtIso).toLocaleString()}`,
+          `Spielstand gefunden • Zeit ${formatTimeOfDay(existing.simTimeOfDaySeconds)} (${tag}) • Gespeichert ${new Date(existing.savedAtIso).toLocaleString('de-DE')}`,
         );
       } else {
-        hud?.setSaveStatusText('No local save stored yet. Click "Save Game Now" to save to IndexedDB.');
+        hud?.setSaveStatusText('Noch kein lokaler Spielstand vorhanden. Klicken Sie auf „Jetzt speichern“.');
       }
     } catch {
-      hud?.setSaveStatusText('IndexedDB unavailable in this browser context.');
+      hud?.setSaveStatusText('IndexedDB in diesem Browser nicht verfügbar.');
     }
   };
 
@@ -342,6 +348,10 @@ async function bootstrapApp(): Promise<void> {
     followTramEnabled = !followTramEnabled;
     if (!followTramEnabled) {
       cameraController.setFollowTarget(null);
+    } else {
+      const sel = fleet.getSelectedUnit();
+      cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
+      tileStreamer?.updateAroundCamera(sel.lastPose.x, sel.lastPose.z, true);
     }
     pushTramHud();
   };
@@ -355,6 +365,8 @@ async function bootstrapApp(): Promise<void> {
     const prev = fleet.getSelectedUnit();
     if (prev.id === tramId) {
       followTramEnabled = true;
+      cameraController.jumpAndFollowTarget({ x: prev.lastPose.x, z: prev.lastPose.z });
+      tileStreamer?.updateAroundCamera(prev.lastPose.x, prev.lastPose.z, true);
       pushTramHud();
       return;
     }
@@ -365,7 +377,7 @@ async function bootstrapApp(): Promise<void> {
     if (next) {
       followTramEnabled = true;
       lastSelectedDoorState = next.tram.doorState;
-      cameraController.setFollowTarget({ x: next.lastPose.x, z: next.lastPose.z });
+      cameraController.jumpAndFollowTarget({ x: next.lastPose.x, z: next.lastPose.z });
       tileStreamer?.updateAroundCamera(next.lastPose.x, next.lastPose.z, true);
     }
     pushTramHud();
@@ -394,9 +406,9 @@ async function bootstrapApp(): Promise<void> {
       };
       await saveStore.saveGame(snapshot);
       await refreshSaveStatusText();
-      hud?.showToast(`Saved to IndexedDB (Sim ${formatTimeOfDay(simClock.timeOfDaySeconds)})`);
+      hud?.showToast(`Spielstand in IndexedDB gespeichert (Zeit ${formatTimeOfDay(simClock.timeOfDaySeconds)})`);
     } catch (err) {
-      hud?.showToast(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
+      hud?.showToast(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -404,7 +416,7 @@ async function bootstrapApp(): Promise<void> {
     try {
       const saved = await saveStore.loadGame(DEFAULT_SAVE_SLOT_ID);
       if (!saved) {
-        hud?.showToast('No local IndexedDB save found.');
+        hud?.showToast('Kein lokaler Spielstand gefunden.');
         return;
       }
 
@@ -438,9 +450,9 @@ async function bootstrapApp(): Promise<void> {
 
       pushTramHud();
       hud?.closeModals();
-      hud?.showToast(`Loaded IndexedDB save (Sim ${formatTimeOfDay(saved.simTimeOfDaySeconds)})`);
+      hud?.showToast(`Spielstand geladen (Zeit ${formatTimeOfDay(saved.simTimeOfDaySeconds)})`);
     } catch (err) {
-      hud?.showToast(`Load failed: ${err instanceof Error ? err.message : String(err)}`);
+      hud?.showToast(`Laden fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -448,9 +460,9 @@ async function bootstrapApp(): Promise<void> {
     try {
       await saveStore.deleteSave(DEFAULT_SAVE_SLOT_ID);
       await refreshSaveStatusText();
-      hud?.showToast('Deleted local IndexedDB save slot.');
+      hud?.showToast('Lokaler Spielstand gelöscht.');
     } catch (err) {
-      hud?.showToast(`Delete failed: ${err instanceof Error ? err.message : String(err)}`);
+      hud?.showToast(`Löschen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -492,7 +504,11 @@ async function bootstrapApp(): Promise<void> {
     onSetGameMode: (nextMode) => {
       const selected = fleet.getSelectedUnit();
       setActiveGameMode(modeState, nextMode, selected.tram, selected.trip);
-      if (nextMode === 'driver') followTramEnabled = true;
+      if (nextMode === 'driver') {
+        followTramEnabled = true;
+        cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+        tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
+      }
       pushTramHud();
     },
     onSetServiceDayType: (dayType) => {
@@ -515,15 +531,15 @@ async function bootstrapApp(): Promise<void> {
         if (selUnit.tram.speedMps <= 0.05 && leverValue >= -0.05) {
           toggleEmergencyBrake(modeState, selUnit.tram);
           selUnit.spadWarningActive = false;
-          hud?.showToast('Emergency brake released — ready to drive');
+          hud?.showToast('Notbremse gelöst — abfahrbereit');
         } else {
-          hud?.showToast('E-BRAKE active — wait for 0 km/h, then click NOT-AUS (B) or 0 COAST');
+          hud?.showToast('NOTBREMSE aktiv — bis 0 km/h warten, dann NOT-AUS (B) oder 0 ROLLEN drücken');
           pushTramHud();
           return;
         }
       }
       if (leverValue > 0.08 && selUnit.tram.doorState !== 'closed') {
-        hud?.showToast('Close doors (O) before accelerating');
+        hud?.showToast('Bitte zuerst die Türen schließen (O)');
       }
       setMasterControllerLever(modeState, leverValue);
       const notch = Math.round(leverValue * 4);
@@ -569,7 +585,7 @@ async function bootstrapApp(): Promise<void> {
           updated.tram.activeDoorSide,
         );
         const def = getTramModelDefinition(updated.modelId);
-        hud?.showToast(`Switched ${updated.displayName} to ${def.displayName}`);
+        hud?.showToast(`${updated.displayName} gewechselt auf ${def.displayName}`);
       }
       pushTramHud();
     },
@@ -588,13 +604,19 @@ async function bootstrapApp(): Promise<void> {
         applyGroundImageryMode();
       }
       void saveStore.saveSettings(userSettings);
-      hud?.showToast(`Settings saved (${userSettings.groundImageryMode.toUpperCase()} ground)`);
+      const groundLabel =
+        userSettings.groundImageryMode === 'ortho'
+          ? 'DOP20-Luftbild'
+          : userSettings.groundImageryMode === 'google_live'
+            ? 'Google Satellit'
+            : 'RTS-Gelände';
+      hud?.showToast(`Einstellungen gespeichert (${groundLabel})`);
     },
   });
 
   hud.syncSettingsInputs(userSettings);
   hud.setCityInfo(
-    `© GDI-Th TLBG LoD2 & DOP20 (CC BY 4.0) • ${tileManifest.attribution} • Elevation: Mapzen/Tilezen`,
+    `© GDI-Th TLBG LoD2 & DOP20 (CC BY 4.0) • © OpenStreetMap-Mitwirkende (ODbL 1.0) • Höhen: Mapzen/Tilezen`,
     tileManifest.lod2Stats?.totalLod2Buildings ?? tileManifest.stats.totalBuildings,
     tileManifest.stats.totalRoads,
     tileManifest.stats.tileCount,
@@ -648,7 +670,11 @@ async function bootstrapApp(): Promise<void> {
         break;
       case 'KeyM': {
         const next = toggleGameMode(modeState, selected.tram, selected.trip);
-        if (next === 'driver') followTramEnabled = true;
+        if (next === 'driver') {
+          followTramEnabled = true;
+          cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+          tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
+        }
         pushTramHud();
         break;
       }
@@ -729,8 +755,8 @@ async function bootstrapApp(): Promise<void> {
       const kmh = Math.round(ev.impactSpeedMps * 3.6);
       hud?.showToast(
         ev.hardImpact
-          ? `COLLISION with ${ev.otherDisplayName} (${kmh} km/h)! Reverse (V) or wait for clearance.`
-          : `Bumper contact with ${ev.otherDisplayName} — track occupied ahead.`,
+          ? `KOLLISION mit ${ev.otherDisplayName} (${kmh} km/h)! Rückwärts fahren (V) oder auf Freigabe warten.`
+          : `Pufferkontakt mit ${ev.otherDisplayName} — Gleis voraus belegt.`,
       );
       pushTramHud();
     }

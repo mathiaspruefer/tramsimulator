@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gera Tram Simulator — Browser-Native 3D Isometric Edition</title>
+    <title>Straßenbahn-Simulator Gera — 3D Browser-Edition</title>
   </head>
   <body>
     <div id="app">
-      <canvas id="render-canvas" aria-label="Gera Tram Simulator 3D Viewport"></canvas>
+      <canvas id="render-canvas" aria-label="Straßenbahn-Simulator Gera 3D-Ansicht"></canvas>
 
       <header id="hud-top" class="hud-panel is-collapsed" role="status" aria-live="polite">
         <div class="hud-header-row">
-          <span class="hud-title">Gera Tram Simulator</span>
+          <span class="hud-title">Straßenbahn-Simulator Gera</span>
           <span id="hud-compact-clock" class="hud-badge">08:15:00 • 1×</span>
           <button
             id="btn-toggle-app-info"
@@ -19,60 +19,58 @@
             type="button"
             aria-expanded="false"
             aria-controls="hud-top-details"
-            title="Expand or collapse simulator telemetry & info"
+            title="Simulator-Infos &amp; Telemetrie ein-/ausblenden"
           >
             ▾ Info
           </button>
         </div>
         <div id="hud-top-details" class="hud-top-details" hidden>
-          <div class="hud-badge hud-detail-badge">Full Gera 3D • Lines 1, 2, 3 &amp; 3E</div>
-          <div id="hud-telemetry" class="hud-meta">Loading Gera city &amp; tram network...</div>
-          <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Initializing...</div>
-          <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
+          <div class="hud-badge hud-detail-badge">Gesamt-Gera 3D • Linien 1, 2, 3 &amp; 3E</div>
+          <div id="hud-telemetry" class="hud-meta">Lade Stadtmodell &amp; Straßenbahnnetz Gera...</div>
+          <div id="hud-sim-clock" class="hud-tram-status">Zeit 08:15:00 • Initialisiere...</div>
+          <div id="hud-attribution" class="hud-attribution">© OpenStreetMap-Mitwirkende (ODbL 1.0)</div>
         </div>
       </header>
 
-      <aside id="hud-mode-panel" class="hud-panel" aria-label="Game Modes: Network Management and Driver Controls">
+      <aside id="hud-mode-panel" class="hud-panel" aria-label="Spielmodi: Netzmodus und Fahrmodus">
         <div class="mode-tabs">
-          <button id="btn-mode-network" class="hud-btn is-active" type="button" title="Network Management Mode (M)">Network Mode (M)</button>
-          <button id="btn-mode-driver" class="hud-btn" type="button" title="Manual Driver Mode (M)">Driver Mode (M)</button>
+          <button id="btn-mode-network" class="hud-btn is-active" type="button" title="Netzverwaltung (M)">Netzmodus (M)</button>
+          <button id="btn-mode-driver" class="hud-btn" type="button" title="Manueller Fahrmodus (M)">Fahrmodus (M)</button>
         </div>
 
         <div id="panel-network-view" class="mode-section">
-          <div class="section-heading">Highlight GVB Line</div>
+          <div class="section-heading">GVB-Linie hervorheben</div>
           <div class="line-filter-row">
-            <button id="btn-line-all" class="hud-btn is-active" type="button">All</button>
-            <button id="btn-line-1" class="hud-btn line-btn-1" type="button">Line 1</button>
-            <button id="btn-line-2" class="hud-btn line-btn-2" type="button">Line 2</button>
-            <button id="btn-line-3" class="hud-btn line-btn-3" type="button">Line 3</button>
+            <button id="btn-line-all" class="hud-btn is-active" type="button">Alle</button>
+            <button id="btn-line-1" class="hud-btn line-btn-1" type="button">Linie 1</button>
+            <button id="btn-line-2" class="hud-btn line-btn-2" type="button">Linie 2</button>
+            <button id="btn-line-3" class="hud-btn line-btn-3" type="button">Linie 3</button>
           </div>
 
-          <div class="section-heading">Active Fleet (Click to Select &amp; Follow)</div>
+          <div class="section-heading">Aktive Flotte (Klick zum Folgen)</div>
           <div id="net-fleet-list" class="fleet-list"></div>
-          <button id="btn-net-take-control" class="hud-btn full-width-btn" type="button">Drive Selected Tram (M)</button>
+          <button id="btn-net-take-control" class="hud-btn full-width-btn" type="button">Ausgewählte Bahn fahren (M)</button>
 
-          <div id="net-route-heading" class="section-heading">Selected Route Stops</div>
+          <div id="net-route-heading" class="section-heading">Haltestellen der Linie</div>
           <div id="net-stop-list" class="stop-list"></div>
 
-          <div class="section-heading">Gera Districts (Streamed 500 m Tiles)</div>
+          <div class="section-heading">Geraer Stadtteile (500-m-Kacheln)</div>
           <div id="hud-landmarks" class="landmarks-row"></div>
         </div>
       </aside>
 
-      <!-- Realistic German Tram Driver's Desk / Fahrerpult (Split Vertical Left/Right Side Panels in Driver Mode) -->
-      <section id="panel-driver-view" class="driver-console-split" hidden aria-label="Tram Driver Console (Fahrerpult)">
-        <!-- LEFT VERTICAL DOCK: Gauges, BOStrab Cab Signal, IBIS Computer & Pilot Lamps -->
-        <aside class="driver-dock driver-dock-left" aria-label="Tram Gauges and Info Screens">
-          <!-- 1. Analog Speedometer Gauge (0–70 km/h Tachometer) -->
+      <!-- Realistisches deutsches Straßenbahn-Fahrerpult (Geteilte vertikale Seitenleisten im Fahrmodus) -->
+      <section id="panel-driver-view" class="driver-console-split" hidden aria-label="Straßenbahn-Fahrerpult">
+        <!-- LINKE VERTIKALE LEISTE: Instrumente, BOStrab-Signal, IBIS & Meldeleuchten -->
+        <aside class="driver-dock driver-dock-left" aria-label="Instrumente und Anzeigen">
+          <!-- 1. Analoger Tachometer (0–70 km/h) -->
           <div class="desk-module desk-gauge-module">
             <div class="desk-mod-title">TACHO · KM/H</div>
             <div class="svg-gauge-wrap">
               <svg class="analog-gauge" viewBox="0 0 140 140" aria-hidden="true">
                 <circle cx="70" cy="70" r="64" fill="#101318" stroke="#454c57" stroke-width="3.5" />
                 <circle cx="70" cy="70" r="57" fill="none" stroke="#222730" stroke-width="2" />
-                <!-- Dynamic red overspeed/limit arc -->
                 <path id="drv-gauge-limit-arc" d="" fill="none" stroke="#e04338" stroke-width="6" stroke-linecap="round" opacity="0.82" />
-                <!-- Major dial ticks (0, 10, 20, 30, 40, 50, 60, 70 across -130°..+130°) -->
                 <g stroke="#cbd4e0" stroke-width="2" stroke-linecap="round">
                   <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-130 70 70)" />
                   <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-92.9 70 70)" />
@@ -93,7 +91,6 @@
                   <text x="113" y="75">60</text>
                   <text x="104" y="102">70</text>
                 </g>
-                <!-- Animated speedometer needle -->
                 <g id="drv-speed-needle" transform="rotate(-130 70 70)">
                   <polygon points="68,74 72,74 70.6,22 69.4,22" fill="#ff5733" />
                   <circle cx="70" cy="70" r="7" fill="#2c323b" stroke="#8b95a3" stroke-width="2" />
@@ -106,11 +103,10 @@
             </div>
           </div>
 
-          <!-- 2. Traction/Brake Force Gauge + German BOStrab Cab Signal Repeater -->
+          <!-- 2. Zug-/Bremskraftanzeige + Deutsches BOStrab-Signal -->
           <div class="desk-module desk-signal-module">
-            <div class="desk-mod-title">KRAFT · BOSTRAB SIGNAL</div>
+            <div class="desk-mod-title">KRAFT · BOSTRAB-SIGNAL</div>
             <div class="signal-and-power-row">
-              <!-- Mini Traction/Brake Ammeter -->
               <div class="mini-power-gauge">
                 <svg class="power-svg" viewBox="0 0 100 66" aria-hidden="true">
                   <path d="M 14 54 A 38 38 0 0 1 50 16" fill="none" stroke="#e05246" stroke-width="5" stroke-linecap="round" />
@@ -120,12 +116,11 @@
                     <circle cx="50" cy="54" r="4.5" fill="#d0d7e0" />
                   </g>
                 </svg>
-                <div class="power-labels"><span>BRK</span><span>kN</span><span>PWR</span></div>
+                <div class="power-labels"><span>BRM</span><span>kN</span><span>FAHR</span></div>
               </div>
 
-              <!-- Live BOStrab Signal Head Repeater -->
               <div id="drv-bostrab-box" class="bostrab-repeater">
-                <svg id="drv-bostrab-svg" class="bostrab-svg" viewBox="0 0 64 64" aria-label="BOStrab Signal Aspect">
+                <svg id="drv-bostrab-svg" class="bostrab-svg" viewBox="0 0 64 64" aria-label="BOStrab-Signalbild">
                   <rect x="2" y="2" width="60" height="60" rx="6" fill="#090a0d" stroke="#3e4550" stroke-width="3" />
                   <line id="bostrab-bar-f0" x1="12" y1="32" x2="52" y2="32" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
                   <line id="bostrab-bar-f1" x1="32" y1="12" x2="32" y2="52" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="1" />
@@ -135,44 +130,43 @@
                 </svg>
                 <div class="bostrab-meta">
                   <span id="drv-signal" class="bostrab-code">F1 FAHRT</span>
-                  <span id="drv-bostrab-dist" class="bostrab-dist">FREE</span>
+                  <span id="drv-bostrab-dist" class="bostrab-dist">FREI</span>
                   <span id="drv-bostrab-req" class="bostrab-req-badge">A</span>
                 </div>
               </div>
             </div>
             <div class="grade-strip">
-              <span>Elev <strong id="drv-elevation">198.6 m</strong></span>
-              <span>Grade <strong id="drv-grade">0.0%</strong></span>
+              <span>Höhe <strong id="drv-elevation">198.6 m</strong></span>
+              <span>Steigung <strong id="drv-grade">0.0%</strong></span>
             </div>
           </div>
 
-          <!-- 3. IBIS On-Board Transit Computer + Backlit Cockpit Pilot Lamps -->
+          <!-- 3. IBIS-Bordrechner + Meldeleuchten -->
           <div class="desk-module desk-ibis-module">
             <div class="desk-mod-title">IBIS · MELDELEUCHTEN</div>
             <div class="ibis-screen">
               <div class="ibis-top-row ibis-vertical-header">
-                <span id="drv-tram-header" class="ibis-line">Tram 101 · Line 1</span>
-                <select id="sel-drv-tram-model" class="ibis-model-select" title="Switch Gera Tram Model Live">
-                  <option value="stadler_tina">Stadler TINA (43.9m · 5-Car)</option>
-                  <option value="ngt8g">Alstom NGT8G (27.6m · 3-Car)</option>
-                  <option value="tatra_ktnf8">Tatra KTNF8 (26.6m · Retro)</option>
-                  <option value="tatra_kt4d_double">Tatra KT4D×2 (38.0m · 4-Car)</option>
+                <span id="drv-tram-header" class="ibis-line">Bahn 101 · Linie 1</span>
+                <select id="sel-drv-tram-model" class="ibis-model-select" title="Fahrzeugtyp im laufenden Betrieb wechseln">
+                  <option value="stadler_tina">Stadler TINA (43,9 m · 5-teilig)</option>
+                  <option value="ngt8g">Alstom NGT8G (27,6 m · 3-teilig)</option>
+                  <option value="tatra_ktnf8">Tatra KTNF8 (26,6 m · Retro)</option>
+                  <option value="tatra_kt4d_double">Tatra KT4D×2 (38,0 m · 4-teilig)</option>
                 </select>
               </div>
               <div class="ibis-stop-row">
-                <span class="ibis-key">NEXT</span>
+                <span class="ibis-key">HALT</span>
                 <span id="drv-next-stop" class="ibis-stop-val">Heinrichstraße</span>
               </div>
               <div class="ibis-stats-vertical">
-                <div class="ibis-stat-line"><span>PAX</span><strong id="drv-passengers">0 / 170</strong></div>
-                <div class="ibis-stat-line"><span>DOORS</span><strong id="drv-doors">CLOSED</strong></div>
-                <div class="ibis-stat-line"><span>TIME</span><strong id="drv-delay">On time</strong></div>
-                <span hidden id="drv-dir">FWD</span>
+                <div class="ibis-stat-line"><span>FAHRGÄSTE</span><strong id="drv-passengers">0 / 170</strong></div>
+                <div class="ibis-stat-line"><span>TÜREN</span><strong id="drv-doors">GESCHLOSSEN</strong></div>
+                <div class="ibis-stat-line"><span>FAHRPLAN</span><strong id="drv-delay">Pünktlich</strong></div>
+                <span hidden id="drv-dir">VOR</span>
               </div>
             </div>
 
-            <!-- 5 Backlit German Cockpit Indicator Lamps (Meldeleuchten) -->
-            <div class="pilot-lamps-row" aria-label="Cockpit Pilot Indicator Lamps">
+            <div class="pilot-lamps-row" aria-label="Meldeleuchten">
               <div id="lamp-fahrt" class="pilot-lamp is-green">FAHRT</div>
               <div id="lamp-doors" class="pilot-lamp">TÜREN</div>
               <div id="lamp-halt" class="pilot-lamp">HALT</div>
@@ -182,125 +176,123 @@
           </div>
         </aside>
 
-        <!-- RIGHT VERTICAL DOCK: Master Controller Lever & Tactile Cockpit Switchboard -->
-        <aside class="driver-dock driver-dock-right" aria-label="Tram Master Controller Lever and Switches">
-          <!-- 1. Interactive Master Controller Lever (Sollwertgeber) -->
+        <!-- RECHTE VERTIKALE LEISTE: Sollwertgeber (Fahr-/Bremshebel) & Schaltertafel -->
+        <aside class="driver-dock driver-dock-right" aria-label="Fahrhebel und Schaltertafel">
           <div class="desk-module desk-lever-module">
             <div class="desk-mod-title">FAHR / BREMS</div>
             <div class="lever-assembly">
-              <div id="drv-lever-scale" class="lever-scale" aria-label="Master Controller Notches">
-                <button type="button" class="lever-notch-btn ls-pwr" data-lever="1" title="Full Traction (+100%)">MAX</button>
-                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.67" title="Power Notch +2 (+67%)">+2</button>
-                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.33" title="Power Notch +1 (+33%)">+1</button>
-                <button type="button" class="lever-notch-btn ls-zero" data-lever="0" title="Coast / Neutral (0%)">0</button>
-                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.33" title="Service Brake -1 (-33%)">-1</button>
-                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.67" title="Service Brake -2 (-67%)">-2</button>
-                <button type="button" class="lever-notch-btn ls-brk" data-lever="-1" title="Full Service Brake (-100%)">BRK</button>
+              <div id="drv-lever-scale" class="lever-scale" aria-label="Fahr- und Bremsstufen">
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="1" title="Volle Fahrt (+100%)">MAX</button>
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.67" title="Fahrstufe +2 (+67%)">+2</button>
+                <button type="button" class="lever-notch-btn ls-pwr" data-lever="0.33" title="Fahrstufe +1 (+33%)">+1</button>
+                <button type="button" class="lever-notch-btn ls-zero" data-lever="0" title="Rollen / Neutral (0%)">0</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.33" title="Bremsstufe -1 (-33%)">-1</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-0.67" title="Bremsstufe -2 (-67%)">-2</button>
+                <button type="button" class="lever-notch-btn ls-brk" data-lever="-1" title="Vollbremsung (-100%)">BRM</button>
               </div>
-              <div id="drv-lever-track" class="lever-track" role="slider" aria-label="Master Controller Lever" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+              <div id="drv-lever-track" class="lever-track" role="slider" aria-label="Sollwertgeber" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
                 <div class="lever-zero-notch"></div>
                 <div id="drv-lever-fill" class="lever-fill"></div>
-                <div id="drv-lever-handle" class="lever-handle" title="Drag lever up for Throttle, down for Brake">
+                <div id="drv-lever-handle" class="lever-handle" title="Nach oben ziehen zum Beschleunigen, nach unten zum Bremsen">
                   <span class="lever-grip-line"></span>
                 </div>
               </div>
             </div>
             <div class="lever-footer">
               <span id="drv-lever-readout" class="lever-readout">0%</span>
-              <button id="btn-drv-coast" class="desk-mini-btn" type="button" title="Return lever to 0 Coast">0 COAST</button>
+              <button id="btn-drv-coast" class="desk-mini-btn" type="button" title="Hebel auf 0 (Rollen) stellen">0 ROLLEN</button>
             </div>
           </div>
 
-          <!-- 2. Tactile Cockpit Switchboard (Reverser, Doors, Bell, Red Mushroom E-Brake) -->
           <div class="desk-module desk-switches-module">
             <div class="desk-mod-title">SCHALTERTAFEL</div>
             <div class="switchboard-vertical">
               <div class="switchboard-grid">
-                <button id="btn-drv-throttle" class="cockpit-mini-btn" type="button" title="Throttle Step (T)">+ PWR (T)</button>
-                <button id="btn-drv-brake" class="cockpit-mini-btn" type="button" title="Service Brake Step (G)">- BRK (G)</button>
+                <button id="btn-drv-throttle" class="cockpit-mini-btn" type="button" title="Beschleunigen (T)">+ FAHR (T)</button>
+                <button id="btn-drv-brake" class="cockpit-mini-btn" type="button" title="Betriebsbremse (G)">- BREMS (G)</button>
               </div>
-              <button id="btn-drv-doors" class="cockpit-door-btn full-width-btn" type="button" title="Door Release: Open / Close Bi-Parting Doors when stopped (O)">Open Doors (O)</button>
-              <button id="btn-drv-dir" class="cockpit-key-btn full-width-btn" type="button" title="Reverser Switch: Forward / Reverse when stopped (V)">Dir: FWD (V)</button>
-              <button id="btn-drv-bell" class="cockpit-bell-btn full-width-btn" type="button" title="Tram Warning Bell (H)">🔔 BELL (H)</button>
-              <button id="btn-drv-ebrake" class="cockpit-ebrake-btn full-width-btn" type="button" title="Emergency Brake / Not-Aus (B)">NOT-AUS (B)</button>
+              <button id="btn-drv-doors" class="cockpit-door-btn full-width-btn" type="button" title="Türfreigabe im Stillstand (O)">Türen öffnen (O)</button>
+              <button id="btn-drv-dir" class="cockpit-key-btn full-width-btn" type="button" title="Fahrtrichtung wechseln im Stillstand (V)">Richtung: VOR (V)</button>
+              <button id="btn-drv-bell" class="cockpit-bell-btn full-width-btn" type="button" title="Straßenbahnglocke läuten (H)">🔔 GLOCKE (H)</button>
+              <button id="btn-drv-ebrake" class="cockpit-ebrake-btn full-width-btn" type="button" title="Notbremse / Magnetschienenbremse (B)">NOT-AUS (B)</button>
             </div>
           </div>
         </aside>
       </section>
 
-      <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, Simulation, and Menu Controls">
+      <section id="hud-controls" class="hud-panel" aria-label="Kamera-, Licht-, Zeit- und Menüsteuerung">
         <div class="control-group">
-          <span class="control-label">Rot</span>
-          <button id="btn-rotate-ccw" class="hud-btn" type="button" title="Rotate 90° Counter-Clockwise (Q)">↺ Q</button>
+          <span class="control-label">Drehen</span>
+          <button id="btn-rotate-ccw" class="hud-btn" type="button" title="90° gegen den Uhrzeigersinn (Q)">↺ Q</button>
           <span id="hud-orientation" class="hud-readout">0°</span>
-          <button id="btn-rotate-cw" class="hud-btn" type="button" title="Rotate 90° Clockwise (E)">E ↻</button>
+          <button id="btn-rotate-cw" class="hud-btn" type="button" title="90° im Uhrzeigersinn (E)">E ↻</button>
         </div>
 
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
           <span class="control-label">Zoom</span>
-          <button id="btn-zoom-0" class="hud-btn" type="button" title="City Overview (1)">1</button>
-          <button id="btn-zoom-1" class="hud-btn is-active" type="button" title="District View (2)">2</button>
-          <button id="btn-zoom-2" class="hud-btn" type="button" title="Street Detail (3)">3</button>
+          <button id="btn-zoom-0" class="hud-btn" type="button" title="Stadtübersicht (1)">1</button>
+          <button id="btn-zoom-1" class="hud-btn is-active" type="button" title="Stadtteilansicht (2)">2</button>
+          <button id="btn-zoom-2" class="hud-btn" type="button" title="Straßendetail (3)">3</button>
         </div>
 
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Follow Selected Tram (F)">Follow (F)</button>
-          <button id="btn-sim-0" class="hud-btn" type="button" title="Pause Simulation (Space)">❚❚</button>
-          <button id="btn-sim-1" class="hud-btn is-active" type="button" title="1x Simulation Speed">1×</button>
-          <button id="btn-sim-2" class="hud-btn" type="button" title="2x Simulation Speed">2×</button>
-          <button id="btn-sim-5" class="hud-btn" type="button" title="5x Simulation Speed">5×</button>
-          <button id="btn-sim-10" class="hud-btn" type="button" title="10x Simulation Speed">10×</button>
+          <button id="btn-follow-tram" class="hud-btn is-active" type="button" title="Ausgewählter Bahn folgen (F)">Folgen (F)</button>
+          <button id="btn-sim-0" class="hud-btn" type="button" title="Simulation pausieren (Leertaste)">❚❚</button>
+          <button id="btn-sim-1" class="hud-btn is-active" type="button" title="1× Simulationsgeschwindigkeit">1×</button>
+          <button id="btn-sim-2" class="hud-btn" type="button" title="2× Simulationsgeschwindigkeit">2×</button>
+          <button id="btn-sim-5" class="hud-btn" type="button" title="5× Simulationsgeschwindigkeit">5×</button>
+          <button id="btn-sim-10" class="hud-btn" type="button" title="10× Simulationsgeschwindigkeit">10×</button>
         </div>
 
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <button id="btn-lighting" class="hud-btn" type="button" title="Toggle Day / Night (N)">Day (N)</button>
-          <button id="btn-open-timetable" class="hud-btn" type="button" title="Open Prototype Timetable (L)">Timetable (L)</button>
-          <button id="btn-open-settings" class="hud-btn" type="button" title="Save/Load, Settings & Credits">Settings / Save</button>
-          <button id="btn-reset" class="hud-btn" type="button" title="Reset Camera (R)">Reset (R)</button>
+          <button id="btn-lighting" class="hud-btn" type="button" title="Tag / Nacht umschalten (N)">Tag (N)</button>
+          <button id="btn-open-timetable" class="hud-btn" type="button" title="Fahrplan öffnen (L)">Fahrplan (L)</button>
+          <button id="btn-open-settings" class="hud-btn" type="button" title="Spielstand, Einstellungen &amp; Quellen">Einstellungen</button>
+          <button id="btn-reset" class="hud-btn" type="button" title="Kamera zurücksetzen (R)">Zurücksetzen (R)</button>
         </div>
 
         <div class="control-footer">
-          <span id="hud-coords">Target: X 0.0 m • Z 0.0 m</span>
-          <span id="hud-toast" class="hud-hint">Drag Map: Left/Right Mouse • M: Driver/Network • L: Timetable • N: Day/Night • WASD: Pan</span>
+          <span id="hud-coords">Ziel: X 0.0 m • Z 0.0 m</span>
+          <span id="hud-toast" class="hud-hint">Karte ziehen: Linke/Rechte Maus • M: Fahr-/Netzmodus • L: Fahrplan • N: Tag/Nacht • WASD: Verschieben</span>
         </div>
       </section>
 
-      <!-- Prototype Timetable & Service Calendar Modal -->
-      <div id="modal-timetable" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Gera Prototype Timetable">
+      <!-- Prototyp-Fahrplan & Betriebstag-Modal -->
+      <div id="modal-timetable" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Fahrplan Gera">
         <div class="modal-card">
           <div class="modal-header">
             <div>
-              <h2 class="modal-title">Gera Tram Timetable — [Prototype Schedule]</h2>
-              <p class="modal-subtitle">Real verified GVB Gera Lines 1, 2 &amp; 3 corridors with clearly labeled prototype departure intervals.</p>
+              <h2 class="modal-title">Fahrplan Gera — [Prototyp-Fahrplan]</h2>
+              <p class="modal-subtitle">Reale Strecken der GVB-Linien 1, 2 &amp; 3 in Gera mit geschätzten Prototyp-Taktzeiten.</p>
             </div>
-            <button id="btn-close-timetable" class="hud-btn" type="button">Close (Esc)</button>
+            <button id="btn-close-timetable" class="hud-btn" type="button">Schließen (Esc)</button>
           </div>
 
           <div class="modal-toolbar">
-            <span class="control-label">Service Calendar:</span>
-            <button id="btn-cal-weekday" class="hud-btn is-active" type="button">Weekday (Mo–Fr)</button>
-            <button id="btn-cal-saturday" class="hud-btn" type="button">Saturday (Sa)</button>
-            <button id="btn-cal-sunday" class="hud-btn" type="button">Sunday (So)</button>
-            <span id="tt-demand-readout" class="hud-meta">Demand: 1.00×</span>
+            <span class="control-label">Betriebstag:</span>
+            <button id="btn-cal-weekday" class="hud-btn is-active" type="button">Werktag (Mo–Fr)</button>
+            <button id="btn-cal-saturday" class="hud-btn" type="button">Samstag (Sa)</button>
+            <button id="btn-cal-sunday" class="hud-btn" type="button">Sonntag (So)</button>
+            <span id="tt-demand-readout" class="hud-meta">Nachfrage: 1.00×</span>
           </div>
 
           <table class="timetable-table">
             <thead>
               <tr>
-                <th>Line</th>
-                <th>Tram</th>
-                <th>Route</th>
-                <th>Next Stop</th>
-                <th>Planned</th>
-                <th>Delay</th>
-                <th>Pax</th>
-                <th>Action</th>
+                <th>Linie</th>
+                <th>Zug</th>
+                <th>Linienweg</th>
+                <th>Nächste Haltestelle</th>
+                <th>Plan</th>
+                <th>Abweichung</th>
+                <th>Fahrgäste</th>
+                <th>Aktion</th>
               </tr>
             </thead>
             <tbody id="timetable-body"></tbody>
@@ -308,66 +300,65 @@
         </div>
       </div>
 
-      <!-- Local Save/Load, Settings & Credits Modal -->
-      <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Settings, Save Games and Credits">
+      <!-- Lokaler Spielstand, Einstellungen & Quellen-Modal -->
+      <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Einstellungen, Spielstand und Quellen">
         <div class="modal-card modal-card-narrow">
           <div class="modal-header">
             <div>
-              <h2 class="modal-title">Settings, Local Saves &amp; Credits</h2>
-              <p class="modal-subtitle">Stored locally in your browser via IndexedDB — no account or backend required.</p>
+              <h2 class="modal-title">Einstellungen, Spielstand &amp; Quellen</h2>
+              <p class="modal-subtitle">Lokal im Browser über IndexedDB gespeichert — kein Konto oder Server erforderlich.</p>
             </div>
-            <button id="btn-close-settings" class="hud-btn" type="button">Close (Esc)</button>
+            <button id="btn-close-settings" class="hud-btn" type="button">Schließen (Esc)</button>
           </div>
 
-          <div class="section-heading">Local Save Game (IndexedDB)</div>
-          <div id="save-status-text" class="fleet-card">Checking local browser save slot...</div>
+          <div class="section-heading">Lokaler Spielstand (IndexedDB)</div>
+          <div id="save-status-text" class="fleet-card">Prüfe lokalen Spielstand im Browser...</div>
           <div class="settings-btn-row">
-            <button id="btn-save-game" class="hud-btn" type="button">Save Game Now</button>
-            <button id="btn-load-game" class="hud-btn" type="button">Load Saved Game</button>
-            <button id="btn-delete-save" class="hud-btn btn-danger" type="button">Delete Save</button>
+            <button id="btn-save-game" class="hud-btn" type="button">Jetzt speichern</button>
+            <button id="btn-load-game" class="hud-btn" type="button">Spielstand laden</button>
+            <button id="btn-delete-save" class="hud-btn btn-danger" type="button">Spielstand löschen</button>
           </div>
 
-          <div class="section-heading">Graphics, Audio &amp; Simulation Settings</div>
+          <div class="section-heading">Grafik-, Audio- &amp; Simulationseinstellungen</div>
           <div class="settings-list">
             <label class="setting-row">
-              <span>Tile Streaming Quality</span>
+              <span>Kachel-Streaming-Qualität</span>
               <select id="sel-quality-preset" class="hud-select">
-                <option value="high">High (LOD3 3×3 + LOD2 5×5 + 48 cars)</option>
-                <option value="balanced">Balanced (LOD3 3×3 + 24 cars — lower draws)</option>
+                <option value="high">Hoch (LOD3 3×3 + LOD2 5×5 + 48 Pkw)</option>
+                <option value="balanced">Ausgewogen (LOD3 3×3 + 24 Pkw)</option>
               </select>
             </label>
             <label class="setting-row">
-              <span>Realistic Tram Sound System (Bell, Motor, Brakes, Rails &amp; Doors)</span>
+              <span>Straßenbahn-Audiosystem (Glocke, Antrieb, Bremsen, Schienen &amp; Türen)</span>
               <input id="chk-audio-enabled" type="checkbox" checked />
             </label>
             <label class="setting-row">
-              <span>Auto Day/Night Cycle from Sim Clock</span>
+              <span>Automatischer Tag-/Nachtwechsel nach Uhrzeit</span>
               <input id="chk-auto-daynight" type="checkbox" />
             </label>
             <label class="setting-row">
-              <span>Ground Surface Imagery</span>
+              <span>Boden-Oberfläche</span>
               <select id="sel-ground-mode" class="hud-select">
-                <option value="ortho">Official TLBG DOP20 Aerial (2024–2025, Free)</option>
-                <option value="stylized">Stylized Classic RTS Terrain</option>
-                <option value="google_live">Google Maps Satellite (Live API Key)</option>
+                <option value="ortho">Offizielle TLBG-Luftbilder DOP20 (2024–2025, kostenfrei)</option>
+                <option value="stylized">Stilisiertes klassisches RTS-Gelände</option>
+                <option value="google_live">Google Maps Satellit (Eigener API-Schlüssel)</option>
               </select>
             </label>
             <label class="setting-row">
-              <span>Google Maps API Key (Optional, Local IndexedDB / .env.local)</span>
-              <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optional API key (never committed)" autocomplete="off" />
+              <span>Google-Maps-API-Schlüssel (optional, lokal in IndexedDB)</span>
+              <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optionaler API-Schlüssel" autocomplete="off" />
             </label>
-            <div id="gmaps-status-text" class="fleet-card">Ground layer: Official TLBG DOP20 Aerial active.</div>
+            <div id="gmaps-status-text" class="fleet-card">Bodenebene: Offizielle TLBG-Luftbilder DOP20 aktiv.</div>
           </div>
 
-          <div class="section-heading">Data Attribution &amp; Open-Source Credits</div>
+          <div class="section-heading">Datenquellen &amp; Open-Source-Lizenzen</div>
           <div class="credits-box">
-            <p><strong>Aerial Orthophotos (DOP20):</strong> Official Thuringia Digital Orthophotos (2024–2025 RGBI + 2008 RGB, 20 cm source), © GDI-Th, Freistaat Thüringen (CC BY 4.0).</p>
-            <p><strong>3D City Buildings (LoD2):</strong> Official Thuringia 3D Building Models LoD2 (2026-02-19, 27,562 buildings incl. Gera Arcaden, Hauptbahnhof, Theater &amp; St. Johanniskirche), © GDI-Th / TLBG Thüringen (CC BY 4.0).</p>
-            <p><strong>Map &amp; City Data:</strong> © OpenStreetMap contributors, licensed under the Open Database License (ODbL 1.0).</p>
-            <p><strong>Elevation / Topography:</strong> Mapzen / Tilezen Terrain Tiles (AWS Open Data Registry — EU-DEM &amp; SRTM mosaic, 125 m contoured Gera grid).</p>
-            <p><strong>Optional Satellite Overlay:</strong> Live Google Maps Map Tiles API (© Google) when enabled with a user-supplied API key.</p>
-            <p><strong>Transit Verification:</strong> Gera 1,000 mm tram network Lines 1, 2, 3 &amp; Peak 3E (Lusan/Brüte) stops and corridors cross-verified against GVB Verkehrs- und Betriebsgesellschaft Gera mbH public network information (2026-12-18). Schedules are clearly labeled prototype timetables.</p>
-            <p><strong>Engine &amp; Original Art:</strong> Built with Babylon.js (WebGL 2), TypeScript, Vite, and original Blender `.glb` assets. €0 hobby static web build.</p>
+            <p><strong>Luftbilder (DOP20):</strong> Digitale Orthophotos Thüringen (2024–2025 RGBI + 2008 RGB, 20 cm), © GDI-Th, Freistaat Thüringen (CC BY 4.0).</p>
+            <p><strong>3D-Gebäudemodelle (LoD2):</strong> Offizielle 3D-Gebäudemodelle Thüringen LoD2 (27.562 Gebäude inkl. Gera Arcaden, Hauptbahnhof, Theater &amp; St. Johanniskirche), © GDI-Th / TLBG Thüringen (CC BY 4.0).</p>
+            <p><strong>Karten- &amp; Geodaten:</strong> © OpenStreetMap-Mitwirkende, Open Database License (ODbL 1.0).</p>
+            <p><strong>Höhendaten / Topografie:</strong> Mapzen / Tilezen Terrain Tiles (EU-DEM &amp; SRTM, 125-m-Höhenraster Gera).</p>
+            <p><strong>Nahverkehrsnetz:</strong> Meterspurnetz Gera (1.000 mm), Linien 1, 2, 3 &amp; HVZ-Verstärker 3E (Lusan/Brüte), geprüft anhand öffentlicher GVB-Linienangaben. Fahrpläne sind als Prototyp gekennzeichnet.</p>
+            <p><strong>Engine &amp; 3D-Modelle:</strong> Entwickelt mit Babylon.js (WebGL 2), TypeScript, Vite und eigenen Blender-Modellen (.glb).</p>
           </div>
         </div>
       </div>

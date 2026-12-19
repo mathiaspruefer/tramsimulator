@@ -62,7 +62,7 @@ export interface GeraTramModelDefinition {
 export const GERA_TRAM_MODELS: Record<GeraTramModelId, GeraTramModelDefinition> = {
   stadler_tina: {
     id: 'stadler_tina',
-    displayName: 'Stadler TINA (NGT12G — 43.9 m, 5-Car)',
+    displayName: 'Stadler TINA (NGT12G — 43,9 m, 5-teilig)',
     shortLabel: 'TINA 44m',
     realWorldNotes: 'GVB Gera 2026 flagship 5-section low-floor tram (43.9 m, 2.40 m wide)',
     vehicleSpec: {
@@ -89,7 +89,7 @@ export const GERA_TRAM_MODELS: Record<GeraTramModelId, GeraTramModelDefinition> 
   },
   ngt8g: {
     id: 'ngt8g',
-    displayName: 'Alstom / Bombardier NGT8G (27.6 m, 3-Car)',
+    displayName: 'Alstom / Bombardier NGT8G (27,6 m, 3-teilig)',
     shortLabel: 'NGT8G 28m',
     realWorldNotes: 'GVB Gera 3-section low-floor workhorse (27.6 m, 2.40 m wide)',
     vehicleSpec: {
@@ -112,7 +112,7 @@ export const GERA_TRAM_MODELS: Record<GeraTramModelId, GeraTramModelDefinition> 
   },
   tatra_ktnf8: {
     id: 'tatra_ktnf8',
-    displayName: 'ČKD Tatra KTNF8 (26.6 m, 3-Car Retro)',
+    displayName: 'ČKD Tatra KTNF8 (26,6 m, 3-teilig Retro)',
     shortLabel: 'KTNF8 27m',
     realWorldNotes: 'Classic Gera ČKD Tatra with lowered low-floor center insert (26.6 m, 2.20 m wide)',
     vehicleSpec: {
@@ -135,7 +135,7 @@ export const GERA_TRAM_MODELS: Record<GeraTramModelId, GeraTramModelDefinition> 
   },
   tatra_kt4d_double: {
     id: 'tatra_kt4d_double',
-    displayName: 'ČKD Tatra KT4DMC Doppeltraktion (38.0 m, 4-Car)',
+    displayName: 'ČKD Tatra KT4DMC Doppeltraktion (38,0 m, 4-teilig)',
     shortLabel: 'KT4D×2 38m',
     realWorldNotes: 'Coupled twin Tatra KT4DMC set (2 × 19.0 m, 2.20 m wide, dual pantographs)',
     vehicleSpec: {

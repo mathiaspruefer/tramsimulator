@@ -320,7 +320,7 @@ export class TramSignalController {
       aspect: 'F1',
       distanceMeters: null,
       requestActive: false,
-      label: 'F1 FREE',
+      label: 'F1 FREI',
     };
   }
 }

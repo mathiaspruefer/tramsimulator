@@ -9,7 +9,6 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -50,7 +49,7 @@ export interface TramVisualPool {
 const RAIL_HEAD_HEIGHT_METERS = 0.3;
 
 interface DoorNodeBinding {
-  readonly node: AbstractMesh;
+  readonly node: TransformNode;
   readonly basePos: Vector3;
   readonly sideSign: 1 | -1;
   readonly slideSign: 1 | -1;
@@ -341,22 +340,51 @@ export async function createTramVisualPool(
           const leftDoors: DoorNodeBinding[] = [];
           const extraMeshes: Mesh[] = [];
 
+          const boundDoorNodes = new Set<number>();
+          const registerDoorNode = (node: TransformNode): void => {
+            if (boundDoorNodes.has(node.uniqueId)) return;
+            const lower = node.name.toLowerCase();
+            if (!lower.includes('door_leaf_')) return;
+            boundDoorNodes.add(node.uniqueId);
+
+            // Compute actual physical side in secRoot local space (immune to glTF handedness flips!)
+            secRoot.computeWorldMatrix(true);
+            node.computeWorldMatrix(true);
+            const absX = node.getAbsolutePosition().x;
+            const isPhysicalRight = absX >= 0;
+            // For flipped trailing cab sections, secRoot itself is rotated 180° around Y during animation
+            const targetList = mod.flipOrientation
+              ? isPhysicalRight
+                ? leftDoors
+                : rightDoors
+              : isPhysicalRight
+                ? rightDoors
+                : leftDoors;
+
+            // Pop strictly outward away from tram centerline (x = 0) in node's local parent space
+            const sideSign: 1 | -1 = node.position.x >= 0 ? 1 : -1;
+            // In glTF child space, _f sits at smaller Z (more negative) and _r at larger Z -> slide apart!
+            const slideSign: 1 | -1 = lower.includes('_f') ? -1 : 1;
+            targetList.push({
+              node,
+              basePos: node.position.clone(),
+              sideSign,
+              slideSign,
+            });
+          };
+
           for (const rn of inst.rootNodes) {
             rn.parent = secRoot;
-            for (const childMesh of rn.getChildMeshes(false)) {
-              const lower = childMesh.name.toLowerCase();
-              const parentLower = (childMesh.parent?.name ?? '').toLowerCase();
-              const tag = `${parentLower} ${lower}`;
-              if (tag.includes('door_leaf_right')) {
-                const targetList = mod.flipOrientation ? leftDoors : rightDoors;
-                const slideSign: 1 | -1 = tag.includes('_f') ? -1 : 1;
-                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: 1, slideSign });
-              } else if (tag.includes('door_leaf_left')) {
-                const targetList = mod.flipOrientation ? rightDoors : leftDoors;
-                const slideSign: 1 | -1 = tag.includes('_f') ? -1 : 1;
-                targetList.push({ node: childMesh, basePos: childMesh.position.clone(), sideSign: -1, slideSign });
+            for (const desc of rn.getDescendants(false)) {
+              if (
+                desc instanceof TransformNode &&
+                desc.name.toLowerCase().includes('door_leaf_') &&
+                !desc.name.toLowerCase().includes('_primitive')
+              ) {
+                registerDoorNode(desc);
               }
-
+            }
+            for (const childMesh of rn.getChildMeshes(false)) {
               if (
                 childMesh.material instanceof PBRMaterial &&
                 childMesh.material.name.includes('tram_livery_orange')
@@ -487,7 +515,7 @@ export async function createTramVisualPool(
 
       const applyDoorSlide = (doors: readonly DoorNodeBinding[], openRatio: number): void => {
         const popOut = 0.16 * Math.sin(Math.min(1, openRatio * 2.2) * (Math.PI / 2));
-        const slideZ = 0.72 * openRatio;
+        const slideZ = 0.78 * openRatio;
         for (const d of doors) {
           d.node.position.x = d.basePos.x + d.sideSign * popOut;
           d.node.position.z = d.basePos.z + d.slideSign * slideZ;

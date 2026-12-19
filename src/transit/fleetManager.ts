@@ -92,15 +92,15 @@ export interface FleetSpawnSpec {
  * Tatra KTNF8 26.6 m, and Tatra KT4DMC Doppeltraktion 38.0 m).
  */
 export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
-  { id: 'tram_101', displayName: 'Tram 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36, modelId: 'ngt8g' },
-  { id: 'tram_102', displayName: 'Tram 102', routeId: 'line1_zwoetzen_untermhaus', startSegmentFraction: 0.42, modelId: 'ngt8g' },
-  { id: 'tram_201', displayName: 'Tram 201', routeId: 'line2_zwoetzen_lusan', startSegmentFraction: 0.1, modelId: 'tatra_ktnf8' },
-  { id: 'tram_202', displayName: 'Tram 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2, modelId: 'tatra_ktnf8' },
-  { id: 'tram_301', displayName: 'Tram 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42, modelId: 'stadler_tina' },
-  { id: 'tram_302', displayName: 'Tram 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44, modelId: 'stadler_tina' },
+  { id: 'tram_101', displayName: 'Bahn 101', routeId: 'line1_untermhaus_zwoetzen', startSegmentFraction: 0.36, modelId: 'ngt8g' },
+  { id: 'tram_102', displayName: 'Bahn 102', routeId: 'line1_zwoetzen_untermhaus', startSegmentFraction: 0.42, modelId: 'ngt8g' },
+  { id: 'tram_201', displayName: 'Bahn 201', routeId: 'line2_zwoetzen_lusan', startSegmentFraction: 0.1, modelId: 'tatra_ktnf8' },
+  { id: 'tram_202', displayName: 'Bahn 202', routeId: 'line2_lusan_zwoetzen', startSegmentFraction: 0.2, modelId: 'tatra_ktnf8' },
+  { id: 'tram_301', displayName: 'Bahn 301', routeId: 'line3_bieblach_lusan', startSegmentFraction: 0.42, modelId: 'stadler_tina' },
+  { id: 'tram_302', displayName: 'Bahn 302', routeId: 'line3_lusan_bieblach', startSegmentFraction: 0.44, modelId: 'stadler_tina' },
   {
     id: 'tram_303e',
-    displayName: 'Tram 303E',
+    displayName: 'Bahn 303E',
     routeId: 'line3_bieblach_bruete',
     startSegmentFraction: 0.22,
     peakOnly: true,
@@ -108,7 +108,7 @@ export const DEFAULT_GERA_FLEET_SPECS: readonly FleetSpawnSpec[] = [
   },
   {
     id: 'tram_304e',
-    displayName: 'Tram 304E',
+    displayName: 'Bahn 304E',
     routeId: 'line3_bruete_bieblach',
     startSegmentFraction: 0.62,
     peakOnly: true,
@@ -220,7 +220,7 @@ export class FleetManager {
           aspect: 'F1',
           distanceMeters: null,
           requestActive: false,
-          label: 'F1 FREE',
+          label: 'F1 FREI',
         },
         spadWarningActive: false,
         collidedWithTramId: null,

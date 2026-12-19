@@ -27,8 +27,9 @@ export interface StationPlatformModel {
   readonly rx: number;
   /** Unit lateral Z pointing from track centerline onto platform */
   readonly rz: number;
-  /** Major interchange hubs get higher baseline commuter density */
+  /** Major interchange hubs get longer platforms (44 m vs 36 m) and higher commuter density */
   readonly isHub: boolean;
+  readonly halfLengthMeters: number;
   spawnCooldownSeconds: number;
 }
 
@@ -113,13 +114,12 @@ interface TramStopExchange {
   boardedCount: number;
 }
 
-const PLATFORM_HALF_LENGTH_METERS = 8.4;
-const PLATFORM_INNER_EDGE_LATERAL = 1.48;
-const PLATFORM_OUTER_EDGE_LATERAL = 3.35;
+const PLATFORM_INNER_EDGE_LATERAL = 1.44;
+const PLATFORM_OUTER_EDGE_LATERAL = 3.78;
 const DOOR_THRESHOLD_LATERAL = 1.24;
 const TRAM_INTERIOR_LATERAL = 0.52;
-const EXIT_CLEAR_LATERAL = 2.02;
-const STOP_MATCH_RADIUS_METERS = 16.5;
+const EXIT_CLEAR_LATERAL = 2.05;
+const STOP_MATCH_RADIUS_METERS = 22.0;
 
 const HUB_KEYWORDS = [
   'heinrichstraße',
@@ -198,6 +198,7 @@ export class StationPassengerSimulation {
         rx,
         rz,
         isHub,
+        halfLengthMeters: isHub ? 21.2 : 17.2,
         spawnCooldownSeconds: 4 + seededHash01(placed.length * 3.7 + 1.1) * 10,
       };
       placed.push(platform);
@@ -446,9 +447,9 @@ export class StationPassengerSimulation {
       const dx = pose.x - plat.originX;
       const dz = pose.z - plat.originZ;
       const along = dx * plat.fx + dz * plat.fz;
-      // Keep doorways that actually overlap the station platform (with slight tolerance)
-      if (along >= -PLATFORM_HALF_LENGTH_METERS - 2.2 && along <= PLATFORM_HALF_LENGTH_METERS + 2.2) {
-        doors.push({ alongMeters: clamp(along, -PLATFORM_HALF_LENGTH_METERS + 0.6, PLATFORM_HALF_LENGTH_METERS - 0.6) });
+      // Keep doorways that actually overlap the full station platform (36 m / 44 m)
+      if (along >= -plat.halfLengthMeters - 2.0 && along <= plat.halfLengthMeters + 2.0) {
+        doors.push({ alongMeters: clamp(along, -plat.halfLengthMeters + 0.8, plat.halfLengthMeters - 0.8) });
       }
     }
 
@@ -515,8 +516,8 @@ export class StationPassengerSimulation {
         const sideDir = p.alongMeters >= nearestDoor.alongMeters ? 1 : -1;
         p.targetAlongMeters = clamp(
           nearestDoor.alongMeters + sideDir * (1.45 + this.nextRand() * 0.65),
-          -PLATFORM_HALF_LENGTH_METERS + 0.5,
-          PLATFORM_HALF_LENGTH_METERS - 0.5,
+          -plat.halfLengthMeters + 0.6,
+          plat.halfLengthMeters - 0.6,
         );
         p.targetLateralMeters = clamp(2.45 + this.nextRand() * 0.65, 2.3, PLATFORM_OUTER_EDGE_LATERAL - 0.15);
       }
@@ -652,8 +653,9 @@ export class StationPassengerSimulation {
   }
 
   private spawnWaitingPassenger(plat: StationPlatformModel, walkInFromOutside: boolean): void {
-    const waitAlong = (this.nextRand() * 2 - 1) * (PLATFORM_HALF_LENGTH_METERS - 1.1);
-    const waitLateral = 2.25 + this.nextRand() * 0.85;
+    // Cluster commuters naturally across the central 75% of the full 36–44 m platform
+    const waitAlong = (this.nextRand() * 2 - 1) * (plat.halfLengthMeters * 0.72);
+    const waitLateral = 2.35 + this.nextRand() * 1.1;
 
     const startAlong = walkInFromOutside
       ? waitAlong + (this.nextRand() > 0.5 ? 1 : -1) * (2.5 + this.nextRand() * 3.0)
@@ -703,8 +705,8 @@ export class StationPassengerSimulation {
     const exitDir = this.nextRand() > 0.5 ? 1 : -1;
     const finalAlong = clamp(
       stepOutAlong + exitDir * (4.0 + this.nextRand() * 5.0),
-      -PLATFORM_HALF_LENGTH_METERS - 4.0,
-      PLATFORM_HALF_LENGTH_METERS + 4.0,
+      -plat.halfLengthMeters - 4.0,
+      plat.halfLengthMeters + 4.0,
     );
     const finalLateral = PLATFORM_OUTER_EDGE_LATERAL + 2.2 + this.nextRand() * 2.4;
 
@@ -749,12 +751,12 @@ export class StationPassengerSimulation {
     // Smooth platform curb step-down outside the concrete platform slab
     const onLat =
       p.lateralMeters <= PLATFORM_OUTER_EDGE_LATERAL && p.lateralMeters >= PLATFORM_INNER_EDGE_LATERAL - 0.9;
-    const onAlong = Math.abs(p.alongMeters) <= PLATFORM_HALF_LENGTH_METERS + 0.6;
+    const onAlong = Math.abs(p.alongMeters) <= plat.halfLengthMeters + 0.8;
     if (onLat && onAlong) {
       p.platformSurfaceFactor = 1;
     } else {
       const overLat = Math.max(0, p.lateralMeters - PLATFORM_OUTER_EDGE_LATERAL);
-      const overAlong = Math.max(0, Math.abs(p.alongMeters) - (PLATFORM_HALF_LENGTH_METERS + 0.6));
+      const overAlong = Math.max(0, Math.abs(p.alongMeters) - (plat.halfLengthMeters + 0.8));
       const over = Math.max(overLat, overAlong);
       p.platformSurfaceFactor = clamp(1 - over / 0.6, 0, 1);
     }

@@ -124,16 +124,37 @@ export class IsometricCameraController {
     this.emitSnapshot();
   }
 
+  /**
+   * Immediately snaps the camera directly onto the target tram and locks continuous follow,
+   * avoiding slow multi-kilometer pan lag when jumping between trams across Gera.
+   */
+  public jumpAndFollowTarget(target: Vec2Meters): void {
+    setFollowTarget(this.state, target, this.config);
+    if (this.state.followTarget) {
+      this.state.currentX = this.state.followTarget.x;
+      this.state.currentZ = this.state.followTarget.z;
+      if (this.sampleGroundY) {
+        this.currentTargetY = this.sampleGroundY(this.state.currentX, this.state.currentZ);
+      }
+      this.applyCameraTransformAndFrustum();
+    }
+    this.emitSnapshot();
+  }
+
   public focusOnPosition(xMeters: number, zMeters: number): void {
     this.state.followTarget = null;
-    this.state.targetX = Math.max(
-      this.config.bounds.minX,
-      Math.min(this.config.bounds.maxX, xMeters),
-    );
-    this.state.targetZ = Math.max(
-      this.config.bounds.minZ,
-      Math.min(this.config.bounds.maxZ, zMeters),
-    );
+    const clampedX = Math.max(this.config.bounds.minX, Math.min(this.config.bounds.maxX, xMeters));
+    const clampedZ = Math.max(this.config.bounds.minZ, Math.min(this.config.bounds.maxZ, zMeters));
+    this.state.targetX = clampedX;
+    this.state.targetZ = clampedZ;
+    if (Math.hypot(clampedX - this.state.currentX, clampedZ - this.state.currentZ) > 160) {
+      this.state.currentX = clampedX;
+      this.state.currentZ = clampedZ;
+      if (this.sampleGroundY) {
+        this.currentTargetY = this.sampleGroundY(this.state.currentX, this.state.currentZ);
+      }
+      this.applyCameraTransformAndFrustum();
+    }
     this.emitSnapshot();
   }
 

@@ -210,11 +210,33 @@ export function createTrackNetworkRenderer(
     }
   }
 
-  // 4. Stop platforms & stop sign posts (deduplicated spatially within 6 m so shared stops render cleanly)
+  // 4. Full-length German tram stop platforms (36 m regular / 44 m major hubs matching DOP20 satellite imagery!),
+  //    tactile curb safety strips, glass/steel waiting shelters, and GVB Haltestellen-Stelen
   const platformMat = new StandardMaterial('gera_stop_platform_mat', scene);
-  platformMat.diffuseColor = new Color3(0.78, 0.75, 0.69);
+  platformMat.diffuseColor = new Color3(0.74, 0.72, 0.67);
   platformMat.specularColor = new Color3(0.06, 0.06, 0.06);
   materials.push(platformMat);
+
+  const curbStripMat = new StandardMaterial('gera_stop_curb_strip_mat', scene);
+  curbStripMat.diffuseColor = new Color3(0.95, 0.93, 0.86);
+  curbStripMat.specularColor = new Color3(0.08, 0.08, 0.08);
+  lighting.registerNightEmissive({
+    material: curbStripMat,
+    dayEmissiveColor: new Color3(0.04, 0.04, 0.03),
+    nightEmissiveColor: new Color3(0.32, 0.3, 0.24),
+  });
+  materials.push(curbStripMat);
+
+  const shelterFrameMat = new StandardMaterial('gera_stop_shelter_frame_mat', scene);
+  shelterFrameMat.diffuseColor = new Color3(0.2, 0.23, 0.27);
+  shelterFrameMat.specularColor = new Color3(0.28, 0.3, 0.34);
+  materials.push(shelterFrameMat);
+
+  const shelterGlassMat = new StandardMaterial('gera_stop_shelter_glass_mat', scene);
+  shelterGlassMat.diffuseColor = new Color3(0.45, 0.62, 0.74);
+  shelterGlassMat.specularColor = new Color3(0.45, 0.55, 0.62);
+  shelterGlassMat.alpha = 0.42;
+  materials.push(shelterGlassMat);
 
   const signMat = new StandardMaterial('gera_stop_sign_mat', scene);
   signMat.diffuseColor = new Color3(0.95, 0.72, 0.16);
@@ -225,7 +247,22 @@ export function createTrackNetworkRenderer(
   });
   materials.push(signMat);
 
+  const hubKeywords = [
+    'heinrichstraße',
+    'heinrichstrasse',
+    'hauptbahnhof',
+    'arcaden',
+    'puschkinplatz',
+    'lusan',
+    'bieblach',
+    'zwötzen',
+    'zwoetzen',
+  ];
+
   const platformParts: Mesh[] = [];
+  const curbParts: Mesh[] = [];
+  const shelterFrameParts: Mesh[] = [];
+  const shelterGlassParts: Mesh[] = [];
   const signParts: Mesh[] = [];
   const placedStops: Array<{ x: number; z: number }> = [];
 
@@ -239,24 +276,77 @@ export function createTrackNetworkRenderer(
     placedStops.push({ x: stop.x, z: stop.z });
     const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
     const sideSign = stop.platformSide === 'left' ? -1 : 1;
+    const fx = Math.sin(pose.headingRad);
+    const fz = Math.cos(pose.headingRad);
     const rx = Math.cos(pose.headingRad) * sideSign;
     const rz = -Math.sin(pose.headingRad) * sideSign;
 
-    const px = pose.x + rx * 2.45;
-    const pz = pose.z + rz * 2.45;
-    const platSlope = elevationGrid.sampleSlopeAlongHeading(px, pz, pose.headingRad, 8.0);
-    const plat = CreateBox(`stop_plat_${stop.id}`, { width: 2.0, height: 0.44, depth: 18.0 }, scene);
+    const lowerName = stop.name.toLowerCase();
+    const isHub = hubKeywords.some((kw) => lowerName.includes(kw));
+    const isHeinrichCanopy =
+      lowerName.includes('heinrichstraße') || lowerName.includes('heinrichstrasse');
+    // Match real GVB Gera platforms visible in DOP20 aerial imagery (44 m hubs, 36 m standard stops!)
+    const platformLength = isHub ? 44.0 : 36.0;
+    const platformWidth = 2.4;
+
+    const px = pose.x + rx * 2.62;
+    const pz = pose.z + rz * 2.62;
+    const platSlope = elevationGrid.sampleSlopeAlongHeading(px, pz, pose.headingRad, platformLength * 0.42);
+    const plat = CreateBox(
+      `stop_plat_${stop.id}`,
+      { width: platformWidth, height: 0.44, depth: platformLength },
+      scene,
+    );
     plat.position.set(px, platSlope.localYMeters + 0.3, pz);
     plat.rotation.set(-platSlope.pitchRad, pose.headingRad, 0);
     platformParts.push(plat);
 
-    const sx = pose.x + rx * 3.1;
-    const sz = pose.z + rz * 3.1;
+    // Tactile white-yellow safety boarding curb strip along track side
+    const cx = pose.x + rx * 1.56;
+    const cz = pose.z + rz * 1.56;
+    const curb = CreateBox(
+      `stop_curb_${stop.id}`,
+      { width: 0.24, height: 0.04, depth: platformLength - 0.6 },
+      scene,
+    );
+    curb.position.set(cx, platSlope.localYMeters + 0.53, cz);
+    curb.rotation.set(-platSlope.pitchRad, pose.headingRad, 0);
+    curbParts.push(curb);
+
+    // GVB Haltestellen-Stele (stop totem pole) near leading third of platform
+    const signOffsetAlong = platformLength * 0.32;
+    const sx = pose.x + fx * signOffsetAlong + rx * 3.35;
+    const sz = pose.z + fz * signOffsetAlong + rz * 3.35;
     const signY = elevationGrid.sampleLocalY(sx, sz);
-    const sign = CreateBox(`stop_sign_${stop.id}`, { width: 0.45, height: 2.8, depth: 0.45 }, scene);
-    sign.position.set(sx, signY + 1.65, sz);
+    const sign = CreateBox(`stop_sign_${stop.id}`, { width: 0.42, height: 3.0, depth: 0.42 }, scene);
+    sign.position.set(sx, signY + 1.82, sz);
     sign.rotation.y = pose.headingRad;
     signParts.push(sign);
+
+    // Modern German glass/steel waiting shelter (skip directly under Heinrichstraße's hero canopies)
+    if (!isHeinrichCanopy) {
+      const shAlong = -platformLength * 0.08;
+      const shx = pose.x + fx * shAlong + rx * 3.15;
+      const shz = pose.z + fz * shAlong + rz * 3.15;
+      const shY = elevationGrid.sampleLocalY(shx, shz) + 0.52;
+
+      const roof = CreateBox(`stop_sh_roof_${stop.id}`, { width: 1.55, height: 0.1, depth: 5.4 }, scene);
+      roof.position.set(shx - rx * 0.25, shY + 2.48, shz - rz * 0.25);
+      roof.rotation.y = pose.headingRad;
+      shelterFrameParts.push(roof);
+
+      for (const py of [-2.4, 0, 2.4]) {
+        const post = CreateBox(`stop_sh_p_${stop.id}_${py}`, { width: 0.1, height: 2.45, depth: 0.1 }, scene);
+        post.position.set(shx + fx * py + rx * 0.38, shY + 1.24, shz + fz * py + rz * 0.38);
+        post.rotation.y = pose.headingRad;
+        shelterFrameParts.push(post);
+      }
+
+      const backGlass = CreateBox(`stop_sh_g_${stop.id}`, { width: 0.06, height: 2.1, depth: 4.9 }, scene);
+      backGlass.position.set(shx + rx * 0.38, shY + 1.22, shz + rz * 0.38);
+      backGlass.rotation.y = pose.headingRad;
+      shelterGlassParts.push(backGlass);
+    }
   }
 
   const mergedPlatforms = Mesh.MergeMeshes(platformParts, true, true, undefined, false, false);
@@ -266,6 +356,30 @@ export function createTrackNetworkRenderer(
     mergedPlatforms.receiveShadows = true;
     mergedPlatforms.freezeWorldMatrix();
     meshes.push(mergedPlatforms);
+  }
+
+  const mergedCurbs = Mesh.MergeMeshes(curbParts, true, true, undefined, false, false);
+  if (mergedCurbs) {
+    mergedCurbs.name = 'gera_stop_curbs_batch';
+    mergedCurbs.material = curbStripMat;
+    mergedCurbs.freezeWorldMatrix();
+    meshes.push(mergedCurbs);
+  }
+
+  const mergedShelterFrames = Mesh.MergeMeshes(shelterFrameParts, true, true, undefined, false, false);
+  if (mergedShelterFrames) {
+    mergedShelterFrames.name = 'gera_stop_shelter_frames_batch';
+    mergedShelterFrames.material = shelterFrameMat;
+    mergedShelterFrames.freezeWorldMatrix();
+    meshes.push(mergedShelterFrames);
+  }
+
+  const mergedShelterGlass = Mesh.MergeMeshes(shelterGlassParts, true, true, undefined, false, false);
+  if (mergedShelterGlass) {
+    mergedShelterGlass.name = 'gera_stop_shelter_glass_batch';
+    mergedShelterGlass.material = shelterGlassMat;
+    mergedShelterGlass.freezeWorldMatrix();
+    meshes.push(mergedShelterGlass);
   }
 
   const mergedSigns = Mesh.MergeMeshes(signParts, true, true, undefined, false, false);

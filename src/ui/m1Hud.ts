@@ -110,20 +110,46 @@ export interface M1HudCallbacks {
 function formatSignalLabel(signal: TramSignalState): string {
   switch (signal) {
     case 'clear':
-      return 'CLEAR';
+      return 'FREI';
     case 'stop_approaching':
-      return 'APPROACHING STOP';
+      return 'HALTESTELLE VORAUS';
     case 'signal_red':
-      return 'RED SIGNAL (BLOCK)';
+      return 'HALT (BLOCK BELEGT)';
     case 'door_interlock':
-      return 'DOOR INTERLOCK';
+      return 'TÜRSPERRE';
     case 'emergency_brake':
-      return 'EMERGENCY BRAKE';
+      return 'NOTBREMSUNG';
     case 'collision':
-      return 'COLLISION!';
+      return 'KOLLISION!';
     case 'terminus_stop':
-      return 'TERMINUS';
+      return 'ENDHALTESTELLE';
   }
+}
+
+function formatDoorStateGerman(doorState: TramDoorState): string {
+  switch (doorState) {
+    case 'closed':
+      return 'GESCHLOSSEN';
+    case 'opening':
+      return 'ÖFFNET';
+    case 'open':
+      return 'OFFEN';
+    case 'closing':
+      return 'SCHLIESST';
+  }
+}
+
+function formatDoorSideGerman(side: 'right' | 'left' | 'both' | null): string {
+  if (side === 'right') return ' (R)';
+  if (side === 'left') return ' (L)';
+  if (side === 'both') return ' (L+R)';
+  return '';
+}
+
+function formatServiceDayGerman(dayType: ServiceDayType): string {
+  if (dayType === 'saturday') return 'Samstag';
+  if (dayType === 'sunday') return 'Sonntag';
+  return 'Werktag';
 }
 
 function describeSvgArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
@@ -138,10 +164,10 @@ function describeSvgArc(cx: number, cy: number, r: number, startDeg: number, end
 
 function formatDelayLabel(delaySeconds: number): string {
   if (Math.abs(delaySeconds) < 10) {
-    return 'On time';
+    return 'Pünktlich';
   }
   const sign = delaySeconds > 0 ? '+' : '-';
-  return `${sign}${Math.abs(delaySeconds)}s`;
+  return `${sign}${Math.abs(delaySeconds)} s`;
 }
 
 export class M1Hud {
@@ -228,7 +254,10 @@ export class M1Hud {
   private readonly callbacks: M1HudCallbacks;
   private readonly cleanupFns: Array<() => void> = [];
   private lastStopsSignature = '';
-  private lastFleetSignature = '';
+  private readonly fleetRowEls = new Map<
+    string,
+    { btn: HTMLButtonElement; badge: HTMLSpanElement; text: HTMLSpanElement }
+  >();
 
   public constructor(callbacks: M1HudCallbacks) {
     this.callbacks = callbacks;
@@ -422,7 +451,7 @@ export class M1Hud {
       this.hudTopDetailsEl.hidden = !nextExpanded;
       this.hudTopEl.classList.toggle('is-collapsed', !nextExpanded);
       this.toggleAppInfoBtn.setAttribute('aria-expanded', String(nextExpanded));
-      this.toggleAppInfoBtn.textContent = nextExpanded ? '▴ Hide' : '▾ Info';
+      this.toggleAppInfoBtn.textContent = nextExpanded ? '▴ Ausblenden' : '▾ Info';
     });
     this.bindClick(document.getElementById('btn-open-timetable'), () => this.openTimetableModal());
     this.bindClick(document.getElementById('btn-close-timetable'), () => this.closeModals());
@@ -582,7 +611,7 @@ export class M1Hud {
 
   public setGroundLayerStatus(message: string, attributionSuffix: string): void {
     if (this.gmapsStatusEl) {
-      this.gmapsStatusEl.textContent = `Ground layer: ${message}`;
+      this.gmapsStatusEl.textContent = `Bodenebene: ${message}`;
     }
     if (this.attributionEl && this.baseAttributionText) {
       this.attributionEl.textContent = attributionSuffix
@@ -606,7 +635,7 @@ export class M1Hud {
     totalTiles: number,
     districts: readonly GeraDistrictPin[],
   ): void {
-    this.baseAttributionText = `${attribution} • ${totalBuildings.toLocaleString()} buildings • ${totalRoads.toLocaleString()} roads • ${totalTiles} tiles (500 m)`;
+    this.baseAttributionText = `${attribution} • ${totalBuildings.toLocaleString('de-DE')} Gebäude • ${totalRoads.toLocaleString('de-DE')} Straßen • ${totalTiles} Kacheln (500 m)`;
     if (this.attributionEl) {
       this.attributionEl.textContent = this.baseAttributionText;
     }
@@ -618,7 +647,7 @@ export class M1Hud {
         btn.type = 'button';
         btn.className = 'hud-btn hud-landmark-btn';
         btn.textContent = district.name;
-        btn.title = `Jump camera to ${district.name} (X ${district.x} m, Z ${district.z} m)`;
+        btn.title = `Kamera zu ${district.name} springen (X ${district.x} m, Z ${district.z} m)`;
         const handler = (): void => {
           this.callbacks.onFocusDistrict(district);
         };
@@ -639,14 +668,14 @@ export class M1Hud {
     if (this.simClockEl) {
       const ts = status.tileStats;
       const peakBadge = isPeakReinforcementWindow(status.simTimeOfDaySeconds, status.serviceDayType)
-        ? 'Peak 3E ON'
-        : 'Off-Peak';
+        ? 'HVZ 3E AKTIV'
+        : 'Normaltakt';
       this.simClockEl.textContent =
-        `Sim ${status.simTimeFormatted} (${status.simSpeed}× • ${peakBadge}) • ` +
-        `Active Trams: ${status.activeTramsCount}/${status.fleet.length} (${status.visibleTramsCount} vis) • ` +
-        `Elev: ${status.cameraGroundElevationNhn.toFixed(1)} m NHN • ` +
-        `Tiles: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (${ts.loadedLod2MeshCount} LoD2-3D • ${ts.loadedOrthoCount} DOP20 • disp ${ts.totalDisposedCount}) • ` +
-        `Cars: ${status.activeTrafficCars}`;
+        `Zeit ${status.simTimeFormatted} (${status.simSpeed}× • ${peakBadge}) • ` +
+        `Aktive Bahnen: ${status.activeTramsCount}/${status.fleet.length} (${status.visibleTramsCount} sichtb.) • ` +
+        `Höhe: ${status.cameraGroundElevationNhn.toFixed(1)} m NHN • ` +
+        `Kacheln: ${ts.loadedLod3Count} LOD3 / ${ts.loadedLod2Count} LOD2 (${ts.loadedLod2MeshCount} LoD2-3D • ${ts.loadedOrthoCount} DOP20) • ` +
+        `Pkw: ${status.activeTrafficCars}`;
     }
 
     this.tabNetworkBtn?.classList.toggle('is-active', !isDriver);
@@ -675,19 +704,20 @@ export class M1Hud {
       const demand = getPassengerDemandMultiplier(status.simTimeOfDaySeconds, status.serviceDayType);
       const peakActive = isPeakReinforcementWindow(status.simTimeOfDaySeconds, status.serviceDayType);
       if (this.demandReadoutEl) {
-        this.demandReadoutEl.textContent = `Demand: ${demand.toFixed(2)}× (${status.serviceDayType} • Peak 3E: ${peakActive ? 'ACTIVE' : 'Standby'})`;
+        this.demandReadoutEl.textContent = `Nachfrage: ${demand.toFixed(2)}× (${formatServiceDayGerman(status.serviceDayType)} • HVZ 3E: ${peakActive ? 'AKTIV' : 'Bereitschaft'})`;
       }
       this.timetableBodyEl.innerHTML = '';
       for (const item of status.fleet) {
         const tr = document.createElement('tr');
         if (!item.inService) tr.classList.add('is-standby-row');
         const linePillText = item.isPeakReinforcement ? `L${item.lineNumber}E` : `L${item.lineNumber}`;
-        const statusCell = item.inService ? item.nextStopName : 'Standby (Weekday Peak Only)';
+        const statusCell = item.inService ? item.nextStopName : 'Bereitschaft (nur Werktag-HVZ)';
         const delayCell = item.inService ? formatDelayLabel(item.delaySeconds) : '—';
+        const routeLabelDe = item.routeName.replace(/^Line\s+/i, 'Linie ');
         tr.innerHTML =
           `<td><span class="line-pill" style="background:${item.lineColor}">${linePillText}</span></td>` +
           `<td>${item.displayName}</td>` +
-          `<td>${item.routeName}</td>` +
+          `<td>${routeLabelDe}</td>` +
           `<td>${statusCell}</td>` +
           `<td>${item.inService ? formatTimeOfDay(item.plannedArrivalSeconds).slice(0, 5) : '—'}</td>` +
           `<td>${delayCell}</td>` +
@@ -696,7 +726,7 @@ export class M1Hud {
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'hud-btn';
-        jumpBtn.textContent = item.inService ? 'Follow' : 'Inspect';
+        jumpBtn.textContent = item.inService ? 'Folgen' : 'Ansehen';
         jumpBtn.addEventListener('click', () => {
           this.callbacks.onSelectTram(item.id);
           this.closeModals();
@@ -707,53 +737,59 @@ export class M1Hud {
       }
     }
 
-    const fleetSig =
-      `${status.selectedTramId}|` +
-      status.fleet
-        .map(
-          (f) =>
-            `${f.id}:${f.modelId}:${f.inService ? '1' : '0'}:${Math.round(f.speedKmh)}:${f.nextStopName}:${f.isManual ? 'M' : 'A'}:${f.isBlocked ? 'R' : 'G'}`,
-        )
-        .join('|');
-    if (this.netFleetListEl && fleetSig !== this.lastFleetSignature) {
-      this.lastFleetSignature = fleetSig;
-      this.netFleetListEl.innerHTML = '';
+    // Persistent fleet row buttons (NEVER recreate innerHTML on speed changes so clicks never drop!)
+    if (this.netFleetListEl) {
+      const needRebuild =
+        this.fleetRowEls.size !== status.fleet.length ||
+        status.fleet.some((f) => !this.fleetRowEls.has(f.id));
+      if (needRebuild) {
+        this.netFleetListEl.innerHTML = '';
+        this.fleetRowEls.clear();
+        for (const item of status.fleet) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'fleet-row-btn';
+
+          const badge = document.createElement('span');
+          badge.className = 'line-pill';
+          badge.style.backgroundColor = item.lineColor;
+          badge.textContent = item.isPeakReinforcement ? `L${item.lineNumber}E` : `L${item.lineNumber}`;
+
+          const text = document.createElement('span');
+          text.className = 'fleet-row-text';
+
+          btn.appendChild(badge);
+          btn.appendChild(text);
+          const tramId = item.id;
+          btn.addEventListener('click', () => this.callbacks.onSelectTram(tramId));
+          this.netFleetListEl.appendChild(btn);
+          this.fleetRowEls.set(tramId, { btn, badge, text });
+        }
+      }
+
       for (const item of status.fleet) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'fleet-row-btn';
-        if (item.id === status.selectedTramId) btn.classList.add('is-selected');
-        if (item.isBlocked) btn.classList.add('is-blocked');
-        if (!item.inService) btn.classList.add('is-standby');
-
-        const badge = document.createElement('span');
-        badge.className = 'line-pill';
-        badge.style.backgroundColor = item.lineColor;
-        badge.textContent = item.isPeakReinforcement ? `L${item.lineNumber}E` : `L${item.lineNumber}`;
-
-        const text = document.createElement('span');
-        text.className = 'fleet-row-text';
+        const row = this.fleetRowEls.get(item.id);
+        if (!row) continue;
+        row.btn.classList.toggle('is-selected', item.id === status.selectedTramId);
+        row.btn.classList.toggle('is-blocked', item.isBlocked);
+        row.btn.classList.toggle('is-standby', !item.inService);
         const modeTag = !item.inService
-          ? 'STANDBY'
+          ? 'BEREIT'
           : item.isManual
-            ? 'MANUAL'
+            ? 'MANUELL'
             : item.isBlocked
-              ? 'RED'
+              ? 'HALT'
               : 'AUTO';
         const modelShort = getTramModelDefinition(item.modelId).shortLabel;
-        text.textContent = item.inService
+        row.text.textContent = item.inService
           ? `${item.displayName} (${modelShort}) [${modeTag}] • ${item.speedKmh.toFixed(0)} km/h → ${item.nextStopName}`
-          : `${item.displayName} (${modelShort}) [PEAK STANDBY] • Lusan/Brüte`;
-
-        btn.appendChild(badge);
-        btn.appendChild(text);
-        btn.addEventListener('click', () => this.callbacks.onSelectTram(item.id));
-        this.netFleetListEl.appendChild(btn);
+          : `${item.displayName} (${modelShort}) [HVZ-BEREITSCHAFT] • Lusan/Brüte`;
       }
     }
 
     if (this.netRouteHeadingEl) {
-      this.netRouteHeadingEl.textContent = `${status.trip.routeName} (${status.trip.stops.length} stops)`;
+      const routeLabelDe = status.trip.routeName.replace(/^Line\s+/i, 'Linie ');
+      this.netRouteHeadingEl.textContent = `${routeLabelDe} (${status.trip.stops.length} Halte)`;
     }
 
     const stopSignature = `${status.selectedTramId}:${status.trip.nextStopIndex}:${status.trip.stops.map((s) => (s.served ? '1' : '0')).join('')}`;
@@ -774,8 +810,8 @@ export class M1Hud {
 
         const marker = stop.served ? '✓' : idx === status.trip.nextStopIndex ? '▶' : '•';
         const sched = formatTimeOfDay(stop.plannedArrivalSeconds).slice(0, 5);
-        btn.textContent = `${marker} ${stop.name}  [${sched} proto]`;
-        btn.title = `Focus camera on ${stop.name}`;
+        btn.textContent = `${marker} ${stop.name}  [${sched} Plan]`;
+        btn.title = `Kamera auf ${stop.name} zentrieren`;
         btn.addEventListener('click', () => this.callbacks.onFocusStop(stop.x, stop.z));
         this.netStopListEl.appendChild(btn);
       }
@@ -816,7 +852,7 @@ export class M1Hud {
         this.drvLeverFillEl.style.height = `${hPct.toFixed(1)}%`;
         this.drvLeverFillEl.style.backgroundColor = status.emergencyBrakeActive ? '#ff3b2f' : '#e87846';
         this.drvLeverReadoutEl.textContent = status.emergencyBrakeActive
-          ? 'E-BRK'
+          ? 'NOTBRM'
           : `${Math.round(effectiveLever * 100)}%`;
       } else {
         this.drvLeverFillEl.style.top = '50%';
@@ -842,9 +878,9 @@ export class M1Hud {
     );
     if (this.drvSignalEl) {
       this.drvSignalEl.textContent = isColliding
-        ? 'COLLISION!'
+        ? 'KOLLISION!'
         : status.spadWarningActive
-          ? 'F0 SPAD!'
+          ? 'F0 ZWANGSBRM!'
           : status.aheadSignal.signalId
             ? status.aheadSignal.label
             : formatSignalLabel(status.signalState);
@@ -852,38 +888,38 @@ export class M1Hud {
     }
     if (this.drvBostrabDistEl) {
       this.drvBostrabDistEl.textContent = isColliding
-        ? (status.collidedWithDisplayName ?? 'BLOCKED')
+        ? (status.collidedWithDisplayName ?? 'BLOCKIERT')
         : status.aheadSignal.distanceMeters !== null
           ? `${Math.round(status.aheadSignal.distanceMeters)} m`
-          : 'FREE';
+          : 'FREI';
     }
     this.drvBostrabReqEl?.classList.toggle('is-lit', status.aheadSignal.requestActive);
 
     if (this.drvNextStopEl) {
       const atText = status.trip.isAtPlatform
-        ? `PLATFORM: ${status.trip.atStopName}`
+        ? `BAHNSTEIG: ${status.trip.atStopName}`
         : `${status.trip.nextStopName} (${Math.round(status.trip.distanceToNextStopMeters)} m)`;
       this.drvNextStopEl.textContent = atText;
     }
     if (this.drvDoorsEl) {
-      const side = status.activeDoorSide ? ` (${status.activeDoorSide[0]!.toUpperCase()})` : '';
+      const side = formatDoorSideGerman(status.activeDoorSide);
       const phaseTag =
         status.doorState === 'open'
           ? status.boardingPhase === 'alighting'
-            ? ' • EXITING'
+            ? ' • AUSSTIEG'
             : status.boardingPhase === 'boarding'
-              ? ' • BOARDING'
+              ? ' • EINSTIEG'
               : status.boardingPhase === 'complete'
-                ? ' • READY'
+                ? ' • BEREIT'
                 : ''
           : '';
-      this.drvDoorsEl.textContent = `${status.doorState.toUpperCase()}${side}${phaseTag}`;
+      this.drvDoorsEl.textContent = `${formatDoorStateGerman(status.doorState)}${side}${phaseTag}`;
     }
     if (this.drvPassengersEl) {
       this.drvPassengersEl.textContent = `${status.passengerCount} / ${status.passengerCapacity}`;
     }
     if (this.drvDelayEl) this.drvDelayEl.textContent = formatDelayLabel(status.trip.delaySeconds);
-    if (this.drvDirEl) this.drvDirEl.textContent = status.direction === 'forward' ? 'FWD' : 'REV';
+    if (this.drvDirEl) this.drvDirEl.textContent = status.direction === 'forward' ? 'VOR' : 'RÜCK';
     if (this.drvElevationEl) {
       this.drvElevationEl.textContent = `${status.elevationMetersNhn.toFixed(1)} m`;
     }
@@ -914,16 +950,16 @@ export class M1Hud {
     this.drvEBrakeBtn?.classList.toggle('is-danger-active', status.emergencyBrakeActive);
     this.drvDoorsBtn?.classList.toggle('is-active', status.doorState !== 'closed');
     if (this.drvDoorsBtn) {
-      this.drvDoorsBtn.textContent = status.doorState === 'closed' ? 'Open Doors (O)' : 'Close Doors (O)';
+      this.drvDoorsBtn.textContent = status.doorState === 'closed' ? 'Türen öffnen (O)' : 'Türen schließen (O)';
     }
     if (this.drvDirBtn) {
-      this.drvDirBtn.textContent = `Dir: ${status.direction === 'forward' ? 'FWD' : 'REV'} (V)`;
+      this.drvDirBtn.textContent = `Richtung: ${status.direction === 'forward' ? 'VOR' : 'RÜCK'} (V)`;
     }
 
     if (this.followTramBtn) {
       this.followTramBtn.classList.toggle('is-active', status.isFollowingTram);
       this.followTramBtn.setAttribute('aria-pressed', String(status.isFollowingTram));
-      this.followTramBtn.textContent = status.isFollowingTram ? 'Follow (F)' : 'Free Cam (F)';
+      this.followTramBtn.textContent = status.isFollowingTram ? 'Folgen (F)' : 'Freie Kamera (F)';
     }
 
     for (const [speed, btn] of this.speedButtons.entries()) {
@@ -936,7 +972,7 @@ export class M1Hud {
   public updateCamera(snapshot: CameraSnapshot): void {
     if (this.orientationEl) this.orientationEl.textContent = `${snapshot.orientationDeg}°`;
     if (this.coordsEl) {
-      this.coordsEl.textContent = `Target: X ${snapshot.targetX.toFixed(1)} m • Z ${snapshot.targetZ.toFixed(1)} m`;
+      this.coordsEl.textContent = `Ziel: X ${snapshot.targetX.toFixed(1)} m • Z ${snapshot.targetZ.toFixed(1)} m`;
     }
     this.zoomButtons.forEach((btn, idx) => {
       const isActive = idx === snapshot.zoomIndex;
@@ -948,7 +984,7 @@ export class M1Hud {
   public updateLighting(mode: LightingMode): void {
     if (!this.lightingBtn) return;
     const isNight = mode === 'night';
-    this.lightingBtn.textContent = isNight ? 'Night (N)' : 'Day (N)';
+    this.lightingBtn.textContent = isNight ? 'Nacht (N)' : 'Tag (N)';
     this.lightingBtn.classList.toggle('is-active', isNight);
     this.lightingBtn.setAttribute('aria-pressed', String(isNight));
   }
@@ -958,7 +994,7 @@ export class M1Hud {
     this.telemetryEl.textContent =
       `${backend.toUpperCase()} (GL ${metrics.webGLVersion}) • ` +
       `${metrics.fps} FPS (${metrics.frameTimeMs.toFixed(1)} ms) • ` +
-      `Draws: ${metrics.drawCalls} • Verts: ${metrics.activeVertices.toLocaleString()} • ` +
+      `Aufrufe: ${metrics.drawCalls} • Eckpunkte: ${metrics.activeVertices.toLocaleString('de-DE')} • ` +
       `${metrics.viewportWidthPx}×${metrics.viewportHeightPx}`;
   }
 

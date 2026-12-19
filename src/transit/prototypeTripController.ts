@@ -304,7 +304,7 @@ export function getTripStatusSnapshot(
   return {
     lineNumber: trip.lineNumber,
     routeName: trip.routeName,
-    nextStopName: nextStop?.name ?? 'Terminus',
+    nextStopName: nextStop?.name ?? 'Endhaltestelle',
     distanceToNextStopMeters: Math.max(0, distToNext),
     dwellPhase: trip.dwellPhase,
     delaySeconds: trip.currentDelaySeconds,
