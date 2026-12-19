@@ -259,6 +259,7 @@ export class M1Hud {
   private readonly gmapsKeyInputEl: HTMLInputElement | null;
   private readonly gmapsStatusEl: HTMLElement | null;
   private baseAttributionText = '';
+  private google3dErrorResetTimer: number | null = null;
 
   private readonly zoomButtons: readonly HTMLButtonElement[];
   private readonly speedButtons: ReadonlyMap<SimulationSpeedMultiplier, HTMLButtonElement>;
@@ -516,13 +517,27 @@ export class M1Hud {
       this.cleanupFns.push(() => this.groundModeSelectEl?.removeEventListener('change', h));
     }
     if (this.gmapsKeyInputEl) {
-      const h = (): void => {
+      let inputTimer: number | null = null;
+      const saveKey = (): void => {
+        if (inputTimer !== null) {
+          window.clearTimeout(inputTimer);
+          inputTimer = null;
+        }
         callbacks.onChangeSettings({
           googleMapsApiKeyOverride: this.gmapsKeyInputEl!.value.trim(),
         });
       };
-      this.gmapsKeyInputEl.addEventListener('change', h);
-      this.cleanupFns.push(() => this.gmapsKeyInputEl?.removeEventListener('change', h));
+      const onInput = (): void => {
+        if (inputTimer !== null) window.clearTimeout(inputTimer);
+        inputTimer = window.setTimeout(saveKey, 350);
+      };
+      this.gmapsKeyInputEl.addEventListener('change', saveKey);
+      this.gmapsKeyInputEl.addEventListener('input', onInput);
+      this.cleanupFns.push(() => {
+        if (inputTimer !== null) window.clearTimeout(inputTimer);
+        this.gmapsKeyInputEl?.removeEventListener('change', saveKey);
+        this.gmapsKeyInputEl?.removeEventListener('input', onInput);
+      });
     }
 
     const calEntries: Array<[ServiceDayType, string]> = [
@@ -626,6 +641,10 @@ export class M1Hud {
     if (this.gmapsKeyInputEl) {
       this.gmapsKeyInputEl.value = settings.googleMapsApiKeyOverride;
     }
+  }
+
+  public getGoogleMapsKeyInputValue(): string {
+    return this.gmapsKeyInputEl?.value.trim() ?? '';
   }
 
   public setGroundLayerStatus(message: string, attributionSuffix: string): void {
@@ -1009,22 +1028,46 @@ export class M1Hud {
   }
 
   public updateGoogle3dStatus(status: Google3dPatchStatus): void {
+    if (this.google3dErrorResetTimer !== null) {
+      window.clearTimeout(this.google3dErrorResetTimer);
+      this.google3dErrorResetTimer = null;
+    }
     if (this.google3dBtn) {
+      const hasError = !status.active && Boolean(status.error);
       this.google3dBtn.classList.toggle('is-active', status.active);
+      this.google3dBtn.classList.toggle('is-danger-active', hasError);
       this.google3dBtn.setAttribute('aria-pressed', String(status.active));
-      this.google3dBtn.textContent = status.loading
-        ? `Google 3D (${status.loadedTileCount})...`
-        : status.active
-          ? 'Google 3D: AN (P)'
-          : 'Google 3D (P)';
+      this.google3dBtn.title = status.error
+        ? `Google 3D Fehler: ${status.error}`
+        : 'Google Photorealistic 3D Tiles ein-/ausschalten — nutzt API-Schlüssel aus Einstellungen (P)';
+      if (hasError) {
+        this.google3dBtn.textContent = 'Google 3D: Fehler';
+        this.google3dErrorResetTimer = window.setTimeout(() => {
+          this.google3dErrorResetTimer = null;
+          if (this.google3dBtn && !this.google3dBtn.classList.contains('is-active')) {
+            this.google3dBtn.classList.remove('is-danger-active');
+            this.google3dBtn.textContent = 'Google 3D (P)';
+          }
+        }, 4500);
+      } else {
+        this.google3dBtn.textContent = status.loading
+          ? status.loadedTileCount > 0
+            ? `Google 3D (${status.loadedTileCount})...`
+            : 'Google 3D lädt...'
+          : status.active
+            ? 'Google 3D: AN (P)'
+            : 'Google 3D (P)';
+      }
     }
     if (this.attributionEl && this.baseAttributionText) {
       this.attributionEl.textContent = status.active
         ? `${this.baseAttributionText} • Google 3D Tiles (${status.attribution})`
         : this.baseAttributionText;
     }
-    if (status.active && this.gmapsStatusEl) {
-      this.gmapsStatusEl.textContent = `Google 3D Tiles: ${status.message}`;
+    if (this.gmapsStatusEl && (status.active || status.error)) {
+      this.gmapsStatusEl.textContent = status.error
+        ? `Google 3D Tiles Fehler: ${status.error}`
+        : `Google 3D Tiles: ${status.message}`;
     }
   }
 
@@ -1059,6 +1102,10 @@ export class M1Hud {
   }
 
   public dispose(): void {
+    if (this.google3dErrorResetTimer !== null) {
+      window.clearTimeout(this.google3dErrorResetTimer);
+      this.google3dErrorResetTimer = null;
+    }
     for (const cleanup of this.cleanupFns) {
       cleanup();
     }

@@ -169,9 +169,13 @@ async function bootstrapApp(): Promise<void> {
     tileStreamer?.refreshSatelliteOverlays();
   });
 
+  const getEnvGoogleMapsKey = (): string =>
+    (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+
   const getEffectiveGoogleMapsKey = (): string =>
     userSettings.googleMapsApiKeyOverride.trim() ||
-    (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+    (hud?.getGoogleMapsKeyInputValue() ?? '').trim() ||
+    getEnvGoogleMapsKey();
 
   const applyGroundImageryMode = (): void => {
     tileStreamer?.setGroundImageryMode(userSettings.groundImageryMode);
@@ -269,7 +273,8 @@ async function bootstrapApp(): Promise<void> {
         tileStreamer?.setSuppressedTileKeys([]);
         const lusanMeta = lusan3dRegion.isEnabled() ? lusan3dRegion.getMeta() : null;
         environmentRig.setExcludedTreeBounds(lusanMeta?.bounds ?? null);
-        if (status.message.startsWith('Google 3D Fehler') || status.message.startsWith('Bitte Google')) {
+        if (status.error) {
+          console.warn('[Google3D]', status.error);
           hud?.showToast(status.message);
         }
       }
@@ -457,11 +462,17 @@ async function bootstrapApp(): Promise<void> {
     if (next) {
       const lead = sel.articulatedPose.modulePoses[0] ?? sel.lastPose;
       tileStreamer?.updateAroundCamera(lead.x, lead.z, true, lead.headingRad);
+      if (google3dPatch.isActive()) {
+        google3dPatch.updateFocus(lead.x, lead.z, true, true);
+      }
       hud?.showToast('Führerstand aktiv — Maus ziehen zum Umschauen, Doppelklick/R zum Zentrieren, C für Außenansicht');
     } else {
       followTramEnabled = true;
       cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
       tileStreamer?.updateAroundCamera(sel.lastPose.x, sel.lastPose.z, true, null);
+      if (google3dPatch.isActive()) {
+        google3dPatch.updateFocus(sel.lastPose.x, sel.lastPose.z, false, true);
+      }
       hud?.showToast('Außenansicht aktiv');
     }
     pushTramHud();
@@ -486,6 +497,7 @@ async function bootstrapApp(): Promise<void> {
       return;
     }
     const apiKey = getEffectiveGoogleMapsKey();
+    const envKey = getEnvGoogleMapsKey();
     if (!apiKey) {
       hud?.openSettingsModal();
       hud?.showToast('Bitte zuerst den Google-Maps-API-Schlüssel in den Einstellungen eintragen.');
@@ -499,7 +511,7 @@ async function bootstrapApp(): Promise<void> {
     const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
     const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
     hud?.showToast('Aktiviere Google 3D-Kacheln...');
-    google3dPatch.setActive(true, apiKey, fx, fz, firstPersonActive);
+    google3dPatch.setActive(true, apiKey, fx, fz, firstPersonActive, envKey);
   };
 
   const toggleDriverLights = (): void => {
@@ -781,7 +793,14 @@ async function bootstrapApp(): Promise<void> {
           const sel = fleet.getSelectedUnit();
           const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
           const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
-          google3dPatch.setActive(true, getEffectiveGoogleMapsKey(), fx, fz, firstPersonActive);
+          google3dPatch.setActive(
+            true,
+            getEffectiveGoogleMapsKey(),
+            fx,
+            fz,
+            firstPersonActive,
+            getEnvGoogleMapsKey(),
+          );
         }
       }
       void saveStore.saveSettings(userSettings);

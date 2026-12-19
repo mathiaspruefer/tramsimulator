@@ -67,6 +67,7 @@ export interface Google3dPatchStatus {
   readonly loadedTileCount: number;
   readonly totalTileCount: number;
   readonly message: string;
+  readonly error: string | null;
   readonly attribution: string;
   readonly coveredTileKeys: readonly string[];
   readonly coveredBounds: Google3dCoverageBounds | null;
@@ -200,9 +201,11 @@ export class GooglePhotorealistic3dPatch {
   private active = false;
   private loading = false;
   private activeApiKey = '';
+  private fallbackApiKey = '';
   private sessionToken = '';
   private totalTargetCount = 0;
   private statusMessage = 'Google 3D: AUS';
+  private lastError: string | null = null;
   private attribution = '© Google';
   private nightBlend = 0;
   private loadRunId = 0;
@@ -296,6 +299,7 @@ export class GooglePhotorealistic3dPatch {
       loadedTileCount: this.loadedByUri.size,
       totalTileCount: this.totalTargetCount,
       message: this.statusMessage,
+      error: this.lastError,
       attribution: this.attribution,
       coveredTileKeys: this.coveredTileKeys,
       coveredBounds: this.coveredBounds,
@@ -308,8 +312,10 @@ export class GooglePhotorealistic3dPatch {
     focusX: number,
     focusZ: number,
     isFirstPerson: boolean,
+    fallbackApiKey = '',
   ): void {
     this.active = enabled;
+    this.lastError = null;
     if (!enabled) {
       this.loadRunId++;
       this.rootNode.setEnabled(false);
@@ -321,18 +327,24 @@ export class GooglePhotorealistic3dPatch {
       return;
     }
 
-    const cleanKey = apiKey.trim();
+    const cleanKey = apiKey.trim() || fallbackApiKey.trim();
+    const cleanFallback = fallbackApiKey.trim();
     if (!cleanKey) {
       this.active = false;
       this.rootNode.setEnabled(false);
       this.coveredTileKeys = [];
       this.coveredBounds = null;
+      this.lastError = 'Kein Google-Maps-API-Schlüssel hinterlegt.';
       this.statusMessage = 'Bitte Google-Maps-API-Schlüssel in den Einstellungen eintragen.';
       this.emitStatus();
       return;
     }
 
-    if (cleanKey !== this.activeApiKey) {
+    this.fallbackApiKey = cleanFallback && cleanFallback !== cleanKey ? cleanFallback : '';
+    if (
+      cleanKey !== this.activeApiKey &&
+      (!this.fallbackApiKey || this.fallbackApiKey !== this.activeApiKey)
+    ) {
       this.clearLoadedMeshes();
       this.tilesetJsonCache.clear();
       this.sessionToken = '';
@@ -340,6 +352,7 @@ export class GooglePhotorealistic3dPatch {
     }
 
     this.rootNode.setEnabled(true);
+    this.syncNightGlowRig();
     this.updateFocus(focusX, focusZ, isFirstPerson, true);
   }
 
@@ -503,7 +516,18 @@ export class GooglePhotorealistic3dPatch {
 
     const res = await fetch(this.buildAuthorizedUrl(uri, apiKey));
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} beim Laden der Google 3D-Kacheln`);
+      let detail = '';
+      try {
+        const errBody = (await res.json()) as { error?: { message?: string; status?: string } };
+        detail = errBody.error?.message ? ` — ${errBody.error.message}` : '';
+      } catch {
+        // ignore non-JSON error body
+      }
+      if (res.status === 400 || res.status === 403) {
+        this.sessionToken = '';
+        this.tilesetJsonCache.clear();
+      }
+      throw new Error(`HTTP ${res.status}${detail}`);
     }
     const text = await res.text();
     if (!this.sessionToken) {
@@ -542,11 +566,12 @@ export class GooglePhotorealistic3dPatch {
     isFirstPerson: boolean,
   ): Promise<void> {
     const runId = ++this.loadRunId;
-    const apiKey = this.activeApiKey;
+    let apiKey = this.activeApiKey;
     const radiusMeters = isFirstPerson ? 600 : 620;
     const keepRadiusMeters = 1080;
 
     this.loading = true;
+    this.lastError = null;
     this.statusMessage =
       this.loadedByUri.size === 0
         ? 'Suche Google 3D-Kacheln für Gera...'
@@ -562,7 +587,20 @@ export class GooglePhotorealistic3dPatch {
         this.originHeightEllipsoidal + focusElevY,
       );
 
-      const rootDoc = await this.fetchTilesetJson('/v1/3dtiles/root.json', apiKey);
+      let rootDoc: TileJsonDoc;
+      try {
+        rootDoc = await this.fetchTilesetJson('/v1/3dtiles/root.json', apiKey);
+      } catch (primaryErr) {
+        if (this.fallbackApiKey && this.fallbackApiKey !== apiKey) {
+          this.sessionToken = '';
+          this.tilesetJsonCache.clear();
+          apiKey = this.fallbackApiKey;
+          this.activeApiKey = apiKey;
+          rootDoc = await this.fetchTilesetJson('/v1/3dtiles/root.json', apiKey);
+        } else {
+          throw primaryErr;
+        }
+      }
       if (runId !== this.loadRunId || this.isDisposed || !this.active) return;
 
       const selected: SelectedGlbTile[] = [];
@@ -618,6 +656,9 @@ export class GooglePhotorealistic3dPatch {
       if (runId !== this.loadRunId || this.isDisposed || !this.active) return;
 
       selected.sort((a, b) => a.distMeters - b.distMeters);
+      if (selected.length === 0 && this.loadedByUri.size === 0) {
+        throw new Error('Keine Google 3D-Kacheln im aktuellen Kartenausschnitt gefunden.');
+      }
       const selectedUriSet = new Set(selected.map((s) => s.uri));
       this.totalTargetCount = selected.length;
 
@@ -689,6 +730,8 @@ export class GooglePhotorealistic3dPatch {
               if (m.position.length() > 100000) m.position.set(0, 0, 0);
               m.isPickable = false;
               m.receiveShadows = false;
+              m.alwaysSelectAsActiveMesh = true;
+              m.refreshBoundingInfo({});
             }
             const mats: Array<PBRMaterial | StandardMaterial> = [];
             for (const mat of container.materials) {
@@ -724,18 +767,25 @@ export class GooglePhotorealistic3dPatch {
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, toFetch.length) }, () => worker()));
       if (runId !== this.loadRunId || this.isDisposed || !this.active) return;
 
+      if (this.loadedByUri.size === 0) {
+        throw new Error('Google 3D-Kacheln konnten nicht geladen werden (API-Schlüssel / Map Tiles API prüfen).');
+      }
+
       this.loading = false;
+      this.lastError = null;
       this.attribution = `© ${Array.from(this.copyrights).slice(0, 4).join(' · ')}`;
       this.statusMessage = `Google 3D aktiv (${this.loadedByUri.size} Kacheln • ${isFirstPerson ? 'Führerstand' : 'Luftbild'})`;
       this.emitStatus();
     } catch (err) {
       if (runId !== this.loadRunId || this.isDisposed) return;
+      const errText = err instanceof Error ? err.message : String(err);
       this.loading = false;
       this.active = false;
       this.rootNode.setEnabled(false);
       this.coveredTileKeys = [];
       this.coveredBounds = null;
-      this.statusMessage = `Google 3D Fehler: ${err instanceof Error ? err.message : String(err)}`;
+      this.lastError = errText;
+      this.statusMessage = `Google 3D Fehler: ${errText}`;
       this.emitStatus();
     }
   }

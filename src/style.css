@@ -372,6 +372,7 @@ body,
   align-items: center;
   gap: 10px;
   max-width: calc(100vw - 32px);
+  z-index: 30;
 }
 
 .control-group {

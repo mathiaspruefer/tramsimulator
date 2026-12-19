@@ -746,6 +746,7 @@ export class CityTileStreamer {
     for (const tile of this.loadedTiles.values()) {
       this.applyTileSuppression(tile);
     }
+    this.rebuildInstancedEnvironmentProps();
   }
 
   /**
@@ -790,7 +791,8 @@ export class CityTileStreamer {
     // Hide distant coarse LOD 1 silhouette boxes in First-Person Mode so nothing pops behind horizon fog
     this.lod1ThinBox.setEnabled(!enabled);
     for (const tile of this.loadedTiles.values()) {
-      const visible = !this.suppressedTileKeys.has(tile.key);
+      const visible =
+        !this.suppressedTileKeys.has(tile.key) && !this.suppressedBuildingTileKeys.has(tile.key);
       for (const m of tile.fpSurfaceMeshes) {
         m.setEnabled(visible && enabled);
       }
