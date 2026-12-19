@@ -132,6 +132,33 @@ function sampleSectionOnTerrain(
 }
 
 /**
+ * Computes the physically realistic two-bogie chord pose for an articulated tram section:
+ * sampling the front bogie at (+halfSpan) and rear bogie at (-halfSpan) eliminates instant
+ * heading jumps at polygonal OSM track vertices and makes curves glide smoothly!
+ */
+export function sampleSmoothedBogieChordPose(
+  tram: TramVehicleState,
+  graph: TrackGraph,
+  centerOffsetMeters: number,
+  halfSpanMeters: number,
+): TrackPose {
+  const span = Math.max(1.2, halfSpanMeters);
+  const front = samplePoseAtRouteOffset(tram, graph, centerOffsetMeters + span);
+  const rear = samplePoseAtRouteOffset(tram, graph, centerOffsetMeters - span);
+  const dx = front.x - rear.x;
+  const dz = front.z - rear.z;
+  const chordLen = Math.hypot(dx, dz);
+  if (chordLen < 0.25) {
+    return samplePoseAtRouteOffset(tram, graph, centerOffsetMeters);
+  }
+  return {
+    x: 0.5 * (front.x + rear.x),
+    z: 0.5 * (front.z + rear.z),
+    headingRad: Math.atan2(dx, dz),
+  };
+}
+
+/**
  * Computes exact 3D rail-locked poses for EVERY articulated car body, bellows joint,
  * and coupler in the given Gera tram model (supporting 3-car NGT8G/KTNF8, 4-car KT4D
  * Doppeltraktion, and 5-car 43.9 m Stadler TINA seamlessly).
@@ -143,7 +170,8 @@ export function sampleArticulatedTramPose(
   modelDef: GeraTramModelDefinition = GERA_TRAM_MODELS.ngt8g,
 ): ArticulatedTramPose {
   const modulePoses = modelDef.modules.map((mod) => {
-    const trackPose = samplePoseAtRouteOffset(tram, graph, mod.offsetMeters);
+    const chordHalfSpan = Math.max(1.8, mod.wheelbaseHalfMeters);
+    const trackPose = sampleSmoothedBogieChordPose(tram, graph, mod.offsetMeters, chordHalfSpan);
     return sampleSectionOnTerrain(
       trackPose,
       elevationGrid,

@@ -61,4 +61,29 @@ describe('tramArticulation & Multi-Model Gera Fleet Catalog (M14)', () => {
     }
     expect(p).toBe(0);
   });
+
+  it('steers smoothly through sharp track polyline corners without sudden single-step heading snaps', () => {
+    const tina = GERA_TRAM_MODELS.ngt8g;
+    const tram = createTramStateOnRoute('tram_curve_smooth_test', line3.segmentIds, tina.vehicleSpec);
+    // Walk through a curved central section in 0.5 m increments and verify max heading delta per 0.5 m stays smooth
+    tram.routeSegmentIndex = Math.floor(line3.segmentIds.length * 0.42);
+    tram.segmentId = line3.segmentIds[tram.routeSegmentIndex]!;
+    tram.distanceAlongSegmentMeters = 0;
+
+    let prevHeading: number | null = null;
+    let maxStepDeg = 0;
+    for (let step = 0; step < 60; step++) {
+      tram.distanceAlongSegmentMeters = step * 0.5;
+      const lead = sampleArticulatedTramPose(tram, graph, elevationGrid, tina).modulePoses[0]!;
+      if (prevHeading !== null) {
+        let diff = Math.abs(lead.headingRad - prevHeading);
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        const deg = (diff * 180) / Math.PI;
+        if (deg > maxStepDeg) maxStepDeg = deg;
+      }
+      prevHeading = lead.headingRad;
+    }
+    // Two-bogie chord smoothing eliminates abrupt polygonal vertex jumps (< 6° per 0.5 m step!)
+    expect(maxStepDeg).toBeLessThan(6.0);
+  });
 });

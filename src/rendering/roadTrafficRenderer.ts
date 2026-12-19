@@ -54,6 +54,7 @@ export class RoadTrafficRenderer {
   private readonly frontBeamLocalOffset = Matrix.Translation(0, 0.24, 7.6);
   private readonly rearGlowLocalOffset = Matrix.Translation(0, 0.22, -4.0);
   private nightBlend = 0;
+  private visible = true;
   private isDisposed = false;
 
   public constructor(
@@ -191,7 +192,26 @@ export class RoadTrafficRenderer {
     this.taillightGlowMat.alpha = 0.05 + t * 0.38;
   }
 
+  public setVisible(visible: boolean): void {
+    if (this.visible === visible) return;
+    this.visible = visible;
+    if (!visible) {
+      if (this.fallbackMesh) this.fallbackMesh.isVisible = false;
+      for (const m of this.partMeshes) m.isVisible = false;
+      this.headlightBeamMesh.isVisible = false;
+      this.taillightGlowMesh.isVisible = false;
+    }
+  }
+
   public syncCars(cars: readonly TrafficCarAgent[]): void {
+    if (this.isDisposed) return;
+    if (!this.visible) {
+      if (this.fallbackMesh) this.fallbackMesh.isVisible = false;
+      for (const m of this.partMeshes) m.isVisible = false;
+      this.headlightBeamMesh.isVisible = false;
+      this.taillightGlowMesh.isVisible = false;
+      return;
+    }
     const count = cars.length;
     if (this.partMeshes.length === 0) {
       if (!this.fallbackMesh) return;

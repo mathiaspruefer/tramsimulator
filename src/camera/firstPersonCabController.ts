@@ -175,6 +175,12 @@ export class FirstPersonCabController {
   private lastDoorAnimSig = '';
   private lastDoorSide: 'right' | 'left' | 'both' = 'right';
   private lastFisText = '';
+  private poseInitialized = false;
+  private smoothedCabX = 0;
+  private smoothedCabY = 0;
+  private smoothedCabZ = 0;
+  private smoothedCabHeadingRad = 0;
+  private smoothedCabPitchRad = 0;
 
   public constructor(scene: Scene, canvas: HTMLCanvasElement) {
     this.scene = scene;
@@ -245,6 +251,7 @@ export class FirstPersonCabController {
     this.skyDome.isVisible = nextActive;
 
     if (nextActive) {
+      this.poseInitialized = false;
       recenterFirstPersonLook(this.lookState);
       this.lookState.currentYawRad = 0;
       this.lookState.currentPitchRad = FP_DEFAULT_PITCH_RAD;
@@ -291,16 +298,44 @@ export class FirstPersonCabController {
     const swayY = Math.sin(this.railSwayPhase * 2.1) * swayAmp;
     const swayRoll = Math.sin(this.railSwayPhase) * swayAmp * 0.55;
 
-    // Position the 3D booth & salon right on the leading cab's exact rail-locked pose
-    const fx = Math.sin(input.cabHeadingRad);
-    const fz = Math.cos(input.cabHeadingRad);
-    const eyeX = input.cabX + fx * CAB_EYE_FORWARD_OFFSET_METERS;
-    const eyeZ = input.cabZ + fz * CAB_EYE_FORWARD_OFFSET_METERS;
+    // Smooth frame-rate-independent hydraulic curve damping on cab heading, pitch & position
+    // (combined with two-bogie chord kinematics, makes tight Gera curves glide silky-smooth!)
+    const dt = Math.max(0, Math.min(0.1, input.deltaSeconds));
+    const jumpedFar =
+      !this.poseInitialized ||
+      Math.hypot(input.cabX - this.smoothedCabX, input.cabZ - this.smoothedCabZ) > 12;
+    if (jumpedFar) {
+      this.smoothedCabX = input.cabX;
+      this.smoothedCabY = input.cabLocalY;
+      this.smoothedCabZ = input.cabZ;
+      this.smoothedCabHeadingRad = input.cabHeadingRad;
+      this.smoothedCabPitchRad = input.cabPitchRad;
+      this.poseInitialized = true;
+    } else {
+      const posAlpha = 1 - Math.exp(-18 * dt);
+      const angAlpha = 1 - Math.exp(-7.5 * dt);
+      this.smoothedCabX += (input.cabX - this.smoothedCabX) * posAlpha;
+      this.smoothedCabY += (input.cabLocalY - this.smoothedCabY) * posAlpha;
+      this.smoothedCabZ += (input.cabZ - this.smoothedCabZ) * posAlpha;
+
+      // Shortest-arc angular interpolation for smooth curve yaw
+      let dYaw = input.cabHeadingRad - this.smoothedCabHeadingRad;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      this.smoothedCabHeadingRad += dYaw * angAlpha;
+      this.smoothedCabPitchRad += (input.cabPitchRad - this.smoothedCabPitchRad) * angAlpha;
+    }
+
+    // Position the 3D booth & salon right on the smoothed rail-locked cab pose
+    const fx = Math.sin(this.smoothedCabHeadingRad);
+    const fz = Math.cos(this.smoothedCabHeadingRad);
+    const eyeX = this.smoothedCabX + fx * CAB_EYE_FORWARD_OFFSET_METERS;
+    const eyeZ = this.smoothedCabZ + fz * CAB_EYE_FORWARD_OFFSET_METERS;
     const eyeY =
-      input.cabLocalY + RAIL_HEAD_HEIGHT_METERS + CAB_EYE_HEIGHT_ABOVE_RAIL_METERS + swayY;
+      this.smoothedCabY + RAIL_HEAD_HEIGHT_METERS + CAB_EYE_HEIGHT_ABOVE_RAIL_METERS + swayY;
 
     this.cabRoot.position.set(eyeX, eyeY, eyeZ);
-    this.cabRoot.rotation.set(-input.cabPitchRad, input.cabHeadingRad, swayRoll);
+    this.cabRoot.rotation.set(-this.smoothedCabPitchRad, this.smoothedCabHeadingRad, swayRoll);
 
     // Animate physical 3D Sollwertgeber lever & cockpit LEDs inside the booth
     const effectiveLever = input.emergencyBrakeActive ? -1 : input.leverValue;
@@ -374,8 +409,8 @@ export class FirstPersonCabController {
 
     // Position perspective camera inside driver's eye + apply free-look yaw & pitch
     this.camera.position.set(eyeX, eyeY, eyeZ);
-    const worldYaw = input.cabHeadingRad + this.lookState.currentYawRad;
-    const worldPitch = input.cabPitchRad + this.lookState.currentPitchRad;
+    const worldYaw = this.smoothedCabHeadingRad + this.lookState.currentYawRad;
+    const worldPitch = this.smoothedCabPitchRad + this.lookState.currentPitchRad;
     const cosPitch = Math.cos(worldPitch);
     const lookDirX = Math.sin(worldYaw) * cosPitch;
     const lookDirY = Math.sin(worldPitch);
@@ -743,11 +778,52 @@ export class FirstPersonCabController {
     addPart('fp_wiper_l', [0.58, 0.022, 0.022], [-0.36, -0.46, 1.24], pillarMat, [0, 0, 0.06]);
     addPart('fp_wiper_r', [0.58, 0.022, 0.022], [0.36, -0.46, 1.24], pillarMat, [0, 0, -0.06]);
 
-    // 5. Exterior Left & Right Rearview Wing Mirrors
+    // 5. Static Exterior Left & Right Rearview Wing Mirrors (baked static reflection, zero render-target cost!)
+    const staticMirrorTex = new DynamicTexture('fp_static_mirror_tex', { width: 128, height: 256 }, this.scene, true);
+    {
+      const mctx = staticMirrorTex.getContext() as unknown as CanvasRenderingContext2D;
+      const skyG = mctx.createLinearGradient(0, 0, 0, 128);
+      skyG.addColorStop(0, '#5a8ec2');
+      skyG.addColorStop(1, '#c5daec');
+      mctx.fillStyle = skyG;
+      mctx.fillRect(0, 0, 128, 128);
+      // Receding asphalt street & sidewalk reflection in lower half
+      const rdG = mctx.createLinearGradient(0, 128, 0, 256);
+      rdG.addColorStop(0, '#6c737c');
+      rdG.addColorStop(1, '#2c3138');
+      mctx.fillStyle = rdG;
+      mctx.fillRect(0, 128, 128, 128);
+      // Subtle receding tram flank & roofline silhouette along inner mirror edge
+      mctx.fillStyle = '#d4d0c8';
+      mctx.fillRect(0, 72, 24, 184);
+      mctx.fillStyle = '#e88a24';
+      mctx.fillRect(0, 148, 24, 24);
+      mctx.fillStyle = '#222b36';
+      mctx.fillRect(4, 88, 16, 48);
+      // Soft diagonal glass sheen & slim bezel border
+      mctx.fillStyle = 'rgba(255,255,255,0.16)';
+      mctx.beginPath();
+      mctx.moveTo(22, 0);
+      mctx.lineTo(54, 0);
+      mctx.lineTo(128, 170);
+      mctx.lineTo(96, 170);
+      mctx.closePath();
+      mctx.fill();
+      mctx.strokeStyle = '#181c22';
+      mctx.lineWidth = 6;
+      mctx.strokeRect(3, 3, 122, 250);
+      staticMirrorTex.update(true);
+    }
+    this.cabTextures.push(staticMirrorTex);
+    mirrorGlassMat.diffuseTexture = staticMirrorTex;
+    mirrorGlassMat.diffuseColor = Color3.White();
+    mirrorGlassMat.emissiveTexture = staticMirrorTex;
+    mirrorGlassMat.emissiveColor = new Color3(0.22, 0.24, 0.28);
+
     for (const sx of [-1, 1]) {
-      addPart(`fp_mir_arm_${sx}`, [0.26, 0.03, 0.03], [sx * 1.18, 0.14, 0.96], pillarMat);
-      addPart(`fp_mir_box_${sx}`, [0.06, 0.32, 0.14], [sx * 1.32, 0.04, 0.94], pillarMat);
-      addPart(`fp_mir_gl_${sx}`, [0.02, 0.28, 0.12], [sx * 1.3, 0.04, 0.87], mirrorGlassMat);
+      addPart(`fp_mir_arm_${sx}`, [0.24, 0.03, 0.03], [sx * 1.17, 0.14, 0.96], pillarMat);
+      addPart(`fp_mir_box_${sx}`, [0.16, 0.34, 0.06], [sx * 1.32, 0.04, 0.95], pillarMat, [0, sx * -0.22, 0]);
+      addPart(`fp_mir_gl_${sx}`, [0.14, 0.30, 0.02], [sx * 1.31, 0.04, 0.915], mirrorGlassMat, [0, sx * -0.22, 0]);
     }
 
     // 5b. Working Forward Headlight Ground Projection Beam (toggled by Licht K button!)

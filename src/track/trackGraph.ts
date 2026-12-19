@@ -91,9 +91,27 @@ export function computePolylineLengthMeters(points: readonly number[]): number {
   return total;
 }
 
+const polylineArcLengthCache = new WeakMap<readonly number[], Float64Array>();
+
+function getCumulativeArcLengths(pts: readonly number[]): Float64Array {
+  let cached = polylineArcLengthCache.get(pts);
+  if (cached) return cached;
+  const count = pts.length / 2;
+  cached = new Float64Array(count);
+  let total = 0;
+  for (let i = 1; i < count; i++) {
+    const dx = pts[i * 2]! - pts[(i - 1) * 2]!;
+    const dz = pts[i * 2 + 1]! - pts[(i - 1) * 2 + 1]!;
+    total += Math.hypot(dx, dz);
+    cached[i] = total;
+  }
+  polylineArcLengthCache.set(pts, cached);
+  return cached;
+}
+
 /**
  * Samples world position (x, z) and forward tangent heading along a track segment
- * at a given distance in meters from its start node.
+ * at a given distance in meters from its start node in O(log N) via cached cumulative lengths.
  */
 export function sampleSegmentPose(
   segment: TrackSegment,
@@ -106,44 +124,41 @@ export function sampleSegmentPose(
     throw new Error(`TrackSegment ${segment.id} has fewer than 2 points.`);
   }
 
-  const clampedDist = Math.max(0, Math.min(segment.lengthMeters, distanceAlongSegmentMeters));
-  let traversed = 0;
+  const cum = getCumulativeArcLengths(pts);
+  const totalLen = cum[count - 1] ?? segment.lengthMeters;
+  const clampedDist = Math.max(0, Math.min(totalLen, distanceAlongSegmentMeters));
 
-  for (let i = 0; i < count - 1; i++) {
-    const x0 = pts[i * 2]!;
-    const z0 = pts[i * 2 + 1]!;
-    const x1 = pts[(i + 1) * 2]!;
-    const z1 = pts[(i + 1) * 2 + 1]!;
-    const dx = x1 - x0;
-    const dz = z1 - z0;
-    const segLen = Math.hypot(dx, dz);
-
-    if (segLen < 1e-6) {
-      continue;
+  // Binary search for sub-segment i where cum[i] <= clampedDist <= cum[i+1]
+  let lo = 0;
+  let hi = count - 2;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid + 1]! < clampedDist) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
     }
-
-    if (traversed + segLen >= clampedDist || i === count - 2) {
-      const localDist = Math.max(0, Math.min(segLen, clampedDist - traversed));
-      const t = localDist / segLen;
-      const x = x0 + dx * t;
-      const z = z0 + dz * t;
-      const dirSign = travelDirection === 'forward' ? 1 : -1;
-      const headingRad = Math.atan2(dx * dirSign, dz * dirSign);
-      return { x, z, headingRad };
-    }
-
-    traversed += segLen;
   }
 
-  const lastIdx = (count - 1) * 2;
-  const prevIdx = (count - 2) * 2;
-  const dx = pts[lastIdx]! - pts[prevIdx]!;
-  const dz = pts[lastIdx + 1]! - pts[prevIdx + 1]!;
+  let idx = lo;
+  // Skip degenerate zero-length sub-segments if present
+  while (idx < count - 2 && cum[idx + 1]! - cum[idx]! < 1e-6) {
+    idx++;
+  }
+  const segStart = cum[idx]!;
+  const segLen = cum[idx + 1]! - segStart;
+  const x0 = pts[idx * 2]!;
+  const z0 = pts[idx * 2 + 1]!;
+  const x1 = pts[(idx + 1) * 2]!;
+  const z1 = pts[(idx + 1) * 2 + 1]!;
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const t = segLen > 1e-6 ? Math.max(0, Math.min(1, (clampedDist - segStart) / segLen)) : 0;
   const dirSign = travelDirection === 'forward' ? 1 : -1;
 
   return {
-    x: pts[lastIdx]!,
-    z: pts[lastIdx + 1]!,
+    x: x0 + dx * t,
+    z: z0 + dz * t,
     headingRad: Math.atan2(dx * dirSign, dz * dirSign),
   };
 }
