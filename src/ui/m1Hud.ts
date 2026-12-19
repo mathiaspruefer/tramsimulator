@@ -62,6 +62,7 @@ export interface TramHudStatus {
   readonly spadWarningActive: boolean;
   readonly collidedWithDisplayName: string | null;
   readonly isFirstPersonCab: boolean;
+  readonly tramLightsOn: boolean;
   readonly isNightMode: boolean;
   readonly passengerCount: number;
   readonly passengerCapacity: number;
@@ -100,6 +101,7 @@ export interface M1HudCallbacks {
   readonly onDriverEmergencyBrake: () => void;
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
+  readonly onDriverToggleLights: () => void;
   readonly onDriverToggleCabView: () => void;
   readonly onDriverBell: () => void;
   readonly onChangeTramModel: (modelId: GeraTramModelId) => void;
@@ -216,6 +218,7 @@ export class M1Hud {
   private readonly drvEBrakeBtn: HTMLButtonElement | null;
   private readonly drvDoorsBtn: HTMLButtonElement | null;
   private readonly drvDirBtn: HTMLButtonElement | null;
+  private readonly drvLightsBtn: HTMLButtonElement | null;
   private readonly drvCabViewBtn: HTMLButtonElement | null;
   private readonly drvBellBtn: HTMLButtonElement | null;
 
@@ -306,6 +309,7 @@ export class M1Hud {
     this.drvEBrakeBtn = document.getElementById('btn-drv-ebrake') as HTMLButtonElement | null;
     this.drvDoorsBtn = document.getElementById('btn-drv-doors') as HTMLButtonElement | null;
     this.drvDirBtn = document.getElementById('btn-drv-dir') as HTMLButtonElement | null;
+    this.drvLightsBtn = document.getElementById('btn-drv-lights') as HTMLButtonElement | null;
     this.drvCabViewBtn = document.getElementById('btn-drv-cabview') as HTMLButtonElement | null;
     this.drvBellBtn = document.getElementById('btn-drv-bell') as HTMLButtonElement | null;
 
@@ -367,6 +371,7 @@ export class M1Hud {
     this.bindClick(this.drvEBrakeBtn, callbacks.onDriverEmergencyBrake);
     this.bindClick(this.drvDoorsBtn, callbacks.onDriverToggleDoors);
     this.bindClick(this.drvDirBtn, callbacks.onDriverToggleDirection);
+    this.bindClick(this.drvLightsBtn, callbacks.onDriverToggleLights);
     this.bindClick(this.drvCabViewBtn, callbacks.onDriverToggleCabView);
     this.bindClick(document.getElementById('btn-drv-coast'), () => callbacks.onDriverLeverChange(0));
 
@@ -948,7 +953,7 @@ export class M1Hud {
       'is-amber',
       status.brakeActive || status.emergencyBrakeActive || effectiveLever < -0.05,
     );
-    this.lampLightEl?.classList.toggle('is-blue', status.isNightMode);
+    this.lampLightEl?.classList.toggle('is-blue', status.tramLightsOn);
 
     this.drvThrottleBtn?.classList.toggle('is-active', status.throttleActive);
     this.drvBrakeBtn?.classList.toggle('is-active', status.brakeActive);
@@ -958,7 +963,11 @@ export class M1Hud {
       this.drvDoorsBtn.textContent = status.doorState === 'closed' ? 'Türen öffnen (O)' : 'Türen schließen (O)';
     }
     if (this.drvDirBtn) {
-      this.drvDirBtn.textContent = `Richtung: ${status.direction === 'forward' ? 'VOR' : 'RÜCK'} (V)`;
+      this.drvDirBtn.textContent = `${status.direction === 'forward' ? 'VOR' : 'RÜCK'} (V)`;
+    }
+    if (this.drvLightsBtn) {
+      this.drvLightsBtn.classList.toggle('is-active', status.tramLightsOn);
+      this.drvLightsBtn.textContent = status.tramLightsOn ? '💡 Licht: AN (K)' : 'Licht: AUS (K)';
     }
     if (this.drvCabViewBtn) {
       this.drvCabViewBtn.classList.toggle('is-active', status.isFirstPersonCab);

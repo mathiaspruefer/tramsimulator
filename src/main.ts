@@ -158,6 +158,7 @@ async function bootstrapApp(): Promise<void> {
   );
   const firstPersonCab = new FirstPersonCabController(scene, canvas);
   let firstPersonActive = false;
+  let driverLightsOn = true;
 
   const googleMapsService = new GoogleMapsTileService((snap) => {
     if (userSettings.groundImageryMode === 'google_live') {
@@ -340,6 +341,7 @@ async function bootstrapApp(): Promise<void> {
       spadWarningActive: selected.spadWarningActive,
       collidedWithDisplayName: selected.collidedWithDisplayName,
       isFirstPersonCab: firstPersonActive,
+      tramLightsOn: driverLightsOn,
       isNightMode: lightingController.getTargetMode() === 'night',
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
@@ -423,6 +425,19 @@ async function bootstrapApp(): Promise<void> {
       cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
       tileStreamer?.updateAroundCamera(sel.lastPose.x, sel.lastPose.z, true);
     }
+    pushTramHud();
+  };
+
+  const toggleDriverLights = (): void => {
+    driverLightsOn = !driverLightsOn;
+    const sel = fleet.getSelectedUnit();
+    tramVisuals.get(sel.id)?.setLightsEnabled(driverLightsOn);
+    soundEngine.playCabSwitchClick(false);
+    hud?.showToast(
+      driverLightsOn
+        ? 'Scheinwerfer & Fahrgastraumbeleuchtung EIN'
+        : 'Scheinwerfer & Fahrgastraumbeleuchtung AUS',
+    );
     pushTramHud();
   };
 
@@ -646,6 +661,7 @@ async function bootstrapApp(): Promise<void> {
       }
       pushTramHud();
     },
+    onDriverToggleLights: toggleDriverLights,
     onDriverToggleCabView: () => {
       setFirstPersonCabMode(!firstPersonActive);
     },
@@ -760,6 +776,11 @@ async function bootstrapApp(): Promise<void> {
       case 'KeyC':
         if (modeState.activeMode === 'driver') {
           setFirstPersonCabMode(!firstPersonActive);
+        }
+        break;
+      case 'KeyK':
+        if (modeState.activeMode === 'driver') {
+          toggleDriverLights();
         }
         break;
       case 'KeyB':
@@ -891,6 +912,7 @@ async function bootstrapApp(): Promise<void> {
       const cabHeading = leadPose?.headingRad ?? selected.lastPose.headingRad;
       const cabPitch = leadPose?.pitchRad ?? selected.currentPitchRad;
 
+      const tripSnap = fleet.getTripSnapshot(selected);
       firstPersonCab.update({
         cabX,
         cabLocalY,
@@ -901,7 +923,12 @@ async function bootstrapApp(): Promise<void> {
         leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
         emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
         doorsOpen: selected.tram.doorState !== 'closed',
+        doorOpenProgress: selected.doorOpenProgress,
+        activeDoorSide: selected.tram.activeDoorSide,
+        lightsOn: driverLightsOn,
         passengerCount: selected.tram.passengerCount,
+        lineNumber: selected.lineNumber,
+        nextStopName: tripSnap.nextStopName,
         deltaSeconds: realDtSeconds,
       });
 

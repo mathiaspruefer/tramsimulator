@@ -33,6 +33,7 @@ export interface TramVisualInstance {
   ) => void;
   readonly setVisible: (visible: boolean) => void;
   readonly setLeadingCabHidden: (hidden: boolean) => void;
+  readonly setLightsEnabled: (enabled: boolean) => void;
   readonly dispose: () => void;
 }
 
@@ -293,7 +294,9 @@ export async function createTramVisualPool(
       let allLeftDoors: DoorNodeBinding[] = [];
       let currentlyVisible = true;
       let leadingCabHidden = false;
+      let lightsEnabled = true;
       let lastDoorSignature = '';
+      let lastDoorSide: 'right' | 'left' | 'both' = 'right';
       let currentDirection: 'forward' | 'backward' = 'forward';
       let forwardHeadlightMeshes: Mesh[] = [];
       let forwardTaillightMeshes: Mesh[] = [];
@@ -302,10 +305,10 @@ export async function createTramVisualPool(
 
       const syncDirectionLights = (): void => {
         const isFwd = currentDirection === 'forward';
-        for (const m of forwardHeadlightMeshes) m.isVisible = isFwd;
-        for (const m of forwardTaillightMeshes) m.isVisible = isFwd;
-        for (const m of reverseHeadlightMeshes) m.isVisible = !isFwd;
-        for (const m of reverseTaillightMeshes) m.isVisible = !isFwd;
+        for (const m of forwardHeadlightMeshes) m.isVisible = lightsEnabled && isFwd;
+        for (const m of forwardTaillightMeshes) m.isVisible = lightsEnabled && isFwd;
+        for (const m of reverseHeadlightMeshes) m.isVisible = lightsEnabled && !isFwd;
+        for (const m of reverseTaillightMeshes) m.isVisible = lightsEnabled && !isFwd;
       };
 
       const clearMountedSections = (): void => {
@@ -551,10 +554,14 @@ export async function createTramVisualPool(
             applySectionPose(mountedSections[i]!.root, pose.modulePoses[i]!);
           }
 
+          if (activeDoorSide !== null) {
+            lastDoorSide = activeDoorSide;
+          }
+          const effectiveSide = doorOpenProgress > 0.001 ? lastDoorSide : activeDoorSide;
           const rightOpen =
-            activeDoorSide === 'right' || activeDoorSide === 'both' ? doorOpenProgress : 0;
+            effectiveSide === 'right' || effectiveSide === 'both' ? doorOpenProgress : 0;
           const leftOpen =
-            activeDoorSide === 'left' || activeDoorSide === 'both' ? doorOpenProgress : 0;
+            effectiveSide === 'left' || effectiveSide === 'both' ? doorOpenProgress : 0;
           const sig = `${Math.round(rightOpen * 100)}_${Math.round(leftOpen * 100)}`;
           if (sig !== lastDoorSignature) {
             lastDoorSignature = sig;
@@ -573,6 +580,11 @@ export async function createTramVisualPool(
           for (const sec of mountedSections) {
             sec.root.setEnabled(!hidden);
           }
+        },
+        setLightsEnabled: (enabled: boolean) => {
+          if (enabled === lightsEnabled) return;
+          lightsEnabled = enabled;
+          syncDirectionLights();
         },
         dispose: () => {
           clearMountedSections();
