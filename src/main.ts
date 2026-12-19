@@ -960,13 +960,9 @@ async function bootstrapApp(): Promise<void> {
         deltaSeconds: realDtSeconds,
       });
 
-      // Stream ONLY the forward corridor tiles in the exact direction the driver is looking!
-      tileStreamer?.updateAroundCamera(
-        cabX,
-        cabZ,
-        false,
-        cabHeading + firstPersonCab.getLookYawOffsetRad(),
-      );
+      // Keep immediate 3x3 LOD 3 neighborhood rock-solid + stream outer horizon along tram heading
+      // (decoupled from head free-look so turning 360° inside the booth never pops tiles!)
+      tileStreamer?.updateAroundCamera(cabX, cabZ, false, cabHeading);
       lightingController.setShadowFocus(cabX, cabZ, cabLocalY);
     } else {
       if (followTramEnabled) {

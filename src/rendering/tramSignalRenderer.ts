@@ -189,6 +189,8 @@ export function createTramSignalRenderer(
 
     mastMesh.thinInstanceSetBuffer('matrix', mastBuf, 16, true);
     housingMesh.thinInstanceSetBuffer('matrix', housingBuf, 16, true);
+    mastMesh.alwaysSelectAsActiveMesh = true;
+    housingMesh.alwaysSelectAsActiveMesh = true;
   } else {
     mastMesh.isVisible = false;
     housingMesh.isVisible = false;
@@ -224,6 +226,7 @@ export function createTramSignalRenderer(
       const arr = buckets[asp];
       if (arr.length > 0) {
         mesh.isVisible = true;
+        mesh.alwaysSelectAsActiveMesh = true;
         mesh.thinInstanceSetBuffer('matrix', new Float32Array(arr), 16, false);
       } else {
         mesh.isVisible = false;

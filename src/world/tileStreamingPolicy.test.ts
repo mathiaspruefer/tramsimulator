@@ -43,7 +43,7 @@ describe('tileStreamingPolicy (Progressive 500 m Streaming & 3-Level LOD)', () =
     expect(isWithinVisualRange(0, -3500, 0, 0, 1650)).toBe(false);
   });
 
-  it('loads only the forward/flanking corridor in First-Person cab mode and unloads rear tiles', () => {
+  it('keeps the immediate 3x3 neighborhood at LOD 3 in First-Person cab mode while unloading distant rear tiles', () => {
     const currentlyLoaded = new Set<string>(['0_0', '0_1', '0_2', '0_-1', '0_-2', '1_-2', '-1_-2']);
     // headingRad = 0 faces North (+Z)
     const plan = computeTileStreamingPlan(
@@ -56,19 +56,20 @@ describe('tileStreamingPolicy (Progressive 500 m Streaming & 3-Level LOD)', () =
     );
     const desiredKeys = new Set(plan.desiredTiles.map((t) => t.key));
 
-    // Must load far fewer tiles than the 25-tile isometric 5x5 grid
-    expect(plan.desiredTiles.length).toBeLessThanOrEqual(12);
-    expect(plan.desiredTiles.length).toBeGreaterThanOrEqual(4);
-    // Current + forward corridor included
+    // Far fewer tiles than the 25-tile isometric 5x5 grid, while keeping all 9 immediate neighbors stable!
+    expect(plan.desiredTiles.length).toBeLessThanOrEqual(14);
+    expect(plan.desiredTiles.length).toBeGreaterThanOrEqual(9);
+    // Current + immediate surrounding + forward horizon included
     expect(desiredKeys.has('0_0')).toBe(true);
     expect(desiredKeys.has('0_1')).toBe(true);
     expect(desiredKeys.has('0_2')).toBe(true);
-    // Tiles strictly behind the cab are excluded and queued for unload
-    expect(desiredKeys.has('0_-1')).toBe(false);
+    expect(desiredKeys.has('0_-1')).toBe(true);
+    // Far rear outer tiles (chebyshev >= 2 behind cab) are excluded and queued for unload
     expect(desiredKeys.has('0_-2')).toBe(false);
-    expect(plan.keysToUnload).toContain('0_-1');
     expect(plan.keysToUnload).toContain('0_-2');
+    expect(plan.keysToUnload).toContain('1_-2');
     expect(plan.keysToUnload).not.toContain('0_0');
     expect(plan.keysToUnload).not.toContain('0_1');
+    expect(plan.keysToUnload).not.toContain('0_-1');
   });
 });

@@ -220,8 +220,8 @@ class RailStripBatch {
   }
 }
 
-const TREE_CULL_RADIUS_METERS = 720;
-const MAX_VISIBLE_TREES = 1400;
+const TREE_CULL_RADIUS_METERS = 950;
+const MAX_VISIBLE_TREES = 1800;
 
 const DECIDUOUS_COLORS: ReadonlyArray<readonly [number, number, number]> = [
   [0.88, 0.98, 0.84], // Fresh linden green

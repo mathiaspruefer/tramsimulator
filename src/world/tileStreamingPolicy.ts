@@ -59,8 +59,9 @@ export function computeTileStreamingPlan(
   const desiredKeySet = new Set<string>();
 
   if (firstPersonHint) {
-    // First-Person Cab Mode: load ONLY tiles ahead of and immediately flanking the cab!
-    // Tiles behind the driver are skipped & unloaded so FPS & memory stay lean while street-level view stays rich.
+    // First-Person Cab Mode: keep the entire immediate 3x3 neighborhood (chebyshev <= 1) rock-solid at LOD 3
+    // so driving through curves or turning your head 360° NEVER pops nearby buildings, roads, or trees!
+    // Load only the forward outer horizon tiles (chebyshev === 2) in the tram's driving direction.
     const fx = Math.sin(firstPersonHint.headingRad);
     const fz = Math.cos(firstPersonHint.headingRad);
     const rx = fz;
@@ -73,20 +74,21 @@ export function computeTileStreamingPlan(
         const key = makeTileKey(tx, tz);
         if (!availableTiles.has(key)) continue;
 
-        const isSelf = dx === 0 && dz === 0;
-        const fwd = dx * fx + dz * fz;
-        const lat = Math.abs(dx * rx + dz * rz);
-
-        // Skip tiles behind the cab (fwd < -0.55) and far off to the sides (lat > 1.38)
-        if (!isSelf && (fwd < -0.55 || fwd > 2.25 || lat > 1.38)) {
+        const chebyshevDistance = Math.max(Math.abs(dx), Math.abs(dz));
+        if (chebyshevDistance <= 1) {
+          // Always full LOD 3 on all 9 tiles immediately surrounding the tram (zero curve/look popping!)
+          desiredTiles.push({ key, tx, tz, lod: 3, chebyshevDistance });
+          desiredKeySet.add(key);
           continue;
         }
 
-        const chebyshevDistance = Math.max(Math.abs(dx), Math.abs(dz));
-        // Full LOD 3 on current tile + straight-ahead tiles; LOD 2 on farther flanking tiles
-        const lod: TileLodLevel = isSelf || (fwd >= -0.2 && lat <= 0.95 && chebyshevDistance <= 1) ? 3 : 2;
-        desiredTiles.push({ key, tx, tz, lod, chebyshevDistance });
-        desiredKeySet.add(key);
+        const fwd = dx * fx + dz * fz;
+        const lat = Math.abs(dx * rx + dz * rz);
+        // Outer ring (chebyshev === 2): load ONLY forward horizon tiles ahead of the cab
+        if (fwd >= 0.85 && lat <= 1.35) {
+          desiredTiles.push({ key, tx, tz, lod: 2, chebyshevDistance });
+          desiredKeySet.add(key);
+        }
       }
     }
   } else {
@@ -117,10 +119,13 @@ export function computeTileStreamingPlan(
       continue;
     }
     if (firstPersonHint) {
-      // Unload tiles strictly outside the forward cab corridor (with 1-tile rear hysteresis only if right behind)
-      const dx = coord.tx - centerTile.tx;
-      const dz = coord.tz - centerTile.tz;
-      if (!desiredKeySet.has(loadedKey) && Math.max(Math.abs(dx), Math.abs(dz)) >= 1) {
+      // Never unload tiles within the immediate 3x3 ring (chebyshev <= 1) to prevent popping on turns!
+      // Only unload far outer tiles (chebyshev >= 2) once outside the forward corridor.
+      const chebyshev = Math.max(
+        Math.abs(coord.tx - centerTile.tx),
+        Math.abs(coord.tz - centerTile.tz),
+      );
+      if (chebyshev >= 2 && !desiredKeySet.has(loadedKey)) {
         keysToUnload.push(loadedKey);
       }
       continue;

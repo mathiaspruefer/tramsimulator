@@ -624,6 +624,7 @@ export class CityTileStreamer {
     const lod1Mat = makeSimpleMat('gera_lod1_mat', new Color3(0.64, 0.58, 0.5), 0.03);
     this.lod1ThinBox.material = lod1Mat;
     this.lod1ThinBox.isPickable = false;
+    this.lod1ThinBox.alwaysSelectAsActiveMesh = true;
     this.staticMeshes.push(this.lod1ThinBox);
 
     // 5. Blender PBR-textured instanced park trees (2 ThinInstance draw calls for all loaded LOD 3 parks!)
@@ -644,6 +645,7 @@ export class CityTileStreamer {
     );
     this.treeTrunkMesh.material = trunkMat;
     this.treeTrunkMesh.isPickable = false;
+    this.treeTrunkMesh.alwaysSelectAsActiveMesh = true;
     this.treeTrunkMesh.isVisible = false;
     this.staticMeshes.push(this.treeTrunkMesh);
 
@@ -674,6 +676,7 @@ export class CityTileStreamer {
     );
     this.treeCanopyMesh.material = canopyMat;
     this.treeCanopyMesh.isPickable = false;
+    this.treeCanopyMesh.alwaysSelectAsActiveMesh = true;
     this.treeCanopyMesh.isVisible = false;
     this.staticMeshes.push(this.treeCanopyMesh);
 
@@ -709,6 +712,7 @@ export class CityTileStreamer {
     this.streetlampPoolMat.disableDepthWrite = true;
     this.streetlampPoolMesh.material = this.streetlampPoolMat;
     this.streetlampPoolMesh.isPickable = false;
+    this.streetlampPoolMesh.alwaysSelectAsActiveMesh = true;
     this.streetlampPoolMesh.isVisible = false;
     this.staticMeshes.push(this.streetlampPoolMesh);
 
@@ -783,6 +787,8 @@ export class CityTileStreamer {
   public setFirstPersonMode(enabled: boolean): void {
     if (this.firstPersonMode === enabled) return;
     this.firstPersonMode = enabled;
+    // Hide distant coarse LOD 1 silhouette boxes in First-Person Mode so nothing pops behind horizon fog
+    this.lod1ThinBox.setEnabled(!enabled);
     for (const tile of this.loadedTiles.values()) {
       const visible = !this.suppressedTileKeys.has(tile.key);
       for (const m of tile.fpSurfaceMeshes) {

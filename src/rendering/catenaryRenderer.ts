@@ -167,6 +167,8 @@ export function createCatenaryRenderer(
 
     mastMesh.thinInstanceSetBuffer('matrix', mastMatrices, 16, false);
     armMesh.thinInstanceSetBuffer('matrix', armMatrices, 16, false);
+    mastMesh.alwaysSelectAsActiveMesh = true;
+    armMesh.alwaysSelectAsActiveMesh = true;
     meshes.push(mastMesh, armMesh);
   }
 

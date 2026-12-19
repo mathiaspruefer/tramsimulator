@@ -77,6 +77,7 @@ export class RoadTrafficRenderer {
     this.fallbackMat.diffuseColor = Color3.White();
     this.fallbackMesh.material = this.fallbackMat;
     this.fallbackMesh.isPickable = false;
+    this.fallbackMesh.alwaysSelectAsActiveMesh = true;
     this.fallbackMesh.isVisible = false;
 
     // 2 ThinInstance draw calls for working V-shaped widening front headlight beams & rear red taillight cones on all 48 street cars
@@ -129,6 +130,7 @@ export class RoadTrafficRenderer {
     );
     this.headlightBeamMesh.material = this.headlightBeamMat;
     this.headlightBeamMesh.isPickable = false;
+    this.headlightBeamMesh.alwaysSelectAsActiveMesh = true;
     this.headlightBeamMesh.isVisible = false;
 
     // Rear taillight glow: rearGlowLocalOffset sits at -Z, so +Z (v=1 -> canvas y=0) is NEAR rear bumper and -Z (v=0 -> canvas y=128) is FAR behind!
@@ -179,6 +181,7 @@ export class RoadTrafficRenderer {
     );
     this.taillightGlowMesh.material = this.taillightGlowMat;
     this.taillightGlowMesh.isPickable = false;
+    this.taillightGlowMesh.alwaysSelectAsActiveMesh = true;
     this.taillightGlowMesh.isVisible = false;
 
     void this.loadSculptedSedanGlb();
@@ -339,6 +342,7 @@ export class RoadTrafficRenderer {
           // Raw glTF CCW indices with positive-determinant ThinInstance matrices are CCW in LH space
           m.overrideMaterialSideOrientation = Material.CounterClockWiseSideOrientation;
           m.isPickable = false;
+          m.alwaysSelectAsActiveMesh = true;
           m.isVisible = false;
           if (m.material instanceof PBRMaterial || m.material instanceof StandardMaterial) {
             if (m.material.name.includes('tram_headlights_night')) {

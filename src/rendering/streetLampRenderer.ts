@@ -284,6 +284,7 @@ export function createStreetLampRenderer(
     headMesh.thinInstanceSetBuffer('matrix', headBuf, 16, true);
     haloMesh.thinInstanceSetBuffer('matrix', haloBuf, 16, true);
     poolMesh.thinInstanceSetBuffer('matrix', poolBuf, 16, true);
+    for (const m of meshes) m.alwaysSelectAsActiveMesh = true;
   } else {
     for (const m of meshes) m.isVisible = false;
   }
