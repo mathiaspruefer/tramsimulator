@@ -40,13 +40,17 @@ describe('isometricCameraState', () => {
     expect(shortestAngleDeltaDegrees(180, 90)).toBe(-90);
   });
 
-  it('steps through all three discrete zoom presets and clamps at ends', () => {
+  it('steps through all five discrete zoom presets and clamps at ends', () => {
     const state = createInitialCameraState();
-    expect(state.zoomIndex).toBe(1); // District
+    expect(state.zoomIndex).toBe(3); // District (65 m)
 
     expect(stepZoomOut(state).id).toBe('overview');
-    expect(stepZoomOut(state).id).toBe('overview'); // clamped
+    expect(stepZoomOut(state).id).toBe('city');
+    expect(stepZoomOut(state).id).toBe('region');
+    expect(stepZoomOut(state).id).toBe('region'); // clamped
 
+    expect(stepZoomIn(state).id).toBe('city');
+    expect(stepZoomIn(state).id).toBe('overview');
     expect(stepZoomIn(state).id).toBe('district');
     expect(stepZoomIn(state).id).toBe('street');
     expect(stepZoomIn(state).id).toBe('street'); // clamped
@@ -98,7 +102,7 @@ describe('isometricCameraState', () => {
     expect(state.targetX).toBe(0);
     expect(state.targetZ).toBe(0);
     expect(state.orientationDeg).toBe(0);
-    expect(state.zoomIndex).toBe(1);
+    expect(state.zoomIndex).toBe(3);
     expect(state.followTarget).toBeNull();
   });
 

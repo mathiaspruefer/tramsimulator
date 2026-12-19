@@ -537,7 +537,7 @@ export class M1Hud {
     }
     this.lineFilterButtons = lineMap;
 
-    const zoomIds = ['btn-zoom-0', 'btn-zoom-1', 'btn-zoom-2'];
+    const zoomIds = ['btn-zoom-0', 'btn-zoom-1', 'btn-zoom-2', 'btn-zoom-3', 'btn-zoom-4'];
     const foundZoomButtons: HTMLButtonElement[] = [];
     zoomIds.forEach((id, index) => {
       const btn = document.getElementById(id) as HTMLButtonElement | null;

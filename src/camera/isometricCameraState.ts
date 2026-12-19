@@ -1,6 +1,6 @@
 export type CameraOrientationDeg = 0 | 90 | 180 | 270;
 
-export type ZoomPresetId = 'overview' | 'district' | 'street';
+export type ZoomPresetId = 'region' | 'city' | 'overview' | 'district' | 'street';
 
 export interface ZoomPreset {
   readonly id: ZoomPresetId;
@@ -35,7 +35,7 @@ export interface IsometricCameraConfig {
    */
   readonly baseAzimuthOffsetDegrees: number;
   readonly orbitDistanceMeters: number;
-  readonly zoomPresets: readonly [ZoomPreset, ZoomPreset, ZoomPreset];
+  readonly zoomPresets: readonly ZoomPreset[];
   readonly bounds: WorldBoundsMeters;
   readonly smoothingRatePerSecond: number;
 }
@@ -54,22 +54,34 @@ export interface IsometricCameraState {
 
 export const CAMERA_ORIENTATIONS: readonly CameraOrientationDeg[] = [0, 90, 180, 270];
 
-export const DEFAULT_ZOOM_PRESETS: readonly [ZoomPreset, ZoomPreset, ZoomPreset] = [
+export const DEFAULT_ZOOM_PRESETS: readonly ZoomPreset[] = [
+  {
+    id: 'region',
+    label: 'Gesamtnetz',
+    halfHeightMeters: 1150,
+    panSpeedMetersPerSecond: 1100,
+  },
+  {
+    id: 'city',
+    label: 'Stadtgebiet',
+    halfHeightMeters: 460,
+    panSpeedMetersPerSecond: 460,
+  },
   {
     id: 'overview',
-    label: 'City Overview',
+    label: 'Stadtübersicht',
     halfHeightMeters: 160,
     panSpeedMetersPerSecond: 180,
   },
   {
     id: 'district',
-    label: 'District View',
+    label: 'Stadtteil',
     halfHeightMeters: 65,
     panSpeedMetersPerSecond: 90,
   },
   {
     id: 'street',
-    label: 'Street Detail',
+    label: 'Straßendetail',
     halfHeightMeters: 24,
     panSpeedMetersPerSecond: 40,
   },
@@ -78,7 +90,7 @@ export const DEFAULT_ZOOM_PRESETS: readonly [ZoomPreset, ZoomPreset, ZoomPreset]
 export const DEFAULT_CAMERA_CONFIG: IsometricCameraConfig = {
   tiltDegrees: 45,
   baseAzimuthOffsetDegrees: 45,
-  orbitDistanceMeters: 350,
+  orbitDistanceMeters: 2400,
   zoomPresets: DEFAULT_ZOOM_PRESETS,
   bounds: {
     minX: -250,
@@ -92,7 +104,7 @@ export const DEFAULT_CAMERA_CONFIG: IsometricCameraConfig = {
 export function createInitialCameraState(
   config: IsometricCameraConfig = DEFAULT_CAMERA_CONFIG,
 ): IsometricCameraState {
-  const initialZoomIndex = 1; // District view as clear M1 starting zoom
+  const initialZoomIndex = Math.min(3, Math.max(0, config.zoomPresets.length - 2)); // Stadtteil (65 m) default
   const initialPreset = getZoomPreset(config, initialZoomIndex);
   const clamped = clampTargetToBounds(0, 0, config.bounds);
 
@@ -111,7 +123,7 @@ export function createInitialCameraState(
 
 export function getZoomPreset(config: IsometricCameraConfig, zoomIndex: number): ZoomPreset {
   const clampedIndex = Math.max(0, Math.min(config.zoomPresets.length - 1, Math.round(zoomIndex)));
-  return config.zoomPresets[clampedIndex] ?? config.zoomPresets[1];
+  return config.zoomPresets[clampedIndex] ?? config.zoomPresets[0]!;
 }
 
 export function clampTargetToBounds(
@@ -309,7 +321,7 @@ export function resetCameraState(
   state.targetX = clamped.x;
   state.targetZ = clamped.z;
   state.orientationDeg = 0;
-  state.zoomIndex = 1;
+  state.zoomIndex = Math.min(3, Math.max(0, config.zoomPresets.length - 2));
 }
 
 /**

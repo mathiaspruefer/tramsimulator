@@ -285,11 +285,12 @@ async function bootstrapApp(): Promise<void> {
       activeSeg?.maxSpeedMps ?? selected.tram.spec.maxSpeedMps,
     );
 
+    const tramCullMeters = Math.max(1650, camSnap.zoomPreset.halfHeightMeters * 3.0);
     let visibleTramsCount = 0;
     for (const u of fleet.units) {
       if (
         u.inService &&
-        isWithinVisualRange(u.lastPose.x, u.lastPose.z, camSnap.targetX, camSnap.targetZ)
+        isWithinVisualRange(u.lastPose.x, u.lastPose.z, camSnap.targetX, camSnap.targetZ, tramCullMeters)
       ) {
         visibleTramsCount++;
       }
@@ -835,6 +836,7 @@ async function bootstrapApp(): Promise<void> {
     const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
     lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
 
+    const tramCullMeters = Math.max(1650, camSnap.zoomPreset.halfHeightMeters * 3.0);
     for (const unit of fleet.units) {
       const vis = tramVisuals.get(unit.id);
       if (!vis) continue;
@@ -845,6 +847,7 @@ async function bootstrapApp(): Promise<void> {
           unit.lastPose.z,
           camSnap.targetX,
           camSnap.targetZ,
+          tramCullMeters,
         );
       vis.setVisible(inRange);
       if (inRange) {

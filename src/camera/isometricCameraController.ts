@@ -69,8 +69,8 @@ export class IsometricCameraController {
 
     this.camera = new FreeCamera('isometric_ortho_camera', Vector3.Zero(), scene);
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
-    this.camera.minZ = 10;
-    this.camera.maxZ = 1500;
+    this.camera.minZ = 20;
+    this.camera.maxZ = 6500;
     scene.activeCamera = this.camera;
 
     this.applyCameraTransformAndFrustum();
@@ -279,6 +279,12 @@ export class IsometricCameraController {
         break;
       case 'Digit3':
         this.setZoomPreset(2);
+        break;
+      case 'Digit4':
+        this.setZoomPreset(3);
+        break;
+      case 'Digit5':
+        this.setZoomPreset(4);
         break;
       case 'Equal':
       case 'NumpadAdd':
