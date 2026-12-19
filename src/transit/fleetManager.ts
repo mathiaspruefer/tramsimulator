@@ -22,6 +22,14 @@ import {
   getTramModelDefinition,
 } from '../vehicles/tramCatalog';
 import {
+  TRAM_COLLISION_CONTACT_METERS,
+  type TramCollisionEvent,
+  type TramCollisionHull,
+  buildTramCollisionHull,
+  checkTramHullCollision,
+  findSameTrackAheadBumperDistanceMeters,
+} from '../vehicles/tramCollisionSystem';
+import {
   type ManualDriveInput,
   type TramVehicleState,
   createTramStateOnRoute,
@@ -60,6 +68,9 @@ export interface FleetTramUnit {
   blockedByTramId: string | null;
   aheadSignal: CabSignalLookahead;
   spadWarningActive: boolean;
+  collidedWithTramId: string | null;
+  collidedWithDisplayName: string | null;
+  lastCollisionEvent: TramCollisionEvent | null;
 }
 
 export interface FleetSpawnSpec {
@@ -212,6 +223,9 @@ export class FleetManager {
           label: 'F1 FREE',
         },
         spadWarningActive: false,
+        collidedWithTramId: null,
+        collidedWithDisplayName: null,
+        lastCollisionEvent: null,
       };
 
       this.units.push(unit);
@@ -374,6 +388,17 @@ export class FleetManager {
     }
     this.signals.step(simTimeOfDaySeconds, this.reservations, approachQueries);
 
+    // Build initial physical multi-car collision hulls for all active trams before stepping
+    const hullsByTramId = new Map<string, TramCollisionHull>();
+    for (const u of this.units) {
+      u.lastCollisionEvent = null;
+      if (!u.inService) continue;
+      hullsByTramId.set(
+        u.id,
+        buildTramCollisionHull(u.id, u.displayName, u.modelId, u.articulatedPose),
+      );
+    }
+
     for (const unit of this.units) {
       const currSeg = this.graph.getSegment(unit.tram.segmentId);
       if (!currSeg) continue;
@@ -439,8 +464,42 @@ export class FleetManager {
       this.reservations.releaseUnusedForTram(unit.tram.id, keepBlocks, keepSwitches);
 
       // Evaluate BOStrab trackside signal ahead of this tram
+      const prevRouteSegIdx = unit.tram.routeSegmentIndex;
       const prevDistAlong = unit.tram.distanceAlongSegmentMeters;
       const prevSegId = unit.tram.segmentId;
+      const prevSpeedMps = unit.tram.speedMps;
+      const prevPose = unit.lastPose;
+      const prevArticulatedPose = unit.articulatedPose;
+      const preHull =
+        hullsByTramId.get(unit.id) ??
+        buildTramCollisionHull(unit.id, unit.displayName, unit.modelId, prevArticulatedPose);
+      const otherHulls: TramCollisionHull[] = [];
+      for (const [otherId, hull] of hullsByTramId.entries()) {
+        if (otherId !== unit.id) otherHulls.push(hull);
+      }
+
+      // Automatic AI trams also respect physical bumper distance to any tram (incl. manual player tram) on the same track
+      if (!isManualSelected && otherHulls.length > 0) {
+        const leadMod = unit.articulatedPose.modulePoses[0];
+        if (leadMod) {
+          const travelHeading =
+            unit.tram.direction === 'forward' ? leadMod.headingRad : leadMod.headingRad + Math.PI;
+          const aheadObj = findSameTrackAheadBumperDistanceMeters(
+            preHull,
+            leadMod.x,
+            leadMod.z,
+            travelHeading,
+            otherHulls,
+          );
+          if (aheadObj) {
+            const safeDist = Math.max(0, aheadObj.distanceMeters - 4.5);
+            blockedAheadMeters =
+              blockedAheadMeters !== null ? Math.min(blockedAheadMeters, safeDist) : safeDist;
+            unit.blockedByTramId = aheadObj.blockingTramId;
+          }
+        }
+      }
+
       unit.aheadSignal = this.signals.queryAheadSignal(
         unit.tram.segmentId,
         unit.tram.distanceAlongSegmentMeters,
@@ -480,7 +539,8 @@ export class FleetManager {
       const signedGradeRatio =
         unit.tram.direction === 'forward' ? preSlope.gradeRatio : -preSlope.gradeRatio;
 
-      unit.lastPose = stepTramKinematics(
+      const modelDef = getTramModelDefinition(unit.modelId);
+      const steppedPose = stepTramKinematics(
         unit.tram,
         this.graph,
         simDeltaSeconds,
@@ -488,6 +548,113 @@ export class FleetManager {
         blockedAheadMeters,
         signedGradeRatio,
       );
+      const steppedArticulated = sampleArticulatedTramPose(
+        unit.tram,
+        this.graph,
+        this.elevationGrid,
+        modelDef,
+      );
+
+      // Physical Tram-to-Tram Collision Enforcement (a tram can NEVER pass through another on the same track!)
+      const postHull = buildTramCollisionHull(
+        unit.id,
+        unit.displayName,
+        unit.modelId,
+        steppedArticulated,
+      );
+      const preCheck = checkTramHullCollision(preHull, otherHulls);
+      const postCheck = checkTramHullCollision(postHull, otherHulls);
+
+      const movedCloserIntoOverlap =
+        postCheck.colliding &&
+        (!preCheck.colliding ||
+          postCheck.minCenterlineDistanceMeters <= preCheck.minCenterlineDistanceMeters + 0.015);
+
+      if (movedCloserIntoOverlap && simDeltaSeconds > 0) {
+        // Binary-search back to exact non-overlapping bumper contact (or revert cleanly if already touching)
+        let resolvedPose = prevPose;
+        let resolvedArticulated = prevArticulatedPose;
+        let resolvedRouteIdx = prevRouteSegIdx;
+        let resolvedSegId = prevSegId;
+        let resolvedDist = prevDistAlong;
+
+        if (!preCheck.colliding) {
+          let lo = 0;
+          let hi = 1;
+          for (let iter = 0; iter < 6; iter++) {
+            const mid = (lo + hi) * 0.5;
+            unit.tram.routeSegmentIndex = prevRouteSegIdx;
+            unit.tram.segmentId = prevSegId;
+            unit.tram.distanceAlongSegmentMeters = prevDistAlong;
+            unit.tram.speedMps = prevSpeedMps;
+            const testPose = stepTramKinematics(
+              unit.tram,
+              this.graph,
+              simDeltaSeconds * mid,
+              isManualSelected ? manualInputForSelected : undefined,
+              blockedAheadMeters,
+              signedGradeRatio,
+            );
+            const testArt = sampleArticulatedTramPose(
+              unit.tram,
+              this.graph,
+              this.elevationGrid,
+              modelDef,
+            );
+            const testHull = buildTramCollisionHull(unit.id, unit.displayName, unit.modelId, testArt);
+            if (checkTramHullCollision(testHull, otherHulls).colliding) {
+              hi = mid;
+            } else {
+              lo = mid;
+              resolvedPose = testPose;
+              resolvedArticulated = testArt;
+              resolvedRouteIdx = unit.tram.routeSegmentIndex;
+              resolvedSegId = unit.tram.segmentId;
+              resolvedDist = unit.tram.distanceAlongSegmentMeters;
+            }
+          }
+        }
+
+        unit.tram.routeSegmentIndex = resolvedRouteIdx;
+        unit.tram.segmentId = resolvedSegId;
+        unit.tram.distanceAlongSegmentMeters = resolvedDist;
+        unit.tram.speedMps = 0;
+        unit.tram.signalState = 'collision';
+        unit.lastPose = resolvedPose;
+        unit.articulatedPose = resolvedArticulated;
+        unit.collidedWithTramId = postCheck.otherTramId;
+        unit.collidedWithDisplayName = postCheck.otherDisplayName;
+
+        const impactSpeed = Math.max(prevSpeedMps, unit.tram.speedMps);
+        if (impactSpeed > 0.35 && postCheck.otherTramId) {
+          const hardImpact = impactSpeed > 1.1;
+          if (isManualSelected && hardImpact) {
+            unit.tram.emergencyBrakeActive = true;
+          }
+          unit.lastCollisionEvent = {
+            tramId: unit.id,
+            otherTramId: postCheck.otherTramId,
+            otherDisplayName: postCheck.otherDisplayName ?? postCheck.otherTramId,
+            impactSpeedMps: impactSpeed,
+            hardImpact,
+          };
+        }
+        hullsByTramId.set(
+          unit.id,
+          buildTramCollisionHull(unit.id, unit.displayName, unit.modelId, unit.articulatedPose),
+        );
+      } else {
+        unit.lastPose = steppedPose;
+        unit.articulatedPose = steppedArticulated;
+        hullsByTramId.set(unit.id, postHull);
+        if (
+          !postCheck.colliding &&
+          postCheck.minCenterlineDistanceMeters > TRAM_COLLISION_CONTACT_METERS + 0.35
+        ) {
+          unit.collidedWithTramId = null;
+          unit.collidedWithDisplayName = null;
+        }
+      }
 
       // Driver Mode SPAD protection (Zwangsbremsung): crossing an active F0 Halt signal at speed latches E-brake!
       if (isManualSelected && unit.tram.direction === 'forward' && unit.tram.speedMps > 1.2) {
@@ -506,12 +673,6 @@ export class FleetManager {
           }
         }
       }
-      unit.articulatedPose = sampleArticulatedTramPose(
-        unit.tram,
-        this.graph,
-        this.elevationGrid,
-        getTramModelDefinition(unit.modelId),
-      );
       unit.doorOpenProgress = stepDoorOpenProgress(
         unit.doorOpenProgress,
         unit.tram.doorState,

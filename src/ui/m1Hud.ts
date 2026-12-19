@@ -60,6 +60,7 @@ export interface TramHudStatus {
   readonly signalState: TramSignalState;
   readonly aheadSignal: CabSignalLookahead;
   readonly spadWarningActive: boolean;
+  readonly collidedWithDisplayName: string | null;
   readonly isNightMode: boolean;
   readonly passengerCount: number;
   readonly passengerCapacity: number;
@@ -118,6 +119,8 @@ function formatSignalLabel(signal: TramSignalState): string {
       return 'DOOR INTERLOCK';
     case 'emergency_brake':
       return 'EMERGENCY BRAKE';
+    case 'collision':
+      return 'COLLISION!';
     case 'terminus_stop':
       return 'TERMINUS';
   }
@@ -827,23 +830,30 @@ export class M1Hud {
       this.drvPowerNeedleEl.setAttribute('transform', `rotate(${pwrAngle.toFixed(1)} 50 54)`);
     }
 
-    // BOStrab Cab Signal Repeater (F0 / F1 / F2 / F3 / F4 + Anforderung A + SPAD alert)
-    const activeAspect = status.spadWarningActive ? 'F0' : status.aheadSignal.aspect;
+    // BOStrab Cab Signal Repeater (F0 / F1 / F2 / F3 / F4 + Anforderung A + SPAD / Collision alert)
+    const isColliding = status.collidedWithDisplayName !== null || status.signalState === 'collision';
+    const activeAspect = status.spadWarningActive || isColliding ? 'F0' : status.aheadSignal.aspect;
     for (const [asp, el] of this.bostrabAspectEls.entries()) {
       el.setAttribute('opacity', asp === activeAspect ? '1' : '0.07');
     }
-    this.drvBostrabBoxEl?.classList.toggle('is-halt', activeAspect === 'F0' || status.spadWarningActive);
+    this.drvBostrabBoxEl?.classList.toggle(
+      'is-halt',
+      activeAspect === 'F0' || status.spadWarningActive || isColliding,
+    );
     if (this.drvSignalEl) {
-      this.drvSignalEl.textContent = status.spadWarningActive
-        ? 'F0 SPAD!'
-        : status.aheadSignal.signalId
-          ? status.aheadSignal.label
-          : formatSignalLabel(status.signalState);
+      this.drvSignalEl.textContent = isColliding
+        ? 'COLLISION!'
+        : status.spadWarningActive
+          ? 'F0 SPAD!'
+          : status.aheadSignal.signalId
+            ? status.aheadSignal.label
+            : formatSignalLabel(status.signalState);
       this.drvSignalEl.dataset.state = status.signalState;
     }
     if (this.drvBostrabDistEl) {
-      this.drvBostrabDistEl.textContent =
-        status.aheadSignal.distanceMeters !== null
+      this.drvBostrabDistEl.textContent = isColliding
+        ? (status.collidedWithDisplayName ?? 'BLOCKED')
+        : status.aheadSignal.distanceMeters !== null
           ? `${Math.round(status.aheadSignal.distanceMeters)} m`
           : 'FREE';
     }
@@ -891,7 +901,7 @@ export class M1Hud {
     this.lampDoorsEl?.classList.toggle('is-green', status.doorState === 'closed');
     this.lampHaltEl?.classList.toggle(
       'is-red',
-      activeAspect === 'F0' || status.emergencyBrakeActive || status.spadWarningActive,
+      activeAspect === 'F0' || status.emergencyBrakeActive || status.spadWarningActive || isColliding,
     );
     this.lampBrakeEl?.classList.toggle(
       'is-amber',

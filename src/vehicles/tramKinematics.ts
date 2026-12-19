@@ -13,6 +13,7 @@ export type TramSignalState =
   | 'signal_red'
   | 'door_interlock'
   | 'emergency_brake'
+  | 'collision'
   | 'terminus_stop';
 
 export interface ManualDriveInput {
@@ -195,15 +196,9 @@ export function stepTramKinematics(
     } else if (tram.operatingMode === 'manual') {
       const throttle = Math.max(0, Math.min(1, manualInput?.throttle ?? 0));
       const serviceBrake = Math.max(0, Math.min(1, manualInput?.serviceBrake ?? 0));
-      const blockStopGuard =
-        blockedAheadMeters !== null &&
-        blockedAheadMeters <= computeStoppingDistanceMeters(tram.speedMps, tram.spec.serviceBrakeMps2) + 6;
       tram.signalState = blockedAheadMeters !== null ? 'signal_red' : 'clear';
 
-      if (blockStopGuard) {
-        // Automatic train protection stops manual tram safely before an occupied exclusive block
-        tram.speedMps = Math.max(0, tram.speedMps - tram.spec.serviceBrakeMps2 * simDeltaSeconds);
-      } else if (serviceBrake > 0) {
+      if (serviceBrake > 0) {
         tram.speedMps = Math.max(
           0,
           tram.speedMps - tram.spec.serviceBrakeMps2 * serviceBrake * simDeltaSeconds,

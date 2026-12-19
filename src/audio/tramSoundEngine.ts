@@ -360,6 +360,28 @@ export class TramSoundEngine {
   }
 
   /**
+   * Realistic metallic coupler bump / tram collision impact sound scaled by impact speed.
+   */
+  public playCollisionImpact(impactSpeedMps: number): void {
+    this.unlockedByGesture = true;
+    if (!this.enabled) return;
+    const ctx = this.ensureContextAndLoops();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime + 0.003;
+    const intensity = clamp(impactSpeedMps / 8.0, 0.28, 1.0);
+
+    // Heavy structural steel thud + coupler metallic clank
+    this.triggerLowThud(ctx, now, 88, 0.34 * intensity, 0.28);
+    this.triggerShortNoiseBurst(ctx, now, 0.12 + intensity * 0.24, 920, 1.4, 0.32 * intensity);
+    this.triggerShortNoiseBurst(ctx, now + 0.015, 0.18 + intensity * 0.26, 2350, 2.2, 0.24 * intensity);
+    // Secondary chassis recoil clunk
+    if (intensity > 0.45) {
+      this.triggerLowThud(ctx, now + 0.11, 64, 0.22 * intensity, 0.22);
+    }
+  }
+
+  /**
    * Updates all continuous real-time tram sound layers (traction motor, regen braking,
    * steel rail rumble, periodic bogie rail-joint clack-clack, curve flange squeal,
    * stop pneumatic holding-brake hiss, and emergency magnetic track brake clank).

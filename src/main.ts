@@ -289,6 +289,7 @@ async function bootstrapApp(): Promise<void> {
       signalState: selected.tram.signalState,
       aheadSignal: selected.aheadSignal,
       spadWarningActive: selected.spadWarningActive,
+      collidedWithDisplayName: selected.collidedWithDisplayName,
       isNightMode: lightingController.getTargetMode() === 'night',
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
@@ -722,6 +723,17 @@ async function bootstrapApp(): Promise<void> {
     }
 
     const selected = fleet.getSelectedUnit();
+    if (selected.lastCollisionEvent) {
+      const ev = selected.lastCollisionEvent;
+      soundEngine.playCollisionImpact(ev.impactSpeedMps);
+      const kmh = Math.round(ev.impactSpeedMps * 3.6);
+      hud?.showToast(
+        ev.hardImpact
+          ? `COLLISION with ${ev.otherDisplayName} (${kmh} km/h)! Reverse (V) or wait for clearance.`
+          : `Bumper contact with ${ev.otherDisplayName} — track occupied ahead.`,
+      );
+      pushTramHud();
+    }
     if (selected.tram.doorState !== lastSelectedDoorState) {
       if (selected.tram.doorState === 'opening' || selected.tram.doorState === 'open') {
         if (lastSelectedDoorState === 'closed' || lastSelectedDoorState === 'closing') {
