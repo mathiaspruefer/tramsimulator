@@ -91,6 +91,7 @@ export interface M1HudCallbacks {
   readonly onFocusStop: (x: number, z: number) => void;
   readonly onSelectTram: (tramId: string) => void;
   readonly onSelectLineHighlight: (filter: LineHighlightFilter) => void;
+  readonly onToggleLusan3d: () => void;
   readonly onToggleFollowTram: () => void;
   readonly onSetSimSpeed: (speed: SimulationSpeedMultiplier) => void;
   readonly onSetGameMode: (mode: ActiveGameMode) => void;
@@ -198,6 +199,7 @@ export class M1Hud {
   private readonly netFleetListEl: HTMLElement | null;
   private readonly netStopListEl: HTMLElement | null;
   private readonly netRouteHeadingEl: HTMLElement | null;
+  private readonly netLusan3dBtn: HTMLButtonElement | null;
   private readonly lineFilterButtons: ReadonlyMap<LineHighlightFilter, HTMLButtonElement>;
 
   private readonly drvHeaderEl: HTMLElement | null;
@@ -290,6 +292,7 @@ export class M1Hud {
     this.netFleetListEl = document.getElementById('net-fleet-list');
     this.netStopListEl = document.getElementById('net-stop-list');
     this.netRouteHeadingEl = document.getElementById('net-route-heading');
+    this.netLusan3dBtn = document.getElementById('btn-net-lusan-3d') as HTMLButtonElement | null;
 
     this.drvHeaderEl = document.getElementById('drv-tram-header');
     this.drvModelSelectEl = document.getElementById('sel-drv-tram-model') as HTMLSelectElement | null;
@@ -362,6 +365,7 @@ export class M1Hud {
 
     this.bindClick(this.tabNetworkBtn, () => callbacks.onSetGameMode('network'));
     this.bindClick(this.tabDriverBtn, () => callbacks.onSetGameMode('driver'));
+    this.bindClick(this.netLusan3dBtn, callbacks.onToggleLusan3d);
     this.bindClick(document.getElementById('btn-net-take-control'), () =>
       callbacks.onSetGameMode('driver'),
     );
@@ -997,6 +1001,19 @@ export class M1Hud {
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', String(isActive));
     });
+  }
+
+  public updateLusan3dState(enabled: boolean, loadState: 'idle' | 'loading' | 'loaded' | 'error'): void {
+    if (!this.netLusan3dBtn) return;
+    this.netLusan3dBtn.classList.toggle('is-active', enabled);
+    this.netLusan3dBtn.disabled = loadState === 'loading';
+    if (loadState === 'loading') {
+      this.netLusan3dBtn.textContent = 'Lusan 3D lädt...';
+    } else if (loadState === 'error') {
+      this.netLusan3dBtn.textContent = 'Lusan 3D: Fehler';
+    } else {
+      this.netLusan3dBtn.textContent = enabled ? 'Lusan 3D-Ansicht: AN' : 'Lusan 3D-Ansicht: AUS';
+    }
   }
 
   public updateLighting(mode: LightingMode): void {

@@ -40,8 +40,16 @@ export interface GeraDbRailDataset {
   readonly lines: readonly (readonly number[])[];
 }
 
+export interface ExcludedTreeBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
 export interface GeraEnvironmentRig {
   readonly updateCameraAndWater: (camX: number, camZ: number, deltaSeconds: number) => void;
+  readonly setExcludedTreeBounds: (bounds: ExcludedTreeBounds | null) => void;
   readonly setNightBlend: (nightBlend: number) => void;
   readonly dispose: () => void;
 }
@@ -487,6 +495,7 @@ export function createGeraEnvironmentRenderer(
 
   let lastTreeCamX = Number.NaN;
   let lastTreeCamZ = Number.NaN;
+  let excludedTreeBounds: ExcludedTreeBounds | null = null;
   const tmpMat = new Matrix();
   const tmpQuat = new Quaternion();
   const tmpScale = new Vector3();
@@ -502,6 +511,15 @@ export function createGeraEnvironmentRenderer(
 
     for (let k = 0; k < allTrees.length && trunkCount < MAX_VISIBLE_TREES; k++) {
       const tr = allTrees[k]!;
+      if (
+        excludedTreeBounds &&
+        tr.x >= excludedTreeBounds.minX &&
+        tr.x <= excludedTreeBounds.maxX &&
+        tr.z >= excludedTreeBounds.minZ &&
+        tr.z <= excludedTreeBounds.maxZ
+      ) {
+        continue;
+      }
       const dx = tr.x - camX;
       const dz = tr.z - camZ;
       if (dx * dx + dz * dz > rSq) continue;
@@ -577,6 +595,12 @@ export function createGeraEnvironmentRenderer(
         lastTreeCamX = camX;
         lastTreeCamZ = camZ;
         refreshVisibleTrees(camX, camZ);
+      }
+    },
+    setExcludedTreeBounds: (bounds: ExcludedTreeBounds | null) => {
+      excludedTreeBounds = bounds;
+      if (Number.isFinite(lastTreeCamX) && Number.isFinite(lastTreeCamZ)) {
+        refreshVisibleTrees(lastTreeCamX, lastTreeCamZ);
       }
     },
     setNightBlend: (nightBlend: number) => {

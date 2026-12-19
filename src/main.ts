@@ -30,6 +30,7 @@ import {
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
+import { createLusan3dRegionController } from './rendering/lusan3dRegionRenderer';
 import { PassengerRenderer } from './rendering/passengerRenderer';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
@@ -227,10 +228,29 @@ async function bootstrapApp(): Promise<void> {
     dbRailData,
     trackClearance,
   );
+  const lusan3dRegion = createLusan3dRegionController(scene, (enabled, state, meta) => {
+    hud?.updateLusan3dState(enabled, state);
+    if (enabled && state === 'loaded' && meta) {
+      tileStreamer?.setSuppressedBuildingTileKeys(meta.coveredTileKeys);
+      environmentRig.setExcludedTreeBounds(meta.bounds);
+      followTramEnabled = false;
+      cameraController.setZoomPreset(2); // Stadtübersicht (160 m) showing the whole Lusan 3D corridor!
+      cameraController.focusOnPosition(meta.focusX, meta.focusZ);
+      tileStreamer?.updateAroundCamera(meta.focusX, meta.focusZ, true);
+      hud?.showToast('Lusan 3D-Ansicht aktiv (Google-Photogrammetrie via Blosm, lokal ohne API-Kosten)');
+    } else if (!enabled) {
+      tileStreamer?.setSuppressedBuildingTileKeys([]);
+      environmentRig.setExcludedTreeBounds(null);
+      if (state === 'loaded') {
+        hud?.showToast('Lusan 3D-Ansicht deaktiviert — Standard-LoD2-Stadtmodell aktiv');
+      }
+    }
+  });
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
+  lusan3dRegion.setNightBlend(lightingController.getNightBlend());
   firstPersonCab.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
@@ -581,6 +601,13 @@ async function bootstrapApp(): Promise<void> {
       highlightedLine = filter;
       trackRig.setHighlightedLine(filter);
       pushTramHud();
+    },
+    onToggleLusan3d: () => {
+      const next = !lusan3dRegion.isEnabled();
+      if (next) {
+        hud?.showToast('Lade Lusan 3D-Photogrammetrie...');
+      }
+      void lusan3dRegion.setEnabled(next);
     },
     onToggleFollowTram: toggleFollowTram,
     onSetSimSpeed: (speed) => {
@@ -996,6 +1023,7 @@ async function bootstrapApp(): Promise<void> {
     visualPool.setNightBlend(nightBlend);
     trafficRenderer.setNightBlend(nightBlend);
     environmentRig.setNightBlend(nightBlend);
+    lusan3dRegion.setNightBlend(nightBlend);
     firstPersonCab.setNightBlend(nightBlend);
     passengerRenderer.setNightBlend(nightBlend);
     scene.render();
@@ -1028,6 +1056,7 @@ async function bootstrapApp(): Promise<void> {
     googleMapsService.dispose();
     visualPool.dispose();
     environmentRig.dispose();
+    lusan3dRegion.dispose();
     heroLandmarksRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();

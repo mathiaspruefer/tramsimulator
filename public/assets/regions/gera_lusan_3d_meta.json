@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "name": "Lusan 3D (Google Photogrammetrie via Blosm)",
+  "glbUrl": "./assets/regions/gera_lusan_3d.glb",
+  "anchorX": -559.46,
+  "anchorY": 0.0,
+  "anchorZ": -3530.72,
+  "bounds": {
+    "minX": -1103.37,
+    "maxX": -15.55,
+    "minZ": -3821.15,
+    "maxZ": -3240.28
+  },
+  "focusX": -514.5,
+  "focusZ": -3490.7,
+  "coveredTileKeys": [
+    "-3_-8",
+    "-3_-7",
+    "-2_-8",
+    "-2_-7",
+    "-1_-8",
+    "-1_-7"
+  ],
+  "triangles": 182702,
+  "verticalOffsetAppliedMeters": 249.65
+}

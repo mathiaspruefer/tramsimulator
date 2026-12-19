@@ -401,6 +401,7 @@ export class CityTileStreamer {
   private readonly groundMesh: Mesh;
   private readonly trackClearance?: TrackCorridorClearanceIndex;
   private suppressedTileKeys = new Set<string>();
+  private suppressedBuildingTileKeys = new Set<string>();
 
   private activeConfig: TileStreamingConfig;
   private groundImageryMode: GroundImageryMode = 'ortho';
@@ -743,20 +744,34 @@ export class CityTileStreamer {
     }
   }
 
+  /**
+   * Suppresses ONLY building/surface meshes (keeping DOP20 aerial ground visible!) on specific
+   * tiles overlapped by a localized 3D photogrammetry region (e.g., Lusan 3D), preventing
+   * LoD2 buildings from poking through while avoiding empty ground gaps around the patch edges.
+   */
+  public setSuppressedBuildingTileKeys(keys: readonly string[]): void {
+    this.suppressedBuildingTileKeys = new Set(keys);
+    for (const tile of this.loadedTiles.values()) {
+      this.applyTileSuppression(tile);
+    }
+    this.rebuildInstancedEnvironmentProps();
+  }
+
   private applyTileSuppression(tile: LoadedTileVisual): void {
-    const visible = !this.suppressedTileKeys.has(tile.key);
+    const fullVisible = !this.suppressedTileKeys.has(tile.key);
+    const meshesVisible = fullVisible && !this.suppressedBuildingTileKeys.has(tile.key);
     for (const m of tile.meshes) {
-      m.isVisible = visible;
+      m.isVisible = meshesVisible;
     }
     for (const m of tile.fpSurfaceMeshes) {
-      m.isVisible = visible;
-      m.setEnabled(visible && this.firstPersonMode);
+      m.isVisible = meshesVisible;
+      m.setEnabled(meshesVisible && this.firstPersonMode);
     }
     if (tile.orthoPatch) {
-      tile.orthoPatch.mesh.isVisible = visible;
+      tile.orthoPatch.mesh.isVisible = fullVisible;
     }
     if (tile.satellitePatch) {
-      tile.satellitePatch.mesh.isVisible = visible;
+      tile.satellitePatch.mesh.isVisible = fullVisible;
     }
   }
 
@@ -1235,6 +1250,9 @@ export class CityTileStreamer {
 
     for (const tile of this.loadedTiles.values()) {
       if (tile.lod !== 3) continue;
+      if (this.suppressedTileKeys.has(tile.key) || this.suppressedBuildingTileKeys.has(tile.key)) {
+        continue;
+      }
 
       // Scatter stylized classic park trees inside park polygons
       for (const area of tile.data.areas) {
