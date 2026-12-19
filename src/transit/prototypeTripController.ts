@@ -156,6 +156,7 @@ export function updatePrototypeTrip(
   simTimeOfDaySeconds: number,
   simDeltaSeconds: number,
   demandMultiplier = 1.0,
+  holdDoorsForPassengers = false,
 ): void {
   if (trip.stops.length === 0) {
     return;
@@ -243,7 +244,11 @@ export function updatePrototypeTrip(
       targetStop.served = true;
       trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex, demandMultiplier);
     }
-  } else if (trip.dwellPhase === 'boarding' && trip.phaseTimerSeconds <= 0) {
+  } else if (
+    trip.dwellPhase === 'boarding' &&
+    trip.phaseTimerSeconds <= 0 &&
+    (!holdDoorsForPassengers || trip.phaseTimerSeconds <= -6.5)
+  ) {
     tram.doorState = 'closing';
     trip.dwellPhase = 'doors_closing';
     trip.phaseTimerSeconds = DOOR_TRANSITION_SECONDS;

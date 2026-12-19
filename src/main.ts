@@ -1,7 +1,7 @@
 import './style.css';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
-import { TramBellAudio } from './audio/tramBellAudio';
+import { TramSoundEngine } from './audio/tramSoundEngine';
 import { IsometricCameraController } from './camera/isometricCameraController';
 import { DEFAULT_CAMERA_CONFIG, type IsometricCameraConfig } from './camera/isometricCameraState';
 import { DEFAULT_RUNTIME_CONFIG, selectRenderBackend } from './core/engineConfig';
@@ -23,6 +23,7 @@ import { CityTileStreamer } from './rendering/cityTileStreamer';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
+import { PassengerRenderer } from './rendering/passengerRenderer';
 import { RenderMetricsCollector } from './rendering/renderMetrics';
 import { RoadTrafficRenderer } from './rendering/roadTrafficRenderer';
 import { createStreetLampRenderer } from './rendering/streetLampRenderer';
@@ -185,16 +186,18 @@ async function bootstrapApp(): Promise<void> {
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
   const streetLampRig = createStreetLampRenderer(scene, trackGraph, elevationGrid);
   const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController, elevationGrid);
+  const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
+  passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
   const startTimeSec = 8 * 3600 + 15 * 60;
   const simClock = createSimulationClock(startTimeSec);
   const fleet = new FleetManager(trackGraph, startTimeSec, undefined, elevationGrid, serviceDayType);
   const tramSignalRig = createTramSignalRenderer(scene, fleet.signals.getAllSignals(), elevationGrid);
   const modeState = createInitialGameModeState('network');
-  const bellAudio = new TramBellAudio();
-  bellAudio.setEnabled(userSettings.audioEnabled);
+  const soundEngine = new TramSoundEngine();
+  soundEngine.setEnabled(userSettings.audioEnabled);
 
   const visualPool = await createTramVisualPool(scene, lightingController);
   visualPool.setNightBlend(lightingController.getNightBlend());
@@ -222,6 +225,10 @@ async function bootstrapApp(): Promise<void> {
 
   const metricsCollector = new RenderMetricsCollector(engine, scene);
   let lastSelectedDoorState = initialSelected.tram.doorState;
+  let lastSelectedAudioTramId = initialSelected.id;
+  let lastSelectedSpeedMps = initialSelected.tram.speedMps;
+  let lastSelectedHeadingRad = initialSelected.lastPose.headingRad;
+  let lastLeverNotch = 0;
 
   const refreshSaveStatusText = async (): Promise<void> => {
     try {
@@ -278,6 +285,7 @@ async function bootstrapApp(): Promise<void> {
       direction: selected.tram.direction,
       doorState: selected.tram.doorState,
       activeDoorSide: selected.tram.activeDoorSide,
+      boardingPhase: fleet.stationPassengers.getTramExchangePhase(selected.id),
       signalState: selected.tram.signalState,
       aheadSignal: selected.aheadSignal,
       spadWarningActive: selected.spadWarningActive,
@@ -339,7 +347,7 @@ async function bootstrapApp(): Promise<void> {
 
   const triggerBell = (): void => {
     modeState.bellRingCount++;
-    bellAudio.ring();
+    soundEngine.ring(fleet.getSelectedUnit().modelId);
   };
 
   const selectTramById = (tramId: string): void => {
@@ -501,20 +509,34 @@ async function bootstrapApp(): Promise<void> {
     },
     onDriverLeverChange: (leverValue) => {
       setMasterControllerLever(modeState, leverValue);
+      const notch = Math.round(leverValue * 4);
+      if (notch !== lastLeverNotch) {
+        lastLeverNotch = notch;
+        soundEngine.playCabSwitchClick(notch === 0);
+      }
       pushTramHud();
     },
     onDriverEmergencyBrake: () => {
       toggleEmergencyBrake(modeState, fleet.getSelectedUnit().tram);
+      soundEngine.playCabSwitchClick(true);
       pushTramHud();
     },
     onDriverToggleDoors: () => {
-      if (tryToggleManualDoors(fleet.getSelectedUnit().tram)) {
-        bellAudio.playDoorChime();
+      const selTram = fleet.getSelectedUnit().tram;
+      if (tryToggleManualDoors(selTram)) {
+        if (selTram.doorState === 'open') {
+          soundEngine.playDoorOpen();
+        } else {
+          soundEngine.playDoorClose();
+        }
+        lastSelectedDoorState = selTram.doorState;
       }
       pushTramHud();
     },
     onDriverToggleDirection: () => {
-      tryToggleDriverDirection(fleet.getSelectedUnit().tram);
+      if (tryToggleDriverDirection(fleet.getSelectedUnit().tram)) {
+        soundEngine.playCabSwitchClick(true);
+      }
       pushTramHud();
     },
     onDriverBell: triggerBell,
@@ -539,7 +561,7 @@ async function bootstrapApp(): Promise<void> {
     onDeleteSave: () => void handleDeleteSave(),
     onChangeSettings: (partial) => {
       userSettings = { ...userSettings, ...partial };
-      bellAudio.setEnabled(userSettings.audioEnabled);
+      soundEngine.setEnabled(userSettings.audioEnabled);
       const camSnap = cameraController.getSnapshot();
       tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
       if (
@@ -616,20 +638,28 @@ async function bootstrapApp(): Promise<void> {
       case 'KeyB':
         if (modeState.activeMode === 'driver') {
           toggleEmergencyBrake(modeState, selected.tram);
+          soundEngine.playCabSwitchClick(true);
           pushTramHud();
         }
         break;
       case 'KeyO':
         if (modeState.activeMode === 'driver') {
           if (tryToggleManualDoors(selected.tram)) {
-            bellAudio.playDoorChime();
+            if (selected.tram.doorState === 'open') {
+              soundEngine.playDoorOpen();
+            } else {
+              soundEngine.playDoorClose();
+            }
+            lastSelectedDoorState = selected.tram.doorState;
           }
           pushTramHud();
         }
         break;
       case 'KeyV':
         if (modeState.activeMode === 'driver') {
-          tryToggleDriverDirection(selected.tram);
+          if (tryToggleDriverDirection(selected.tram)) {
+            soundEngine.playCabSwitchClick(true);
+          }
           pushTramHud();
         }
         break;
@@ -677,11 +707,43 @@ async function bootstrapApp(): Promise<void> {
 
     const selected = fleet.getSelectedUnit();
     if (selected.tram.doorState !== lastSelectedDoorState) {
-      if (selected.tram.doorState === 'opening' || selected.tram.doorState === 'closing') {
-        bellAudio.playDoorChime();
+      if (selected.tram.doorState === 'opening' || selected.tram.doorState === 'open') {
+        if (lastSelectedDoorState === 'closed' || lastSelectedDoorState === 'closing') {
+          soundEngine.playDoorOpen();
+        }
+      } else if (selected.tram.doorState === 'closing' || selected.tram.doorState === 'closed') {
+        if (lastSelectedDoorState === 'open' || lastSelectedDoorState === 'opening') {
+          soundEngine.playDoorClose();
+        }
       }
       lastSelectedDoorState = selected.tram.doorState;
     }
+
+    // Continuous realistic tram acoustics (traction inverter, regen brake, rail rumble/clack, flange squeal, E-brake)
+    let selectedAccelMps2 = 0;
+    let selectedYawRate = 0;
+    if (selected.id === lastSelectedAudioTramId && simDtSeconds > 0.0005) {
+      selectedAccelMps2 = (selected.tram.speedMps - lastSelectedSpeedMps) / simDtSeconds;
+      let dHeading = selected.lastPose.headingRad - lastSelectedHeadingRad;
+      while (dHeading > Math.PI) dHeading -= Math.PI * 2;
+      while (dHeading < -Math.PI) dHeading += Math.PI * 2;
+      selectedYawRate = Math.abs(dHeading) / simDtSeconds;
+    }
+    lastSelectedAudioTramId = selected.id;
+    lastSelectedSpeedMps = selected.tram.speedMps;
+    lastSelectedHeadingRad = selected.lastPose.headingRad;
+
+    soundEngine.updateContinuous({
+      speedMps: selected.tram.speedMps,
+      accelMps2: selectedAccelMps2,
+      yawRateRadPerSec: selectedYawRate,
+      modelId: selected.modelId,
+      emergencyBrakeActive: selected.tram.emergencyBrakeActive,
+      doorsNotClosed: selected.tram.doorState !== 'closed',
+      isDriverMode: modeState.activeMode === 'driver',
+      simSpeedMultiplier: getEffectiveSpeedMultiplier(simClock),
+      distanceDeltaMeters: selected.tram.speedMps * simDtSeconds,
+    });
 
     if (followTramEnabled) {
       cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
@@ -717,12 +779,18 @@ async function bootstrapApp(): Promise<void> {
     }
 
     trafficRenderer.syncCars(trafficSim.cars);
+    passengerRenderer.syncPassengers(
+      fleet.stationPassengers.passengers,
+      camSnap.targetX,
+      camSnap.targetZ,
+    );
     lightingController.update(realDtSeconds);
     const nightBlend = lightingController.getNightBlend();
     tileStreamer?.setNightBlend(nightBlend);
     streetLampRig.setNightBlend(nightBlend);
     visualPool.setNightBlend(nightBlend);
     trafficRenderer.setNightBlend(nightBlend);
+    passengerRenderer.setNightBlend(nightBlend);
     scene.render();
 
     telemetryAccumulatorSeconds += realDtSeconds;
@@ -744,9 +812,10 @@ async function bootstrapApp(): Promise<void> {
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', handleGlobalKeyDown);
     window.removeEventListener('keyup', handleGlobalKeyUp);
-    bellAudio.dispose();
+    soundEngine.dispose();
     hud?.dispose();
     metricsCollector.dispose();
+    passengerRenderer.dispose();
     trafficRenderer.dispose();
     tileStreamer?.dispose();
     googleMapsService.dispose();

@@ -34,6 +34,10 @@ import {
   getTripStatusSnapshot,
   updatePrototypeTrip,
 } from './prototypeTripController';
+import {
+  type PassengerTramQuery,
+  StationPassengerSimulation,
+} from './stationPassengerSimulation';
 
 export interface FleetTramUnit {
   readonly id: string;
@@ -106,6 +110,7 @@ export class FleetManager {
   public readonly elevationGrid: ElevationGrid;
   public readonly reservations: BlockReservationService;
   public readonly signals: TramSignalController;
+  public readonly stationPassengers: StationPassengerSimulation;
   public readonly units: FleetTramUnit[] = [];
   private readonly unitById = new Map<string, FleetTramUnit>();
   public selectedTramId: string;
@@ -121,6 +126,7 @@ export class FleetManager {
     this.elevationGrid = elevationGrid;
     this.reservations = new BlockReservationService();
     this.signals = new TramSignalController(graph);
+    this.stationPassengers = new StationPassengerSimulation(graph);
     const initialPeakActive = isPeakReinforcementWindow(startTimeOfDaySeconds, initialDayType);
 
     for (const spec of specs) {
@@ -463,6 +469,7 @@ export class FleetManager {
         simTimeOfDaySeconds,
         simDeltaSeconds,
         demandMultiplier,
+        this.stationPassengers.isTramExchangeBusy(unit.id),
       );
 
       const preSlope = this.elevationGrid.sampleSlopeAlongHeading(
@@ -529,5 +536,31 @@ export class FleetManager {
     }
 
     this.reservations.resolveDeadlocks(currentBlockByTram);
+
+    // Step station passengers (waiting, strict exit-before-enter, boarding) and sync live tram occupancy
+    const passengerQueries: PassengerTramQuery[] = this.units.map((u) => ({
+      id: u.id,
+      modelId: u.modelId,
+      inService: u.inService,
+      speedMps: u.tram.speedMps,
+      doorState: u.tram.doorState,
+      doorOpenProgress: u.doorOpenProgress,
+      activeDoorSide: u.tram.activeDoorSide,
+      passengerCount: u.tram.passengerCount,
+      passengerCapacity: u.tram.spec.passengerCapacity,
+      x: u.lastPose.x,
+      z: u.lastPose.z,
+      articulatedPose: u.articulatedPose,
+    }));
+    const countDeltas = this.stationPassengers.step(simDeltaSeconds, passengerQueries, demandMultiplier);
+    for (const ev of countDeltas) {
+      const targetUnit = this.unitById.get(ev.tramId);
+      if (targetUnit) {
+        targetUnit.tram.passengerCount = Math.max(
+          0,
+          Math.min(targetUnit.tram.spec.passengerCapacity, targetUnit.tram.passengerCount + ev.delta),
+        );
+      }
+    }
   }
 }

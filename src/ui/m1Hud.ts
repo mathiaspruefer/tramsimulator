@@ -10,6 +10,7 @@ import type { GroundImageryMode, QualityPreset, UserSettingsV1 } from '../saveLo
 import { type SimulationSpeedMultiplier, formatTimeOfDay } from '../simulation/simulationClock';
 import type { CabSignalLookahead } from '../track/tramSignalSystem';
 import type { TripStatusSnapshot } from '../transit/prototypeTripController';
+import type { TramBoardingExchangePhase } from '../transit/stationPassengerSimulation';
 import {
   type ServiceDayType,
   getPassengerDemandMultiplier,
@@ -55,6 +56,7 @@ export interface TramHudStatus {
   readonly direction: 'forward' | 'backward';
   readonly doorState: TramDoorState;
   readonly activeDoorSide: 'right' | 'left' | 'both' | null;
+  readonly boardingPhase: TramBoardingExchangePhase;
   readonly signalState: TramSignalState;
   readonly aheadSignal: CabSignalLookahead;
   readonly spadWarningActive: boolean;
@@ -802,7 +804,17 @@ export class M1Hud {
     }
     if (this.drvDoorsEl) {
       const side = status.activeDoorSide ? ` (${status.activeDoorSide[0]!.toUpperCase()})` : '';
-      this.drvDoorsEl.textContent = `${status.doorState.toUpperCase()}${side}`;
+      const phaseTag =
+        status.doorState === 'open'
+          ? status.boardingPhase === 'alighting'
+            ? ' • EXITING'
+            : status.boardingPhase === 'boarding'
+              ? ' • BOARDING'
+              : status.boardingPhase === 'complete'
+                ? ' • READY'
+                : ''
+          : '';
+      this.drvDoorsEl.textContent = `${status.doorState.toUpperCase()}${side}${phaseTag}`;
     }
     if (this.drvPassengersEl) {
       this.drvPassengersEl.textContent = `${status.passengerCount} / ${status.passengerCapacity}`;
