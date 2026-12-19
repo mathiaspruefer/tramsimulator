@@ -22,6 +22,7 @@ import math
 import os
 import bpy
 import bmesh
+import numpy as np
 
 WORKSPACE = os.path.abspath(os.getcwd())
 BLEND_OUT = os.path.join(WORKSPACE, "assets_src", "trams", "gera_fleet_models_m14.blend")
@@ -33,42 +34,432 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_mat(name, rgba, metallic=0.1, roughness=0.45, emission=None, emission_strength=0.0):
+def make_packed_image(name, width, height, rgba_array):
+    """Creates a packed Blender image from a (H, W, 4) float32 numpy array in [0..1]."""
+    img = bpy.data.images.new(name=name, width=width, height=height, alpha=True)
+    flat = np.clip(rgba_array, 0.0, 1.0).astype(np.float32).ravel()
+    img.pixels.foreach_set(flat)
+    img.pack()
+    return img
+
+
+def build_sedan_paint_texture():
+    """Neutral metallic clearcoat car-body PBR texture (panel seams, sills, micro-flake)."""
+    w, h = 512, 512
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / w
+    v = yy / h
+
+    # Base clean bright white-silver (so ThinInstance per-car tinting stays vibrant!)
+    rng = np.random.default_rng(42)
+    flake = (rng.random((h, w)).astype(np.float32) - 0.5) * 0.032
+    base = np.full((h, w), 0.965, dtype=np.float32) + flake
+
+    # Soft vertical clearcoat shading gradient (bright upper shoulder, subtly darker rocker sill)
+    sill_ao = 0.84 + 0.16 * np.clip(v * 2.6, 0.0, 1.0)
+    shoulder_sheen = 1.0 + 0.035 * np.exp(-((v - 0.68) ** 2) / 0.015)
+    base *= sill_ao * shoulder_sheen
+
+    # Crisp subtle door-gap & hood/trunk shutlines (repeating clean automotive panel seams)
+    for seam_u in (0.19, 0.50, 0.81):
+        dist = np.abs(u - seam_u)
+        seam = np.clip(dist / 0.0045, 0.0, 1.0)
+        base *= 0.68 + 0.32 * seam
+    for seam_v in (0.16, 0.78):
+        dist = np.abs(v - seam_v)
+        seam = np.clip(dist / 0.004, 0.0, 1.0)
+        base *= 0.82 + 0.18 * seam
+
+    # Subtle lower side rub-strip accent & chrome door handle highlights
+    handle_mask = (
+        ((np.abs(u - 0.43) < 0.032) | (np.abs(u - 0.74) < 0.032))
+        & (np.abs(v - 0.61) < 0.014)
+    )
+    base = np.where(handle_mask, 0.76, base)
+
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = base
+    rgba[:, :, 1] = base
+    rgba[:, :, 2] = base
+    return make_packed_image("sedan_paint_albedo", w, h, rgba)
+
+
+def build_gera_license_plate_texture():
+    """Authentic German EU license plate for Gera: [D] G · TR 2026."""
+    w, h = 256, 64
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, :3] = 0.95  # Reflective white German plate
+
+    # Thin black border
+    rgba[:4, :, :3] = 0.08
+    rgba[-4:, :, :3] = 0.08
+    rgba[:, :3, :3] = 0.08
+    rgba[:, -3:, :3] = 0.08
+
+    # EU blue left strip (#003399) + yellow star ring + white D
+    rgba[4:-4, 3:30, 0] = 0.05
+    rgba[4:-4, 3:30, 1] = 0.22
+    rgba[4:-4, 3:30, 2] = 0.66
+    # Yellow EU stars ring
+    for ang in range(0, 360, 45):
+        rad = math.radians(ang)
+        sy = int(42 + math.sin(rad) * 8)
+        sx = int(16 + math.cos(rad) * 7)
+        rgba[max(5, sy - 1):min(h - 5, sy + 2), max(4, sx - 1):min(29, sx + 2), :3] = (0.98, 0.84, 0.14)
+    # White 'D' at bottom of EU band
+    rgba[10:24, 11:14, :3] = 0.96
+    rgba[10:13, 11:20, :3] = 0.96
+    rgba[21:24, 11:20, :3] = 0.96
+    rgba[12:22, 19:22, :3] = 0.96
+
+    def draw_rect(x0, y0, x1, y1, col=(0.07, 0.08, 0.09)):
+        rgba[y0:y1, x0:x1, :3] = col
+
+    # Bold DIN 'G' (Gera)
+    draw_rect(42, 14, 49, 50)
+    draw_rect(42, 44, 72, 50)
+    draw_rect(42, 14, 72, 20)
+    draw_rect(65, 14, 72, 34)
+    draw_rect(56, 28, 72, 34)
+
+    # Thuringian seal & TÜV sticker dots
+    draw_rect(82, 36, 94, 48, (0.86, 0.64, 0.12))
+    draw_rect(82, 16, 94, 28, (0.76, 0.16, 0.14))
+
+    # Letters 'T R' + digits '2 0 2 6' stylized German DIN strokes
+    # T
+    draw_rect(104, 44, 128, 50)
+    draw_rect(113, 14, 119, 50)
+    # R
+    draw_rect(134, 14, 140, 50)
+    draw_rect(134, 44, 156, 50)
+    draw_rect(134, 30, 156, 36)
+    draw_rect(150, 32, 156, 50)
+    draw_rect(147, 14, 155, 32)
+    # 2 6 (clean legible pair)
+    for ox in (170, 212):
+        draw_rect(ox, 44, ox + 22, 50)
+        draw_rect(ox + 16, 30, ox + 22, 50)
+        draw_rect(ox, 29, ox + 22, 35)
+        draw_rect(ox, 14, ox + 6, 34)
+        draw_rect(ox, 14, ox + 22, 20)
+    # Center digit '4'
+    draw_rect(196, 28, 201, 50)
+    draw_rect(196, 28, 208, 33)
+    draw_rect(203, 14, 208, 50)
+
+    return make_packed_image("sedan_plate_gera", w, h, rgba)
+
+
+def build_sedan_headlight_texture():
+    """Detailed modern LED projector headlight lens with DRL light-guide bar."""
+    w, h = 256, 128
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / w
+    v = yy / h
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    # Dark chrome reflector housing
+    rgba[:, :, 0] = 0.24 + 0.14 * v
+    rgba[:, :, 1] = 0.26 + 0.15 * v
+    rgba[:, :, 2] = 0.30 + 0.16 * v
+
+    # Dual projector optical lenses
+    for cx, rad in ((0.35, 0.16), (0.68, 0.14)):
+        d = np.hypot((u - cx) * 1.8, v - 0.55)
+        core = np.exp(-((d / rad) ** 2) * 2.2)
+        ring = np.exp(-(((d - rad * 1.15) / 0.04) ** 2))
+        rgba[:, :, 0] = np.clip(rgba[:, :, 0] + core * 0.85 + ring * 0.45, 0, 1)
+        rgba[:, :, 1] = np.clip(rgba[:, :, 1] + core * 0.82 + ring * 0.46, 0, 1)
+        rgba[:, :, 2] = np.clip(rgba[:, :, 2] + core * 0.72 + ring * 0.50, 0, 1)
+
+    # Crisp bottom LED DRL light signature strip
+    drl = (v > 0.14) & (v < 0.27) & (u > 0.08) & (u < 0.92)
+    rgba[drl, :3] = (0.98, 0.98, 0.94)
+    # Subtle outer amber indicator corner
+    amb = (u > 0.84) & (v > 0.35) & (v < 0.82)
+    rgba[amb, :3] = (0.95, 0.58, 0.10)
+    return make_packed_image("sedan_headlight_tex", w, h, rgba)
+
+
+def build_sedan_taillight_texture():
+    """Ruby-red multi-element LED tail lamp cluster with white reverse strip."""
+    w, h = 256, 128
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / w
+    v = yy / h
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = 0.68
+    rgba[:, :, 1] = 0.05
+    rgba[:, :, 2] = 0.04
+
+    # Bright crimson LED signature C-bars
+    bar = ((v > 0.68) & (v < 0.84)) | ((v > 0.18) & (v < 0.32))
+    rgba[bar, :3] = (0.98, 0.12, 0.08)
+    # Clear reverse lamp insert
+    rev = (u > 0.16) & (u < 0.46) & (v > 0.38) & (v < 0.62)
+    rgba[rev, :3] = (0.86, 0.88, 0.90)
+    # Smoked divider border
+    rgba[:6, :, :3] = 0.14
+    rgba[-6:, :, :3] = 0.14
+    return make_packed_image("sedan_taillight_tex", w, h, rgba)
+
+
+def build_sedan_grille_texture():
+    """Dark hexagonal radiator honeycomb grille with brushed horizontal louvers."""
+    w, h = 256, 128
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    pat = (np.sin(xx * 0.55) * np.sin(yy * 0.55) > -0.15).astype(np.float32)
+    slats = ((yy.astype(np.int32) % 24) < 4).astype(np.float32)
+    lum = 0.09 + pat * 0.07 + slats * 0.16
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = lum
+    rgba[:, :, 1] = lum * 1.04
+    rgba[:, :, 2] = lum * 1.08
+    return make_packed_image("sedan_grille_tex", w, h, rgba)
+
+
+def build_alloy_wheel_texture():
+    """Machined 5-twin-spoke alloy rim with dark brake rotor & central cap."""
+    w, h = 256, 256
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    nx = (xx / w) * 2.0 - 1.0
+    ny = (yy / h) * 2.0 - 1.0
+    r = np.hypot(nx, ny)
+    ang = np.arctan2(ny, nx)
+    spokes = np.abs(np.cos(ang * 2.5)) ** 5
+    rim_lip = (r > 0.80) & (r < 0.97)
+    hub = r < 0.24
+    is_metal = rim_lip | hub | ((r >= 0.24) & (r <= 0.84) & (spokes > 0.58))
+    lum = np.where(is_metal, 0.84 - r * 0.14, 0.18 + 0.08 * np.clip(1.0 - r, 0, 1))
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = lum
+    rgba[:, :, 1] = lum * 1.02
+    rgba[:, :, 2] = lum * 1.05
+    return make_packed_image("sedan_alloy_tex", w, h, rgba)
+
+
+def build_glass_reflection_texture():
+    """Automotive & transit smoked glazing with dark ceramic frit border & sky sheen."""
+    w, h = 256, 256
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / w
+    v = yy / h
+    # Smooth diagonal sky reflection streak over dark blue-charcoal glass
+    streak = np.exp(-(((u * 0.7 + v * 0.9 - 0.88) / 0.16) ** 2)) * 0.18
+    top_band = 0.72 + 0.28 * np.clip(v * 2.2, 0.0, 1.0)
+    r = (0.10 + streak * 0.85) * top_band
+    g = (0.15 + streak * 0.95) * top_band
+    b = (0.22 + streak * 1.05) * top_band
+    # Dark ceramic window border frit
+    frit = (u < 0.05) | (u > 0.95) | (v < 0.06) | (v > 0.94)
+    r = np.where(frit, 0.05, r)
+    g = np.where(frit, 0.06, g)
+    b = np.where(frit, 0.08, b)
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = r
+    rgba[:, :, 1] = g
+    rgba[:, :, 2] = b
+    return make_packed_image("vehicle_glass_tex", w, h, rgba)
+
+
+def build_tram_body_texture(name, base_rgb):
+    """Crisp aluminum tram car panel texture with vertical bay seams & lower road grime."""
+    w, h = 512, 512
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / w
+    v = yy / h
+    rng = np.random.default_rng(108)
+    grain = (rng.random((h, w)).astype(np.float32) - 0.5) * 0.02
+    # Subtle lower skirt shading + crisp vertical panel joints every 0.25 U
+    shade = (0.88 + 0.12 * np.clip(v * 2.4, 0.0, 1.0)) + grain
+    for seam_u in (0.25, 0.50, 0.75):
+        seam = np.clip(np.abs(u - seam_u) / 0.004, 0.0, 1.0)
+        shade *= 0.74 + 0.26 * seam
+    # Subtle beltline molding crease
+    belt = np.clip(np.abs(v - 0.44) / 0.006, 0.0, 1.0)
+    shade *= 0.86 + 0.14 * belt
+
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = base_rgb[0] * shade
+    rgba[:, :, 1] = base_rgb[1] * shade
+    rgba[:, :, 2] = base_rgb[2] * shade
+    return make_packed_image(name, w, h, rgba)
+
+
+def build_tram_roof_texture():
+    """Weathered metallic transit roof with HVAC louver ribs and rail dust."""
+    w, h = 256, 256
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ribs = ((xx.astype(np.int32) % 16) < 3).astype(np.float32)
+    hatches = (((xx.astype(np.int32) % 64) < 2) | ((yy.astype(np.int32) % 64) < 2)).astype(np.float32)
+    lum = 0.34 - ribs * 0.05 - hatches * 0.08
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = lum
+    rgba[:, :, 1] = lum * 1.03
+    rgba[:, :, 2] = lum * 1.07
+    return make_packed_image("tram_roof_hvac_tex", w, h, rgba)
+
+
+def build_tram_dest_texture():
+    """Amber dot-matrix LED destination display for Gera GVB trams."""
+    w, h = 256, 64
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, :3] = (0.06, 0.05, 0.04)
+    # Amber dot-matrix blocks simulating '1  ZWÖTZEN'
+    yy, xx = np.mgrid[0:h, 0:w]
+    dots = ((xx % 4) < 2) & ((yy % 4) < 2)
+    text_band = (yy >= 16) & (yy <= 48) & (
+        ((xx >= 18) & (xx <= 42))
+        | ((xx >= 62) & (xx <= 82))
+        | ((xx >= 90) & (xx <= 110))
+        | ((xx >= 118) & (xx <= 138))
+        | ((xx >= 146) & (xx <= 166))
+        | ((xx >= 174) & (xx <= 194))
+        | ((xx >= 202) & (xx <= 222))
+        | ((xx >= 230) & (xx <= 242))
+    )
+    active = dots & text_band
+    rgba[active, 0] = 1.0
+    rgba[active, 1] = 0.74
+    rgba[active, 2] = 0.14
+    return make_packed_image("tram_dest_matrix_tex", w, h, rgba)
+
+
+def make_mat(
+    name,
+    rgba,
+    metallic=0.1,
+    roughness=0.45,
+    emission=None,
+    emission_strength=0.0,
+    albedo_img=None,
+    emission_img=None,
+):
     mat = bpy.data.materials.new(name=name)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
-    if emission is not None and emission_strength > 0:
+
+    if albedo_img is not None:
+        tex_node = nt.nodes.new(type="ShaderNodeTexImage")
+        tex_node.image = albedo_img
+        nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+    if emission_img is not None:
+        em_node = nt.nodes.new(type="ShaderNodeTexImage")
+        em_node.image = emission_img
+        nt.links.new(em_node.outputs["Color"], bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = emission_strength if emission_strength > 0 else 0.75
+    elif emission is not None and emission_strength > 0:
         bsdf.inputs["Emission Color"].default_value = emission
         bsdf.inputs["Emission Strength"].default_value = emission_strength
     return mat
 
 
+def apply_box_uvs(obj, scale=0.45, planar_axis=None):
+    """Generates clean world-aligned box or planar UVs directly on mesh faces."""
+    mesh = obj.data
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uv_layer = mesh.uv_layers.active.data
+    verts = mesh.vertices
+
+    # Bounding box for normalized planar mapping (plates, lights, wheels)
+    xs = [v.co.x for v in verts] or [0.0]
+    ys = [v.co.y for v in verts] or [0.0]
+    zs = [v.co.z for v in verts] or [0.0]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    min_z, max_z = min(zs), max(zs)
+    span_x = max(1e-4, max_x - min_x)
+    span_y = max(1e-4, max_y - min_y)
+    span_z = max(1e-4, max_z - min_z)
+
+    for poly in mesh.polygons:
+        n = poly.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop_idx in poly.loop_indices:
+            co = verts[mesh.loops[loop_idx].vertex_index].co
+            if planar_axis == "Y":
+                # Front/rear face mapping (X -> U, Z -> V)
+                u = (co.x - min_x) / span_x
+                v = (co.z - min_z) / span_z
+            elif planar_axis == "X":
+                # Side face mapping (wheels/rims: Y -> U, Z -> V)
+                u = (co.y - min_y) / span_y
+                v = (co.z - min_z) / span_z
+            else:
+                # World-scaled triplanar box projection
+                if az >= ax and az >= ay:
+                    u, v = co.x * scale + 0.5, co.y * scale + 0.5
+                elif ax >= ay:
+                    u, v = co.y * scale + 0.5, (co.z - min_z) / span_z
+                else:
+                    u, v = co.x * scale + 0.5, (co.z - min_z) / span_z
+            uv_layer[loop_idx].uv = (u, v)
+
+
 def create_materials():
+    img_sedan_paint = build_sedan_paint_texture()
+    img_plate = build_gera_license_plate_texture()
+    img_hl = build_sedan_headlight_texture()
+    img_tl = build_sedan_taillight_texture()
+    img_grille = build_sedan_grille_texture()
+    img_alloy = build_alloy_wheel_texture()
+    img_glass = build_glass_reflection_texture()
+    img_tina_body = build_tram_body_texture("tram_tina_panel_tex", (0.95, 0.96, 0.97))
+    img_ngt_body = build_tram_body_texture("tram_ngt_panel_tex", (0.93, 0.92, 0.87))
+    img_tatra_body = build_tram_body_texture("tram_tatra_panel_tex", (0.92, 0.87, 0.74))
+    img_roof = build_tram_roof_texture()
+    img_dest = build_tram_dest_texture()
+
     return {
-        # Modern crisp white-silver for Stadler TINA
-        "tina_white": make_mat("tram_tina_white", (0.95, 0.96, 0.97, 1.0), 0.14, 0.26),
+        # Modern crisp white-silver for Stadler TINA with panel seam PBR texture
+        "tina_white": make_mat("tram_tina_white", (0.95, 0.96, 0.97, 1.0), 0.16, 0.24, albedo_img=img_tina_body),
         "tina_charcoal": make_mat("tram_tina_charcoal", (0.14, 0.16, 0.19, 1.0), 0.18, 0.34),
-        # Warm ivory-white for NGT8G
-        "ngt_cream": make_mat("tram_ngt_cream", (0.93, 0.92, 0.87, 1.0), 0.1, 0.32),
-        # Classic retro Gera cream-beige for Tatra KTNF8 / KT4D
-        "tatra_cream": make_mat("tram_tatra_cream", (0.92, 0.87, 0.74, 1.0), 0.06, 0.4),
-        "tatra_red_trim": make_mat("tram_tatra_red", (0.72, 0.16, 0.14, 1.0), 0.08, 0.38),
+        # Warm ivory-white for NGT8G with panel seam PBR texture
+        "ngt_cream": make_mat("tram_ngt_cream", (0.93, 0.92, 0.87, 1.0), 0.12, 0.28, albedo_img=img_ngt_body),
+        # Classic retro Gera cream-beige for Tatra KTNF8 / KT4D with panel seam PBR texture
+        "tatra_cream": make_mat("tram_tatra_cream", (0.92, 0.87, 0.74, 1.0), 0.08, 0.36, albedo_img=img_tatra_body),
+        "tatra_red_trim": make_mat("tram_tatra_red", (0.72, 0.16, 0.14, 1.0), 0.08, 0.36),
         # Swapped per GVB Line (1 orange, 2 yellow, 3 red)
-        "livery": make_mat("tram_livery_orange", (0.97, 0.54, 0.13, 1.0), 0.12, 0.3),
-        "roof": make_mat("tram_roof_grey", (0.34, 0.36, 0.39, 1.0), 0.18, 0.52),
-        "skirt": make_mat("tram_skirt_dark", (0.13, 0.14, 0.16, 1.0), 0.26, 0.6),
-        "steel": make_mat("tram_steel", (0.64, 0.68, 0.72, 1.0), 0.82, 0.28),
-        "windows": make_mat("tram_windows_night", (0.11, 0.16, 0.22, 1.0), 0.22, 0.08),
+        "livery": make_mat("tram_livery_orange", (0.97, 0.54, 0.13, 1.0), 0.14, 0.28),
+        "roof": make_mat("tram_roof_grey", (0.34, 0.36, 0.39, 1.0), 0.20, 0.50, albedo_img=img_roof),
+        "skirt": make_mat("tram_skirt_dark", (0.13, 0.14, 0.16, 1.0), 0.26, 0.58),
+        "steel": make_mat("tram_steel", (0.66, 0.70, 0.74, 1.0), 0.84, 0.24),
+        "windows": make_mat("tram_windows_night", (0.11, 0.16, 0.22, 1.0), 0.24, 0.08, albedo_img=img_glass),
         "headlights": make_mat(
-            "tram_headlights_night", (1.0, 0.98, 0.88, 1.0), 0.05, 0.1, (1.0, 0.96, 0.82, 1.0), 0.55
+            "tram_headlights_night",
+            (1.0, 0.98, 0.88, 1.0),
+            0.12,
+            0.10,
+            (1.0, 0.96, 0.82, 1.0),
+            0.55,
+            albedo_img=img_hl,
+            emission_img=img_hl,
         ),
         "taillights": make_mat(
-            "tram_taillights_night", (0.8, 0.08, 0.06, 1.0), 0.05, 0.16, (0.95, 0.1, 0.06, 1.0), 0.35
+            "tram_taillights_night",
+            (0.8, 0.08, 0.06, 1.0),
+            0.08,
+            0.14,
+            (0.95, 0.1, 0.06, 1.0),
+            0.35,
+            albedo_img=img_tl,
+            emission_img=img_tl,
         ),
         "dest": make_mat(
-            "tram_dest_display_night", (0.09, 0.08, 0.06, 1.0), 0.05, 0.2, (1.0, 0.72, 0.16, 1.0), 0.95
+            "tram_dest_display_night",
+            (0.09, 0.08, 0.06, 1.0),
+            0.05,
+            0.18,
+            (1.0, 0.72, 0.16, 1.0),
+            0.95,
+            albedo_img=img_dest,
+            emission_img=img_dest,
         ),
         "bellows": make_mat("tram_bellows_rubber", (0.15, 0.15, 0.16, 1.0), 0.05, 0.84),
         "door_frame": make_mat("tram_door_frame", (0.2, 0.22, 0.26, 1.0), 0.24, 0.4),
@@ -76,17 +467,17 @@ def create_materials():
             "tram_door_vestibule_night", (0.94, 0.86, 0.64, 1.0), 0.0, 0.42, (1.0, 0.9, 0.58, 1.0), 0.9
         ),
         "door_step": make_mat("tram_door_step", (0.96, 0.76, 0.12, 1.0), 0.1, 0.5),
-        # Realistic road car materials (car_body stays bright white so ThinInstance color tints cleanly!)
-        "car_body": make_mat("sedan_paint", (0.96, 0.96, 0.96, 1.0), 0.36, 0.22),
-        "car_glass": make_mat("sedan_glass", (0.11, 0.16, 0.22, 1.0), 0.28, 0.07),
+        # Realistic textured road car materials (car_body stays bright neutral white so ThinInstance color tints cleanly!)
+        "car_body": make_mat("sedan_paint", (0.97, 0.97, 0.97, 1.0), 0.42, 0.19, albedo_img=img_sedan_paint),
+        "car_glass": make_mat("sedan_glass", (0.11, 0.16, 0.22, 1.0), 0.30, 0.06, albedo_img=img_glass),
         "car_tire": make_mat("sedan_tire", (0.08, 0.08, 0.09, 1.0), 0.04, 0.88),
-        "car_trim": make_mat("sedan_trim", (0.14, 0.15, 0.17, 1.0), 0.22, 0.52),
-        "car_alloy": make_mat("sedan_alloy", (0.76, 0.79, 0.82, 1.0), 0.86, 0.24),
-        "car_plate": make_mat("sedan_plate", (0.92, 0.93, 0.95, 1.0), 0.05, 0.35),
+        "car_trim": make_mat("sedan_trim", (0.14, 0.15, 0.17, 1.0), 0.24, 0.48, albedo_img=img_grille),
+        "car_alloy": make_mat("sedan_alloy", (0.80, 0.83, 0.86, 1.0), 0.88, 0.20, albedo_img=img_alloy),
+        "car_plate": make_mat("sedan_plate", (0.94, 0.95, 0.96, 1.0), 0.06, 0.32, albedo_img=img_plate),
     }
 
 
-def add_box(col, name, size, loc, mat, rot=(0.0, 0.0, 0.0), bevel_width=0.0):
+def add_box(col, name, size, loc, mat, rot=(0.0, 0.0, 0.0), bevel_width=0.0, planar_axis=None):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -105,6 +496,7 @@ def add_box(col, name, size, loc, mat, rot=(0.0, 0.0, 0.0), bevel_width=0.0):
         )
         bm.to_mesh(obj.data)
         bm.free()
+    apply_box_uvs(obj, scale=0.35, planar_axis=planar_axis)
     obj.data.materials.append(mat)
     for c in list(obj.users_collection):
         c.objects.unlink(obj)
@@ -112,11 +504,12 @@ def add_box(col, name, size, loc, mat, rot=(0.0, 0.0, 0.0), bevel_width=0.0):
     return obj
 
 
-def add_cyl(col, name, r, d, loc, mat, rot=(0.0, 0.0, 0.0), verts=14):
+def add_cyl(col, name, r, d, loc, mat, rot=(0.0, 0.0, 0.0), verts=14, planar_axis=None):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    apply_box_uvs(obj, scale=0.5, planar_axis=planar_axis)
     obj.data.materials.append(mat)
     for c in list(obj.users_collection):
         c.objects.unlink(obj)
@@ -463,9 +856,10 @@ def create_sculpted_car_body(col, name, mat):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
-    # Smooth shading for sleek reflections on hood & roof!
+    # Smooth shading for sleek reflections on hood & roof + clean panel-seam UVs!
     for poly in mesh.polygons:
         poly.use_smooth = True
+    apply_box_uvs(obj, scale=0.22)
     obj.data.materials.append(mat)
     return obj
 
@@ -493,16 +887,16 @@ def build_road_sedan(mats):
         add_box(col, f"car_mir_{sx}", (0.20, 0.14, 0.11), (sx * 0.94, 0.48, 0.99), mats["car_body"], bevel_width=0.02)
         add_box(col, f"car_arch_{sx}_f", (0.14, 0.72, 0.36), (sx * 0.88, 1.38, 0.42), mats["car_trim"])
         add_box(col, f"car_arch_{sx}_r", (0.14, 0.72, 0.36), (sx * 0.88, -1.38, 0.42), mats["car_trim"])
-    add_box(col, "car_plate_f", (0.52, 0.05, 0.12), (0.0, 2.28, 0.42), mats["car_plate"])
-    add_box(col, "car_plate_r", (0.52, 0.05, 0.12), (0.0, -2.28, 0.56), mats["car_plate"])
+    add_box(col, "car_plate_f", (0.52, 0.05, 0.12), (0.0, 2.28, 0.42), mats["car_plate"], planar_axis="Y")
+    add_box(col, "car_plate_r", (0.52, 0.05, 0.12), (0.0, -2.28, 0.56), mats["car_plate"], planar_axis="Y")
 
-    # 4. Crisp wrap-around LED headlights, red taillights & 4 wheels with metallic alloy rims
+    # 4. Crisp wrap-around LED headlights, red taillights & 4 wheels with machined alloy rims
     for sx in (-0.64, 0.64):
-        add_box(col, f"car_hl_{sx}", (0.34, 0.12, 0.13), (sx, 2.20, 0.64), mats["headlights"], bevel_width=0.02)
-        add_box(col, f"car_tl_{sx}", (0.38, 0.10, 0.14), (sx, -2.24, 0.74), mats["taillights"], bevel_width=0.02)
+        add_box(col, f"car_hl_{sx}", (0.34, 0.12, 0.13), (sx, 2.20, 0.64), mats["headlights"], bevel_width=0.02, planar_axis="Y")
+        add_box(col, f"car_tl_{sx}", (0.38, 0.10, 0.14), (sx, -2.24, 0.74), mats["taillights"], bevel_width=0.02, planar_axis="Y")
         for wy in (-1.38, 1.38):
             add_cyl(col, f"car_tire_{sx}_{wy}", 0.33, 0.24, (sx * 1.30, wy, 0.33), mats["car_tire"], (0, math.pi / 2, 0), 14)
-            add_cyl(col, f"car_rim_{sx}_{wy}", 0.20, 0.26, (sx * 1.30, wy, 0.33), mats["car_alloy"], (0, math.pi / 2, 0), 10)
+            add_cyl(col, f"car_rim_{sx}_{wy}", 0.20, 0.26, (sx * 1.30, wy, 0.33), mats["car_alloy"], (0, math.pi / 2, 0), 12, planar_axis="X")
 
     join_by_material(col, "sedan")
     # Bake all sub-mesh origins cleanly to (0, 0, 0) with identity transform for GPU ThinInstances

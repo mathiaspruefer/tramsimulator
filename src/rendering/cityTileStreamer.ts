@@ -14,6 +14,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ElevationGrid } from '../world/elevationGrid';
+import type { TrackCorridorClearanceIndex } from '../world/trackClearance';
 import type {
   AreaCategory,
   BuildingRoofStyle,
@@ -397,6 +398,7 @@ export class CityTileStreamer {
   private readonly streetlampPoolMesh: Mesh;
   private readonly streetlampPoolMat: StandardMaterial;
   private readonly groundMesh: Mesh;
+  private readonly trackClearance?: TrackCorridorClearanceIndex;
   private suppressedTileKeys = new Set<string>();
 
   private activeConfig: TileStreamingConfig;
@@ -413,12 +415,14 @@ export class CityTileStreamer {
     elevationGrid: ElevationGrid,
     config: TileStreamingConfig = DEFAULT_TILE_STREAMING_CONFIG,
     googleMapsService?: GoogleMapsTileService,
+    trackClearance?: TrackCorridorClearanceIndex,
   ) {
     this.scene = scene;
     this.lighting = lighting;
     this.manifest = manifest;
     this.elevationGrid = elevationGrid;
     this.googleMapsService = googleMapsService;
+    this.trackClearance = trackClearance;
     this.trafficSim = trafficSim;
     this.config = { ...config, tileSizeMeters: manifest.tileSizeMeters };
     this.activeConfig = { ...this.config };
@@ -1115,6 +1119,7 @@ export class CityTileStreamer {
 
         for (const [tx, tz] of candidates) {
           if (trunkMats.length / 16 >= maxTrees) break;
+          if (this.trackClearance?.isPointBlocked(tx, tz)) continue;
           const scale = 0.85 + ((Math.abs(Math.round(tx * 7 + tz * 13)) % 45) / 100);
           const groundY = this.elevationGrid.sampleLocalY(tx, tz);
           Matrix.Compose(

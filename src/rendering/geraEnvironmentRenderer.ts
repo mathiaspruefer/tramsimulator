@@ -10,6 +10,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ElevationGrid } from '../world/elevationGrid';
+import type { TrackCorridorClearanceIndex } from '../world/trackClearance';
 import type { LightingController } from './lightingController';
 
 export interface GeraWaterDataset {
@@ -242,6 +243,7 @@ export function createGeraEnvironmentRenderer(
   waterData: GeraWaterDataset | null,
   treesData: GeraTreesDataset | null,
   dbRailData: GeraDbRailDataset | null,
+  trackClearance?: TrackCorridorClearanceIndex,
 ): GeraEnvironmentRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
@@ -364,6 +366,9 @@ export function createGeraEnvironmentRenderer(
     for (let k = 0; k < count; k++) {
       const x = treesData.t[k * 4]! * q;
       const z = treesData.t[k * 4 + 1]! * q;
+      if (trackClearance?.isPointBlocked(x, z)) {
+        continue;
+      }
       const scale = Math.max(0.65, Math.min(1.6, treesData.t[k * 4 + 2]! * 0.1));
       const kind = treesData.t[k * 4 + 3]!;
       const y = elevationGrid.sampleLocalY(x, z);

@@ -513,8 +513,8 @@ export async function createTramVisualPool(
 
         syncDirectionLights();
         groupRoot.setEnabled(currentlyVisible);
-        if (mountedSections[0]) {
-          mountedSections[0].root.setEnabled(!leadingCabHidden);
+        for (const sec of mountedSections) {
+          sec.root.setEnabled(!leadingCabHidden);
         }
       };
 
@@ -570,8 +570,8 @@ export async function createTramVisualPool(
         setLeadingCabHidden: (hidden: boolean) => {
           if (hidden === leadingCabHidden) return;
           leadingCabHidden = hidden;
-          if (mountedSections[0]) {
-            mountedSections[0].root.setEnabled(!hidden);
+          for (const sec of mountedSections) {
+            sec.root.setEnabled(!hidden);
           }
         },
         dispose: () => {

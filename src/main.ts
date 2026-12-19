@@ -61,6 +61,7 @@ import {
   isWithinVisualRange,
 } from './world/tileStreamingPolicy';
 import { ElevationGrid, validateElevationDataset } from './world/elevationGrid';
+import { TrackCorridorClearanceIndex } from './world/trackClearance';
 
 async function bootstrapApp(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
@@ -186,6 +187,16 @@ async function bootstrapApp(): Promise<void> {
     }
   };
 
+  const trackClearance = new TrackCorridorClearanceIndex();
+  for (const seg of trackGraph.getAllSegments()) {
+    trackClearance.addFlatPolyline(seg.points, 8.5, 1);
+  }
+  if (dbRailData) {
+    for (const line of dbRailData.lines) {
+      trackClearance.addFlatPolyline(line, 10.0, dbRailData.quantScale);
+    }
+  }
+
   const trafficSim = new RoadTrafficSimulation(userSettings.qualityPreset === 'balanced' ? 24 : 48);
   tileStreamer = new CityTileStreamer(
     scene,
@@ -195,6 +206,7 @@ async function bootstrapApp(): Promise<void> {
     elevationGrid,
     DEFAULT_TILE_STREAMING_CONFIG,
     googleMapsService,
+    trackClearance,
   );
   if (userSettings.qualityPreset === 'balanced') {
     tileStreamer.setQualityPreset('balanced', 0, 0);
@@ -212,6 +224,7 @@ async function bootstrapApp(): Promise<void> {
     waterData,
     treesData,
     dbRailData,
+    trackClearance,
   );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
@@ -380,6 +393,7 @@ async function bootstrapApp(): Promise<void> {
     if (next === firstPersonActive) return;
     firstPersonActive = next;
     firstPersonCab.setActive(next);
+    trackRig.setFirstPersonMode(next);
     cameraController.setInputActive(!next);
 
     const sel = fleet.getSelectedUnit();
@@ -886,11 +900,17 @@ async function bootstrapApp(): Promise<void> {
         leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
         emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
         doorsOpen: selected.tram.doorState !== 'closed',
+        passengerCount: selected.tram.passengerCount,
         deltaSeconds: realDtSeconds,
       });
 
-      // Stream ONLY the forward corridor tiles needed for a believable First-Person cab view!
-      tileStreamer?.updateAroundCamera(cabX, cabZ, false, cabHeading);
+      // Stream ONLY the forward corridor tiles in the exact direction the driver is looking!
+      tileStreamer?.updateAroundCamera(
+        cabX,
+        cabZ,
+        false,
+        cabHeading + firstPersonCab.getLookYawOffsetRad(),
+      );
       lightingController.setShadowFocus(cabX, cabZ, cabLocalY);
     } else {
       if (followTramEnabled) {

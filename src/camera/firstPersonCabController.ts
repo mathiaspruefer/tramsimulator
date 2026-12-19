@@ -12,9 +12,9 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 
 export interface FirstPersonLookState {
-  /** Target yaw offset in radians relative to cab heading (clamped to ±118°) */
+  /** Target yaw offset in radians relative to cab heading (unclamped full 360° look-back!) */
   targetYawRad: number;
-  /** Target pitch offset in radians (clamped to -28°..+22°) */
+  /** Target pitch offset in radians (clamped to -34°..+28°) */
   targetPitchRad: number;
   currentYawRad: number;
   currentPitchRad: number;
@@ -39,13 +39,14 @@ export interface FirstPersonCabUpdateInput {
   readonly emergencyBrakeActive: boolean;
   /** True when doors are open */
   readonly doorsOpen: boolean;
+  /** Live passenger count aboard the player's tram (updates visible 3D passengers in salon!) */
+  readonly passengerCount: number;
   /** Elapsed frame time in seconds */
   readonly deltaSeconds: number;
 }
 
-export const FP_MAX_YAW_RAD = (118 * Math.PI) / 180;
-export const FP_MIN_PITCH_RAD = (-28 * Math.PI) / 180;
-export const FP_MAX_PITCH_RAD = (22 * Math.PI) / 180;
+export const FP_MIN_PITCH_RAD = (-34 * Math.PI) / 180;
+export const FP_MAX_PITCH_RAD = (28 * Math.PI) / 180;
 export const FP_DEFAULT_PITCH_RAD = (-4.5 * Math.PI) / 180;
 
 const RAIL_HEAD_HEIGHT_METERS = 0.3;
@@ -67,17 +68,21 @@ export function applyFirstPersonLookDrag(
   deltaYPx: number,
   sensitivityRadPerPx = 0.0046,
 ): void {
-  state.targetYawRad = Math.max(
-    -FP_MAX_YAW_RAD,
-    Math.min(FP_MAX_YAW_RAD, state.targetYawRad + deltaXPx * sensitivityRadPerPx),
-  );
+  // Natural grab-and-drag: dragging right pulls the scene right (yaw turns left),
+  // dragging down pulls the view down (pitch tilts up), with full 360° look-back!
+  state.targetYawRad -= deltaXPx * sensitivityRadPerPx;
   state.targetPitchRad = Math.max(
     FP_MIN_PITCH_RAD,
-    Math.min(FP_MAX_PITCH_RAD, state.targetPitchRad - deltaYPx * sensitivityRadPerPx),
+    Math.min(FP_MAX_PITCH_RAD, state.targetPitchRad + deltaYPx * sensitivityRadPerPx),
   );
 }
 
 export function recenterFirstPersonLook(state: FirstPersonLookState): void {
+  // Wrap current yaw into (-PI, PI] so recentering always takes the shortest turn back to 0°
+  const twoPi = Math.PI * 2;
+  let wrapped = ((state.currentYawRad + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+  if (wrapped <= -Math.PI) wrapped += twoPi;
+  state.currentYawRad = wrapped;
   state.targetYawRad = 0;
   state.targetPitchRad = FP_DEFAULT_PITCH_RAD;
 }
@@ -116,8 +121,15 @@ export class FirstPersonCabController {
   private readonly dashScreenMat: StandardMaterial;
   private readonly lampDoorMat: StandardMaterial;
   private readonly lampBrakeMat: StandardMaterial;
+  private readonly salonLightMat: StandardMaterial;
+  private readonly passengerSlots: Array<{
+    readonly root: TransformNode;
+    readonly isStanding: boolean;
+    readonly phaseOffset: number;
+  }> = [];
   private readonly cabMaterials: StandardMaterial[] = [];
   private readonly cabMeshes: Mesh[] = [];
+  private lastVisiblePassengerSlots = -1;
 
   private active = false;
   private nightBlend = 0;
@@ -160,11 +172,13 @@ export class FirstPersonCabController {
 
     // Build 3D Driver's Booth Interior (Führerstand)
     this.cabRoot = new TransformNode('gera_fp_cab_root', scene);
-    const { leverPivot, dashScreenMat, lampDoorMat, lampBrakeMat } = this.buildDriverBoothInterior();
+    const { leverPivot, dashScreenMat, lampDoorMat, lampBrakeMat, salonLightMat } =
+      this.buildDriverBoothInterior();
     this.leverPivot = leverPivot;
     this.dashScreenMat = dashScreenMat;
     this.lampDoorMat = lampDoorMat;
     this.lampBrakeMat = lampBrakeMat;
+    this.salonLightMat = salonLightMat;
     this.cabRoot.setEnabled(false);
 
     this.attachInputListeners();
@@ -210,6 +224,11 @@ export class FirstPersonCabController {
       0.62 + 0.14 * this.nightBlend,
       0.16 + 0.08 * this.nightBlend,
     );
+    this.salonLightMat.emissiveColor.set(
+      0.72 + 0.26 * this.nightBlend,
+      0.70 + 0.22 * this.nightBlend,
+      0.62 + 0.14 * this.nightBlend,
+    );
     if (this.active) {
       this.applyHorizonFog();
     }
@@ -252,6 +271,28 @@ export class FirstPersonCabController {
       input.emergencyBrakeActive ? 0.14 : effectiveLever < -0.05 ? 0.54 : 0.08,
       0.06,
     );
+
+    // Sync visible 3D passengers in the rear salon with live tram passengerCount
+    const desiredVisible =
+      input.passengerCount <= 0
+        ? 0
+        : Math.min(this.passengerSlots.length, Math.max(2, Math.round(input.passengerCount * 0.45)));
+    if (desiredVisible !== this.lastVisiblePassengerSlots) {
+      this.lastVisiblePassengerSlots = desiredVisible;
+      for (let i = 0; i < this.passengerSlots.length; i++) {
+        this.passengerSlots[i]!.root.setEnabled(i < desiredVisible);
+      }
+    }
+    // Subtle natural standing passenger sway while the tram rolls
+    if (input.speedMps > 0.3) {
+      const standSway = Math.min(0.045, input.speedMps * 0.004);
+      for (let i = 0; i < desiredVisible; i++) {
+        const slot = this.passengerSlots[i]!;
+        if (slot.isStanding) {
+          slot.root.rotation.z = Math.sin(this.railSwayPhase * 0.9 + slot.phaseOffset) * standSway;
+        }
+      }
+    }
 
     // Position perspective camera inside driver's eye + apply free-look yaw & pitch
     this.camera.position.set(eyeX, eyeY, eyeZ);
@@ -359,6 +400,7 @@ export class FirstPersonCabController {
     dashScreenMat: StandardMaterial;
     lampDoorMat: StandardMaterial;
     lampBrakeMat: StandardMaterial;
+    salonLightMat: StandardMaterial;
   } {
     const makeCabMat = (name: string, diff: Color3, emissive = Color3.Black()): StandardMaterial => {
       const mat = new StandardMaterial(name, this.scene);
@@ -448,10 +490,15 @@ export class FirstPersonCabController {
     addPart('fp_roof_header', [2.22, 0.24, 0.45], [0, 0.68, 0.94], pillarMat);
     addPart('fp_roof_cap', [2.22, 0.08, 1.65], [0, 0.76, 0.12], consoleMat);
     addPart('fp_sun_visor', [0.96, 0.16, 0.02], [0, 0.52, 1.02], visorMat, [0.22, 0, 0]);
-    // Side cab rear pillars (visible when turning head left/right inside booth!)
-    addPart('fp_pillar_bl', [0.1, 1.44, 0.14], [-1.08, 0.04, -0.45], pillarMat);
-    addPart('fp_pillar_br', [0.1, 1.44, 0.14], [1.08, 0.04, -0.45], pillarMat);
-    addPart('fp_back_bulkhead', [2.2, 1.6, 0.08], [0, -0.05, -0.68], consoleMat);
+    // Side cab rear pillars + glass cab partition (unobstructed view all the way back into the passenger salon!)
+    addPart('fp_pillar_bl', [0.09, 1.48, 0.11], [-1.08, 0.02, -0.58], pillarMat);
+    addPart('fp_pillar_br', [0.09, 1.48, 0.11], [1.08, 0.02, -0.58], pillarMat);
+    // Half-height cab partition behind driver's seat + slim glass door frame (leaving upper salon completely visible!)
+    addPart('fp_cab_part_low', [1.46, 0.96, 0.06], [-0.32, -1.14, -0.62], consoleMat);
+    addPart('fp_cab_part_post', [0.06, 2.34, 0.06], [0.42, -0.44, -0.62], trimMetalMat);
+    const partitionGlassMat = makeCabMat('fp_cab_part_glass', new Color3(0.45, 0.56, 0.66), new Color3(0.06, 0.08, 0.1));
+    partitionGlassMat.alpha = 0.14;
+    addPart('fp_cab_part_glass_pane', [1.42, 1.15, 0.02], [-0.32, -0.06, -0.62], partitionGlassMat);
     // Subtle parked twin windshield wiper blades at bottom of glass
     addPart('fp_wiper_l', [0.58, 0.022, 0.022], [-0.36, -0.46, 1.24], pillarMat, [0, 0, 0.06]);
     addPart('fp_wiper_r', [0.58, 0.022, 0.022], [0.36, -0.46, 1.24], pillarMat, [0, 0, -0.06]);
@@ -463,7 +510,247 @@ export class FirstPersonCabController {
       addPart(`fp_mir_gl_${sx}`, [0.02, 0.28, 0.12], [sx * 1.3, 0.04, 0.87], mirrorGlassMat);
     }
 
-    return { leverPivot, dashScreenMat, lampDoorMat, lampBrakeMat };
+    // 6. Full 16.5 m Illuminated 3D Tram Passenger Salon (Fahrgastraum) visible when looking 180° back!
+    const salonFloorMat = makeCabMat('fp_salon_floor', new Color3(0.24, 0.26, 0.29), new Color3(0.05, 0.055, 0.06));
+    const salonWallMat = makeCabMat('fp_salon_wall', new Color3(0.84, 0.85, 0.83), new Color3(0.14, 0.14, 0.14));
+    const salonCeilingMat = makeCabMat('fp_salon_ceiling', new Color3(0.9, 0.91, 0.89), new Color3(0.2, 0.2, 0.19));
+    const salonLightMat = makeCabMat('fp_salon_led', new Color3(0.98, 0.96, 0.88), new Color3(0.75, 0.72, 0.62));
+    const gvbYellowMat = makeCabMat('fp_gvb_pole_yellow', new Color3(0.96, 0.74, 0.08), new Color3(0.18, 0.13, 0.02));
+    const gvbSeatBlueMat = makeCabMat('fp_gvb_seat_blue', new Color3(0.12, 0.29, 0.56), new Color3(0.04, 0.08, 0.15));
+    const gvbSeatShellMat = makeCabMat('fp_gvb_seat_shell', new Color3(0.32, 0.35, 0.39), new Color3(0.05, 0.055, 0.06));
+    const bellowsMat = makeCabMat('fp_salon_bellows', new Color3(0.16, 0.17, 0.19), new Color3(0.03, 0.03, 0.035));
+    const fisScreenMat = makeCabMat('fp_salon_fis', new Color3(0.08, 0.1, 0.14), new Color3(0.85, 0.58, 0.14));
+
+    // Continuous low-floor aisle + ceiling + twin LED light strips (-0.65 m back to -16.8 m)
+    addPart('fp_salon_floor_mesh', [2.26, 0.08, 16.2], [0, -1.64, -8.72], salonFloorMat);
+    addPart('fp_salon_ceiling_mesh', [2.24, 0.08, 16.2], [0, 0.76, -8.72], salonCeilingMat);
+    addPart('fp_salon_led_l', [0.16, 0.03, 15.6], [-0.46, 0.71, -8.72], salonLightMat);
+    addPart('fp_salon_led_r', [0.16, 0.03, 15.6], [0.46, 0.71, -8.72], salonLightMat);
+
+    // Side walls with genuine open panoramic window cutouts so Gera scrolls past outside!
+    for (const sx of [-1, 1]) {
+      // Lower wainscot panel below windows + upper cantrail above windows
+      addPart(`fp_salon_low_${sx}`, [0.09, 0.96, 16.2], [sx * 1.12, -1.16, -8.72], salonWallMat);
+      addPart(`fp_salon_top_${sx}`, [0.11, 0.28, 16.2], [sx * 1.12, 0.60, -8.72], salonWallMat);
+      // Slim vertical window mullions every ~2.0 m
+      for (let z = -2.2; z >= -16.4; z -= 2.02) {
+        addPart(`fp_salon_mull_${sx}_${z.toFixed(1)}`, [0.08, 1.24, 0.13], [sx * 1.12, -0.14, z], pillarMat);
+      }
+      // Overhead continuous yellow passenger grab rail running down both sides of the aisle
+      const topRail = CreateCylinder(
+        `fp_salon_overrail_${sx}`,
+        { height: 15.4, diameter: 0.036, tessellation: 8 },
+        this.scene,
+      );
+      topRail.position.set(sx * 0.44, 0.44, -8.7);
+      topRail.rotation.x = Math.PI / 2;
+      topRail.material = gvbYellowMat;
+      topRail.parent = this.cabRoot;
+      topRail.isPickable = false;
+      this.cabMeshes.push(topRail);
+    }
+
+    // Articulation bellows (Faltenbalg) framing the mid-car joint at z = -8.2 m
+    for (let r = 0; r < 4; r++) {
+      const bz = -7.75 - r * 0.32;
+      addPart(`fp_bellows_l_${r}`, [0.18, 2.34, 0.14], [-1.05, -0.44, bz], bellowsMat);
+      addPart(`fp_bellows_r_${r}`, [0.18, 2.34, 0.14], [1.05, -0.44, bz], bellowsMat);
+      addPart(`fp_bellows_t_${r}`, [2.22, 0.16, 0.14], [0, 0.66, bz], bellowsMat);
+    }
+
+    // Rear bulkhead frame at z = -16.8 m with open rear window so the street behind recedes cleanly!
+    addPart('fp_rear_low', [2.24, 1.02, 0.12], [0, -1.12, -16.8], salonWallMat);
+    addPart('fp_rear_top', [2.24, 0.34, 0.12], [0, 0.58, -16.8], salonWallMat);
+    addPart('fp_rear_pil_l', [0.22, 1.26, 0.12], [-1.02, -0.14, -16.8], pillarMat);
+    addPart('fp_rear_pil_r', [0.22, 1.26, 0.12], [1.02, -0.14, -16.8], pillarMat);
+
+    // Overhead interior Passenger Information Display (FIS: Nächster Halt) suspended near front of salon
+    addPart('fp_fis_box', [0.84, 0.22, 0.08], [0, 0.46, -2.35], pillarMat);
+    addPart('fp_fis_face', [0.76, 0.14, 0.02], [0, 0.46, -2.30], fisScreenMat);
+
+    // Yellow vertical grab poles (Haltestangen) along the center aisle & door vestibules
+    const poleCoords: Array<[number, number]> = [
+      [-0.46, -1.45],
+      [0.46, -1.45],
+      [-0.46, -4.6],
+      [0.46, -4.6],
+      [-0.46, -6.9],
+      [0.46, -6.9],
+      [-0.46, -9.8],
+      [0.46, -9.8],
+      [-0.46, -12.9],
+      [0.46, -12.9],
+      [-0.46, -15.4],
+      [0.46, -15.4],
+    ];
+    for (let i = 0; i < poleCoords.length; i++) {
+      const [px, pz] = poleCoords[i]!;
+      const pole = CreateCylinder(
+        `fp_salon_pole_${i}`,
+        { height: 2.32, diameter: 0.04, tessellation: 8 },
+        this.scene,
+      );
+      pole.position.set(px, -0.44, pz);
+      pole.material = gvbYellowMat;
+      pole.parent = this.cabRoot;
+      pole.isPickable = false;
+      this.cabMeshes.push(pole);
+    }
+
+    // Authentic GVB Royal-Blue Tram Seats along left & right walls
+    interface SeatAnchor {
+      readonly x: number;
+      readonly z: number;
+      readonly facingDir: 1 | -1; // +1 faces forward (+Z), -1 faces rear (-Z)
+    }
+    const seatAnchors: SeatAnchor[] = [];
+    const seatRowsZ = [-1.9, -3.15, -4.95, -6.15, -10.1, -11.35, -13.1, -14.35, -15.65];
+    for (let r = 0; r < seatRowsZ.length; r++) {
+      const rz = seatRowsZ[r]!;
+      const facingDir: 1 | -1 = r % 2 === 0 ? 1 : -1;
+      for (const sx of [-1, 1]) {
+        const seatX = sx * 0.78;
+        seatAnchors.push({ x: seatX, z: rz, facingDir });
+        // Pedestal, blue cushion, angled backrest
+        addPart(`fp_seat_ped_${r}_${sx}`, [0.12, 0.42, 0.14], [seatX, -1.39, rz], gvbSeatShellMat);
+        addPart(`fp_seat_cush_${r}_${sx}`, [0.46, 0.09, 0.44], [seatX, -1.14, rz], gvbSeatBlueMat);
+        addPart(
+          `fp_seat_back_${r}_${sx}`,
+          [0.46, 0.56, 0.08],
+          [seatX, -0.84, rz - facingDir * 0.2],
+          gvbSeatBlueMat,
+          [-facingDir * 0.14, 0, 0],
+        );
+        addPart(
+          `fp_seat_shell_${r}_${sx}`,
+          [0.47, 0.54, 0.03],
+          [seatX, -0.84, rz - facingDir * 0.24],
+          gvbSeatShellMat,
+          [-facingDir * 0.14, 0, 0],
+        );
+      }
+    }
+
+    // 7. Live 3D Passengers inside the Salon (16 seated + 8 standing = 24 slots synced to passengerCount!)
+    const coatColors = [
+      new Color3(0.22, 0.34, 0.54), // Denim navy
+      new Color3(0.68, 0.22, 0.2),  // Burgundy coat
+      new Color3(0.24, 0.44, 0.3),  // Olive parka
+      new Color3(0.76, 0.56, 0.22), // Mustard jacket
+      new Color3(0.32, 0.32, 0.36), // Charcoal blazer
+      new Color3(0.58, 0.38, 0.48), // Plum cardigan
+      new Color3(0.78, 0.76, 0.72), // Cream coat
+      new Color3(0.18, 0.48, 0.52), // Teal jacket
+    ];
+    const coatMats = coatColors.map((c, idx) =>
+      makeCabMat(`fp_pax_coat_${idx}`, c, c.scale(0.16)),
+    );
+    const pantsMat = makeCabMat('fp_pax_pants', new Color3(0.16, 0.18, 0.24), new Color3(0.03, 0.035, 0.045));
+    const skinMats = [
+      makeCabMat('fp_pax_skin_0', new Color3(0.88, 0.72, 0.6), new Color3(0.12, 0.09, 0.07)),
+      makeCabMat('fp_pax_skin_1', new Color3(0.76, 0.58, 0.45), new Color3(0.1, 0.075, 0.06)),
+      makeCabMat('fp_pax_skin_2', new Color3(0.56, 0.39, 0.29), new Color3(0.08, 0.055, 0.04)),
+    ];
+    const hairMats = [
+      makeCabMat('fp_pax_hair_0', new Color3(0.15, 0.12, 0.1), new Color3(0.02, 0.015, 0.01)),
+      makeCabMat('fp_pax_hair_1', new Color3(0.45, 0.3, 0.18), new Color3(0.05, 0.035, 0.02)),
+      makeCabMat('fp_pax_hair_2', new Color3(0.68, 0.56, 0.34), new Color3(0.08, 0.065, 0.04)),
+    ];
+
+    const addSalonPassenger = (
+      idx: number,
+      x: number,
+      z: number,
+      yaw: number,
+      isStanding: boolean,
+    ): void => {
+      const pRoot = new TransformNode(`fp_pax_slot_${idx}`, this.scene);
+      pRoot.parent = this.cabRoot;
+      pRoot.position.set(x, -1.6, z);
+      pRoot.rotation.y = yaw;
+
+      const coatMat = coatMats[idx % coatMats.length]!;
+      const skinMat = skinMats[idx % skinMats.length]!;
+      const hairMat = hairMats[(idx * 2) % hairMats.length]!;
+
+      const addPBox = (
+        suffix: string,
+        sz: [number, number, number],
+        pos: [number, number, number],
+        mat: StandardMaterial,
+      ): void => {
+        const m = CreateBox(
+          `fp_pax_${idx}_${suffix}`,
+          { width: sz[0], height: sz[1], depth: sz[2] },
+          this.scene,
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.material = mat;
+        m.parent = pRoot;
+        m.isPickable = false;
+        this.cabMeshes.push(m);
+      };
+
+      const head = CreateSphere(`fp_pax_${idx}_head`, { diameter: 0.23, segments: 8 }, this.scene);
+      const hair = CreateSphere(`fp_pax_${idx}_hair`, { diameter: 0.245, segments: 8 }, this.scene);
+      head.material = skinMat;
+      hair.material = hairMat;
+      head.parent = pRoot;
+      hair.parent = pRoot;
+      head.isPickable = false;
+      hair.isPickable = false;
+      this.cabMeshes.push(head, hair);
+
+      if (isStanding) {
+        // Standing commuter (~1.72 m tall) holding grab pole
+        addPBox('legs', [0.28, 0.82, 0.18], [0, 0.41, 0], pantsMat);
+        addPBox('torso', [0.36, 0.56, 0.22], [0, 1.1, 0], coatMat);
+        addPBox('arm_l', [0.1, 0.46, 0.1], [-0.23, 1.06, 0.05], coatMat);
+        addPBox('arm_r', [0.1, 0.46, 0.1], [0.23, 1.18, 0.12], coatMat);
+        head.position.set(0, 1.52, 0.01);
+        hair.position.set(0, 1.56, -0.02);
+      } else {
+        // Seated commuter on GVB blue bench
+        addPBox('thighs', [0.3, 0.14, 0.4], [0, 0.54, 0.12], pantsMat);
+        addPBox('shins', [0.26, 0.44, 0.14], [0, 0.24, 0.28], pantsMat);
+        addPBox('torso', [0.35, 0.54, 0.22], [0, 0.86, -0.04], coatMat);
+        addPBox('arm_l', [0.09, 0.36, 0.1], [-0.22, 0.78, 0.04], coatMat);
+        addPBox('arm_r', [0.09, 0.36, 0.1], [0.22, 0.78, 0.04], coatMat);
+        head.position.set(0, 1.26, -0.02);
+        hair.position.set(0, 1.30, -0.05);
+      }
+
+      pRoot.setEnabled(false);
+      this.passengerSlots.push({ root: pRoot, isStanding, phaseOffset: idx * 1.37 });
+    };
+
+    // Interleave seated & standing passengers from front to rear so even small loads (10–20 pax) look lively!
+    const seatOrder = [0, 3, 1, 5, 2, 7, 4, 9, 6, 11, 8, 13, 10, 15, 12, 14];
+    const standingSpots: Array<[number, number, number]> = [
+      [0.24, -2.45, Math.PI * 0.85],
+      [-0.22, -4.15, -Math.PI * 0.4],
+      [0.26, -6.75, Math.PI * 0.6],
+      [-0.24, -9.45, Math.PI * 0.35],
+      [0.22, -12.45, -Math.PI * 0.75],
+      [-0.25, -14.95, Math.PI * 0.5],
+      [0.05, -3.75, Math.PI],
+      [-0.08, -10.8, 0.2],
+    ];
+    let slotIdx = 0;
+    for (let i = 0; i < seatOrder.length; i++) {
+      const a = seatAnchors[seatOrder[i]!]!;
+      addSalonPassenger(slotIdx++, a.x, a.z, a.facingDir > 0 ? 0 : Math.PI, false);
+      if (i % 2 === 1 && standingSpots.length > 0) {
+        const sp = standingSpots.shift()!;
+        addSalonPassenger(slotIdx++, sp[0], sp[1], sp[2], true);
+      }
+    }
+    while (standingSpots.length > 0) {
+      const sp = standingSpots.shift()!;
+      addSalonPassenger(slotIdx++, sp[0], sp[1], sp[2], true);
+    }
+
+    return { leverPivot, dashScreenMat, lampDoorMat, lampBrakeMat, salonLightMat };
   }
 
   private attachInputListeners(): void {

@@ -1,4 +1,6 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -12,12 +14,14 @@ export type LineHighlightFilter = 'all' | '1' | '2' | '3';
 
 export interface TrackNetworkSceneRig {
   readonly setHighlightedLine: (filter: LineHighlightFilter) => void;
+  readonly setFirstPersonMode: (enabled: boolean) => void;
   readonly dispose: () => void;
 }
 
 class RibbonAccumulator {
   public readonly positions: number[] = [];
   public readonly normals: number[] = [];
+  public readonly uvs: number[] = [];
   public readonly indices: number[] = [];
 
   public addOffsetStrip(
@@ -26,6 +30,8 @@ class RibbonAccumulator {
     widthMeters: number,
     yOffsetMeters: number,
     elevationGrid: ElevationGrid,
+    vRepeatMeters = 2.4,
+    flipU = false,
   ): void {
     const count = flatPoints.length / 2;
     if (count < 2) {
@@ -33,6 +39,7 @@ class RibbonAccumulator {
     }
     const halfW = widthMeters * 0.5;
     const maxStep = 24;
+    let cumulativeDist = 0;
 
     for (let i = 0; i < count - 1; i++) {
       const x0 = flatPoints[i * 2]!;
@@ -80,11 +87,19 @@ class RibbonAccumulator {
         const y2 = elevationGrid.sampleLocalY(v2x, v2z) + yOffsetMeters;
         const y3 = elevationGrid.sampleLocalY(v3x, v3z) + yOffsetMeters;
 
+        const d0 = (cumulativeDist + len * t0) / vRepeatMeters;
+        const d1 = (cumulativeDist + len * t1) / vRepeatMeters;
+        const uL = flipU ? 1 : 0;
+        const uR = flipU ? 0 : 1;
+
         const base = this.positions.length / 3;
         this.positions.push(v0x, y0, v0z, v1x, y1, v1z, v2x, y2, v2z, v3x, y3, v3z);
         this.normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+        this.uvs.push(uL, d0, uR, d0, uR, d1, uL, d1);
         this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
+
+      cumulativeDist += len;
     }
   }
 
@@ -96,6 +111,7 @@ class RibbonAccumulator {
     const data = new VertexData();
     data.positions = this.positions;
     data.normals = this.normals;
+    data.uvs = this.uvs;
     data.indices = this.indices;
     data.applyToMesh(mesh);
     mesh.material = material;
@@ -103,6 +119,110 @@ class RibbonAccumulator {
     mesh.freezeWorldMatrix();
     return mesh;
   }
+}
+
+function createRealisticTrackTextures(scene: Scene): {
+  bedDiffuse: DynamicTexture;
+  bedBump: DynamicTexture;
+  railDiffuse: DynamicTexture;
+} {
+  // 1. German concrete/asphalt tram trackbed slab with sleepers, ballast center & rail boots
+  const bedDiffuse = new DynamicTexture('gera_trackbed_diff_tex', { width: 256, height: 256 }, scene, true);
+  const bctx = bedDiffuse.getContext() as unknown as CanvasRenderingContext2D;
+  bctx.fillStyle = '#4c4e52';
+  bctx.fillRect(0, 0, 256, 256);
+
+  // Subtle paved/concrete aggregate speckle & dark central oil/wear streak
+  for (let i = 0; i < 1800; i++) {
+    const x = ((i * 97 + 13) % 256);
+    const y = ((i * 53 + 29) % 256);
+    const lum = 62 + ((i * 31) % 34);
+    bctx.fillStyle = `rgb(${lum}, ${lum + 1}, ${lum + 3})`;
+    bctx.fillRect(x, y, 2, 2);
+  }
+  const centerGrad = bctx.createLinearGradient(0, 0, 256, 0);
+  centerGrad.addColorStop(0.0, 'rgba(32,34,37,0.45)');
+  centerGrad.addColorStop(0.12, 'rgba(65,67,70,0.0)');
+  centerGrad.addColorStop(0.5, 'rgba(26,25,24,0.34)');
+  centerGrad.addColorStop(0.88, 'rgba(65,67,70,0.0)');
+  centerGrad.addColorStop(1.0, 'rgba(32,34,37,0.45)');
+  bctx.fillStyle = centerGrad;
+  bctx.fillRect(0, 0, 256, 256);
+
+  // Transverse concrete sleepers / expansion slab joints every ~0.8 m (3 joints per 2.4 m repeat)
+  for (const sy of [36, 122, 208]) {
+    bctx.fillStyle = 'rgba(112, 110, 104, 0.32)';
+    bctx.fillRect(24, sy - 10, 208, 20);
+    bctx.fillStyle = 'rgba(22, 23, 25, 0.42)';
+    bctx.fillRect(10, sy - 12, 236, 2);
+    bctx.fillRect(10, sy + 10, 236, 2);
+  }
+
+  // Dark rubber/bitumen rail-boot trenches under both 1,000 mm rails (x = 256 * (0.5 ± 0.5/2.06))
+  for (const rx of [66, 190]) {
+    bctx.fillStyle = 'rgba(24, 24, 26, 0.72)';
+    bctx.fillRect(rx - 14, 0, 28, 256);
+    // Subtle rusted rail-clip baseplates at each sleeper
+    bctx.fillStyle = 'rgba(78, 56, 44, 0.65)';
+    for (const sy of [36, 122, 208]) {
+      bctx.fillRect(rx - 18, sy - 6, 36, 12);
+    }
+  }
+  bedDiffuse.update(true);
+  bedDiffuse.wrapU = Texture.WRAP_ADDRESSMODE;
+  bedDiffuse.wrapV = Texture.WRAP_ADDRESSMODE;
+  bedDiffuse.updateSamplingMode(Texture.TRILINEAR_SAMPLINGMODE);
+
+  // Matching bump map for sleeper/slab joint relief
+  const bedBump = new DynamicTexture('gera_trackbed_bump_tex', { width: 128, height: 128 }, scene, true);
+  const bumpCtx = bedBump.getContext() as unknown as CanvasRenderingContext2D;
+  bumpCtx.fillStyle = 'rgb(128, 128, 255)';
+  bumpCtx.fillRect(0, 0, 128, 128);
+  for (const sy of [18, 61, 104]) {
+    bumpCtx.fillStyle = 'rgb(128, 92, 240)';
+    bumpCtx.fillRect(4, sy - 6, 120, 2);
+    bumpCtx.fillStyle = 'rgb(128, 168, 240)';
+    bumpCtx.fillRect(4, sy + 5, 120, 2);
+  }
+  bedBump.update(true);
+  bedBump.wrapU = Texture.WRAP_ADDRESSMODE;
+  bedBump.wrapV = Texture.WRAP_ADDRESSMODE;
+  bedBump.updateSamplingMode(Texture.TRILINEAR_SAMPLINGMODE);
+
+  // 2. Grooved German streetcar rail (Rillenschiene): dark rust shoulder -> bright steel running head -> deep flangeway groove -> guard lip
+  const railDiffuse = new DynamicTexture('gera_grooved_rail_tex', { width: 64, height: 128 }, scene, true);
+  const rctx = railDiffuse.getContext() as unknown as CanvasRenderingContext2D;
+  // Outer asphalt/rubber edge & rusted rail flank
+  rctx.fillStyle = '#332b26';
+  rctx.fillRect(0, 0, 64, 128);
+  // Bright brushed-steel running rail head (wheel contact surface)
+  const headGrad = rctx.createLinearGradient(10, 0, 38, 0);
+  headGrad.addColorStop(0.0, '#6e6a65');
+  headGrad.addColorStop(0.25, '#cfd6dd');
+  headGrad.addColorStop(0.55, '#e8edf2');
+  headGrad.addColorStop(0.85, '#b6bec6');
+  headGrad.addColorStop(1.0, '#4f4a45');
+  rctx.fillStyle = headGrad;
+  rctx.fillRect(10, 0, 28, 128);
+  // Subtle longitudinal wheel-polish streaks & rail weld seam
+  rctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  rctx.fillRect(21, 0, 5, 128);
+  rctx.fillStyle = 'rgba(40, 42, 46, 0.35)';
+  rctx.fillRect(10, 62, 28, 2);
+  // Deep dark inner flangeway groove (Spurrille)
+  rctx.fillStyle = '#121316';
+  rctx.fillRect(38, 0, 14, 128);
+  // Inner guard lip (Leitkante)
+  rctx.fillStyle = '#6c7178';
+  rctx.fillRect(52, 0, 8, 128);
+  rctx.fillStyle = '#2f2924';
+  rctx.fillRect(60, 0, 4, 128);
+  railDiffuse.update(true);
+  railDiffuse.wrapU = Texture.WRAP_ADDRESSMODE;
+  railDiffuse.wrapV = Texture.WRAP_ADDRESSMODE;
+  railDiffuse.updateSamplingMode(Texture.TRILINEAR_SAMPLINGMODE);
+
+  return { bedDiffuse, bedBump, railDiffuse };
 }
 
 /**
@@ -118,6 +238,9 @@ export function createTrackNetworkRenderer(
 ): TrackNetworkSceneRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
+  const textures: DynamicTexture[] = [];
+  let activeLineFilter: LineHighlightFilter = 'all';
+  let firstPersonMode = false;
 
   const gaugeMeters = graph.dataset.gaugeMillimeters / 1000;
   const halfGauge = gaugeMeters * 0.5;
@@ -136,9 +259,10 @@ export function createTrackNetworkRenderer(
     if (drawnBlocks.has(seg.blockId)) continue;
     drawnBlocks.add(seg.blockId);
 
-    trackbedBatch.addOffsetStrip(seg.points, 0, 1.7, 0.25, elevationGrid);
-    railBatch.addOffsetStrip(seg.points, -halfGauge, 0.14, 0.3, elevationGrid);
-    railBatch.addOffsetStrip(seg.points, halfGauge, 0.14, 0.3, elevationGrid);
+    trackbedBatch.addOffsetStrip(seg.points, 0, 2.06, 0.25, elevationGrid, 2.4, false);
+    // Twin 1,000 mm grooved streetcar rails (Rillenschienen) with inner flangeways facing each other
+    railBatch.addOffsetStrip(seg.points, -halfGauge, 0.16, 0.295, elevationGrid, 3.2, true);
+    railBatch.addOffsetStrip(seg.points, halfGauge, 0.16, 0.295, elevationGrid, 3.2, false);
   }
 
   // Build route overlay batches per GVB line (offset slightly in Y on shared sections for crisp layering)
@@ -162,22 +286,30 @@ export function createTrackNetworkRenderer(
     }
   }
 
-  // 1. Trackbed contrast strip
+  const trackTex = createRealisticTrackTextures(scene);
+  textures.push(trackTex.bedDiffuse, trackTex.bedBump, trackTex.railDiffuse);
+
+  // 1. Realistic weathered concrete/asphalt slab trackbed with sleepers & rail boots
   const bedMat = new StandardMaterial('gera_trackbed_mat', scene);
-  bedMat.diffuseColor = new Color3(0.22, 0.22, 0.23);
-  bedMat.specularColor = new Color3(0.05, 0.05, 0.05);
+  bedMat.diffuseTexture = trackTex.bedDiffuse;
+  bedMat.bumpTexture = trackTex.bedBump;
+  bedMat.bumpTexture.level = 0.55;
+  bedMat.diffuseColor = Color3.White();
+  bedMat.specularColor = new Color3(0.08, 0.08, 0.09);
   materials.push(bedMat);
   const bedMesh = trackbedBatch.build('gera_trackbed_batch', scene, bedMat);
   if (bedMesh) meshes.push(bedMesh);
 
-  // 2. Dual 1,000 mm steel rails
+  // 2. Dual 1,000 mm grooved steel streetcar rails (Rillenschienen)
   const railMat = new StandardMaterial('gera_steel_rails_mat', scene);
-  railMat.diffuseColor = new Color3(0.72, 0.75, 0.78);
-  railMat.specularColor = new Color3(0.35, 0.38, 0.42);
+  railMat.diffuseTexture = trackTex.railDiffuse;
+  railMat.diffuseColor = Color3.White();
+  railMat.specularColor = new Color3(0.62, 0.66, 0.72);
+  railMat.specularPower = 72;
   lighting.registerNightEmissive({
     material: railMat,
-    dayEmissiveColor: new Color3(0.06, 0.06, 0.07),
-    nightEmissiveColor: new Color3(0.28, 0.33, 0.4),
+    dayEmissiveColor: new Color3(0.04, 0.04, 0.05),
+    nightEmissiveColor: new Color3(0.18, 0.22, 0.28),
   });
   materials.push(railMat);
   const railMesh = railBatch.build('gera_steel_rails_batch', scene, railMat);
@@ -390,14 +522,23 @@ export function createTrackNetworkRenderer(
     meshes.push(mergedSigns);
   }
 
+  const syncLineHighlightVisibility = (): void => {
+    for (const lineKey of ['1', '2', '3'] as const) {
+      const m = lineHighlightMeshes[lineKey];
+      if (m) {
+        m.isVisible = !firstPersonMode && (activeLineFilter === 'all' || activeLineFilter === lineKey);
+      }
+    }
+  };
+
   return {
     setHighlightedLine: (filter: LineHighlightFilter) => {
-      for (const lineKey of ['1', '2', '3'] as const) {
-        const m = lineHighlightMeshes[lineKey];
-        if (m) {
-          m.isVisible = filter === 'all' || filter === lineKey;
-        }
-      }
+      activeLineFilter = filter;
+      syncLineHighlightVisibility();
+    },
+    setFirstPersonMode: (enabled: boolean) => {
+      firstPersonMode = enabled;
+      syncLineHighlightVisibility();
     },
     dispose: () => {
       for (const mesh of meshes) {
@@ -405,6 +546,9 @@ export function createTrackNetworkRenderer(
       }
       for (const mat of materials) {
         mat.dispose();
+      }
+      for (const tex of textures) {
+        tex.dispose();
       }
     },
   };
