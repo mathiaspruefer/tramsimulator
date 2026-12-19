@@ -316,23 +316,28 @@ export function expandLod2WallsByGeraStyle(
       dst.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
 
       // Ground-floor-aligned UVs: V = 0 starts cleanly at local terrain ground height!
+      // Per-building horizontal UV phase offset (in 0.25-bay steps across the 2x-wide night map)
+      // breaks up lit-window repetition across neighboring houses while staying bay-aligned.
       const groundY = sampleGroundY(midX, midZ);
       const hLen = Math.hypot(nx, nz);
       const tx = hLen > 1e-4 ? nz / hLen : 1;
       const tz = hLen > 1e-4 ? -nx / hLen : 0;
+      const cellX = Math.floor(midX / 22);
+      const cellZ = Math.floor(midZ / 22);
+      const uPhase = Math.floor(blockHash01(cellX + 13, cellZ + 29) * 8) * 0.25;
       dst.u.push(
-        (ax * tx + az * tz) / 14.0,
+        (ax * tx + az * tz) / 14.0 + uPhase,
         Math.max(0, (ay - groundY) / 13.6),
-        (bx * tx + bz * tz) / 14.0,
+        (bx * tx + bz * tz) / 14.0 + uPhase,
         Math.max(0, (by - groundY) / 13.6),
-        (cx * tx + cz * tz) / 14.0,
+        (cx * tx + cz * tz) / 14.0 + uPhase,
         Math.max(0, (cy - groundY) / 13.6),
       );
 
       // Static directional sun/shade + lower-wall AO + subtle per-building stucco tint variation
       const sunDot = Math.max(-1, Math.min(1, nx * sunFromX + ny * sunFromY + nz * sunFromZ));
       const faceShade = 0.85 + sunDot * 0.15;
-      const tintHash = blockHash01(Math.floor(midX / 22) + 7, Math.floor(midZ / 22) + 19);
+      const tintHash = blockHash01(cellX + 7, cellZ + 19);
       const tintR = 0.94 + tintHash * 0.11;
       const tintG = 0.95 + blockHash01(Math.floor(midX / 22) + 31, Math.floor(midZ / 22)) * 0.09;
       const tintB = 0.93 + (1 - tintHash) * 0.1;

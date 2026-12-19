@@ -603,7 +603,7 @@ export class CityTileStreamer {
   }
 
   public setNightBlend(nightBlend: number): void {
-    const level = Math.max(0, Math.min(1, nightBlend)) * 1.15;
+    const level = Math.max(0, Math.min(1, nightBlend)) * 0.82;
     for (const pair of Object.values(this.archTextures.walls)) {
       if (pair.nightEmissive) {
         pair.nightEmissive.level = level;

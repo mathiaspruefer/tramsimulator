@@ -36,10 +36,11 @@ export interface ArchitecturalTexturePack {
   readonly dispose: () => void;
 }
 
-function configureSeamlessTexture(tex: DynamicTexture, anisotropy = 8): void {
+function configureSeamlessTexture(tex: DynamicTexture, anisotropy = 8, uScale = 1): void {
   tex.update(true);
   tex.wrapU = Texture.WRAP_ADDRESSMODE;
   tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.uScale = uScale;
   tex.updateSamplingMode(Texture.TRILINEAR_SAMPLINGMODE);
   tex.anisotropicFilteringLevel = anisotropy;
 }
@@ -154,6 +155,52 @@ function pickWarmNightTone(seed: number): string {
 }
 
 /**
+ * Paints a single naturally illuminated night window with randomized per-room
+ * brightness (dim bedside lamp -> medium living room -> warm kitchen), subtle
+ * vertical interior depth gradient, and occasional half-drawn curtains.
+ */
+function paintNaturalNightPane(
+  n: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  seed: number,
+  minAlpha = 0.24,
+  maxAlpha = 0.84,
+  toneOverride?: string,
+  allowPartialCurtain = true,
+): void {
+  const brightness = minAlpha + hash01(seed * 13.7 + 4.9) * (maxAlpha - minAlpha);
+  const tone = toneOverride ?? pickWarmNightTone(seed * 9.1 + 3.7);
+
+  n.save();
+  n.globalAlpha = brightness;
+  n.fillStyle = tone;
+  n.fillRect(x, y, w, h);
+
+  // Subtle vertical interior shading (ceiling lamp warmer near top, softer near sill)
+  const shadeGrad = n.createLinearGradient(x, y, x, y + h);
+  shadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0.14)');
+  shadeGrad.addColorStop(0.32, 'rgba(0, 0, 0, 0)');
+  shadeGrad.addColorStop(1, 'rgba(18, 10, 4, 0.34)');
+  n.globalAlpha = 1;
+  n.fillStyle = shadeGrad;
+  n.fillRect(x, y, w, h);
+
+  // ~28% chance of partially drawn curtains / blinds dimming one side of the room
+  if (allowPartialCurtain && w >= 24 && hash01(seed * 23.3 + 1.7) > 0.72) {
+    n.fillStyle = 'rgba(10, 8, 6, 0.56)';
+    if (hash01(seed * 31.1) > 0.5) {
+      n.fillRect(x, y, w * 0.44, h);
+    } else {
+      n.fillRect(x + w * 0.56, y, w * 0.44, h);
+    }
+  }
+  n.restore();
+}
+
+/**
  * 1 & 2. Thuringian Gründerzeit / Altbau (Warm Ochre OR Dusty Terracotta-Rose):
  * Dedicated Ground-Floor (row 3 = V in [0..0.25]) with dressed sandstone plinth (Sockel),
  * wide streetfront shop windows, striped retail awnings & arched wooden doorway,
@@ -167,7 +214,7 @@ function createGruenderzeitTextures(
   const prefix = variant === 'ochre' ? 'gera_pbr_gz_ochre' : 'gera_pbr_gz_terra';
   const diffuse = new DynamicTexture(`${prefix}_diff`, size, scene, true);
   const specular = new DynamicTexture(`${prefix}_spec`, size, scene, true);
-  const night = new DynamicTexture(`${prefix}_night`, size, scene, true);
+  const night = new DynamicTexture(`${prefix}_night`, { width: size * 2, height: size }, scene, true);
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
   const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
@@ -183,7 +230,7 @@ function createGruenderzeitTextures(
   s.fillStyle = '#141414';
   s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
+  n.fillRect(0, 0, size * 2, size);
 
   const cols = 4;
   const rows = 4;
@@ -264,14 +311,16 @@ function createGruenderzeitTextures(
       s.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
       s.fillRect(wx, wy + wh * 0.34, ww, 3);
 
-      // Lived-in night illumination (~68% lit, varied warm tones!)
-      const idx = r * cols + c;
-      if (hash01(idx * 5.9 + seed) > 0.32) {
-        n.fillStyle = pickWarmNightTone(idx * 9.1 + seed);
-        n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
-        n.fillStyle = '#120e0a';
-        n.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
-        n.fillRect(wx, wy + wh * 0.34, ww, 3);
+      // Natural evening illumination (~34% lit across 2x-wide 8-column night map, varied room brightness)
+      for (let rep = 0; rep < 2; rep++) {
+        const idx = r * (cols * 2) + (rep * cols + c);
+        if (hash01(idx * 5.9 + seed) > 0.66) {
+          const nx = wx + rep * size;
+          paintNaturalNightPane(n, nx + 3, wy + 3, ww - 6, wh - 6, idx * 9.1 + seed, 0.24, 0.84);
+          n.fillStyle = '#120e0a';
+          n.fillRect(nx + ww * 0.5 - 2, wy, 4, wh);
+          n.fillRect(nx, wy + wh * 0.34, ww, 3);
+        }
       }
     }
   }
@@ -331,11 +380,43 @@ function createGruenderzeitTextures(
     h.fillStyle = '#e8e8e8';
     h.fillRect(sw.x - 4, sy - 10, sw.w + 8, 16);
 
-    // Warm lit retail display window at Night
-    n.fillStyle = si === 0 ? '#ffe7a6' : '#ffd580';
-    n.fillRect(sw.x + 4, sy + 8, sw.w - 8, sh - 12);
-    n.fillStyle = '#1a1510';
-    n.fillRect(sw.x + sw.w * 0.5 - 2, sy, 4, sh);
+    // Natural night shopfronts: ~45% warmly lit, closed shops get only a faint dim night-light
+    for (let rep = 0; rep < 2; rep++) {
+      const shopSeed = (rep * 2 + si) * 7.3 + seed;
+      const sxOff = sw.x + rep * size;
+      const roll = hash01(shopSeed);
+      if (roll > 0.55) {
+        paintNaturalNightPane(
+          n,
+          sxOff + 4,
+          sy + 8,
+          sw.w - 8,
+          sh - 12,
+          shopSeed,
+          0.38,
+          0.66,
+          si === 0 ? '#ffe7a6' : '#ffd580',
+          false,
+        );
+        n.fillStyle = '#1a1510';
+        n.fillRect(sxOff + sw.w * 0.5 - 2, sy, 4, sh);
+      } else if (roll > 0.32) {
+        paintNaturalNightPane(
+          n,
+          sxOff + 4,
+          sy + 8,
+          sw.w - 8,
+          sh - 12,
+          shopSeed,
+          0.11,
+          0.18,
+          '#e8c98a',
+          false,
+        );
+        n.fillStyle = '#1a1510';
+        n.fillRect(sxOff + sw.w * 0.5 - 2, sy, 4, sh);
+      }
+    }
   }
 
   // Timber entryway doorway + warm brass transom fanlight in col 2
@@ -350,11 +431,25 @@ function createGruenderzeitTextures(
   d.fillStyle = '#3b261a';
   d.fillRect(dx + 8, dy + 32, dw * 0.5 - 12, dh - 44);
   d.fillRect(dx + dw * 0.5 + 4, dy + 32, dw * 0.5 - 12, dh - 44);
-  // Warm glass fanlight above door
+  // Warm glass fanlight above door (only some entryways lit at night)
   d.fillStyle = '#4a5c6c';
   d.fillRect(dx + 3, dy + 3, dw - 6, 16);
-  n.fillStyle = '#ffe092';
-  n.fillRect(dx + 4, dy + 4, dw - 8, 14);
+  for (let rep = 0; rep < 2; rep++) {
+    if (hash01(rep * 9.7 + seed + 2.1) > 0.42) {
+      paintNaturalNightPane(
+        n,
+        dx + rep * size + 4,
+        dy + 4,
+        dw - 8,
+        14,
+        rep * 5.1 + seed,
+        0.34,
+        0.58,
+        '#ffe092',
+        false,
+      );
+    }
+  }
   h.fillStyle = '#282828';
   h.fillRect(dx, dy, dw, dh);
 
@@ -366,7 +461,7 @@ function createGruenderzeitTextures(
 
   configureSeamlessTexture(diffuse);
   configureSeamlessTexture(specular, 4);
-  configureSeamlessTexture(night);
+  configureSeamlessTexture(night, 8, 0.5);
   const bump = buildNormalMapFromHeightCanvas(`${prefix}_bump`, hCanvas, scene, 2.5);
   return { diffuse, bump, specular, nightEmissive: night };
 }
@@ -380,7 +475,12 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
   const diffuse = new DynamicTexture('gera_pbr_platte_diff', size, scene, true);
   const specular = new DynamicTexture('gera_pbr_platte_spec', size, scene, true);
-  const night = new DynamicTexture('gera_pbr_platte_night', size, scene, true);
+  const night = new DynamicTexture(
+    'gera_pbr_platte_night',
+    { width: size * 2, height: size },
+    scene,
+    true,
+  );
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
   const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
@@ -390,7 +490,7 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
   s.fillStyle = '#141414';
   s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
+  n.fillRect(0, 0, size * 2, size);
 
   const cols = 4;
   const rows = 4;
@@ -432,14 +532,39 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
         h.fillStyle = '#242424';
         h.fillRect(wx, wy, ww, wh);
         if (c === 1) {
-          // Illuminated Plattenbau stairwell lobby entry door
+          // Softly illuminated Plattenbau stairwell lobby entry door
           d.fillStyle = '#53626e';
           d.fillRect(x0 + 32, y0 + 20, 64, ch - 20);
-          n.fillStyle = '#ffebb8';
-          n.fillRect(x0 + 36, y0 + 24, 56, ch - 34);
-        } else if (hash01(c * 4.7 + 1.1) > 0.35) {
-          n.fillStyle = pickWarmNightTone(c * 8.3 + 4);
-          n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+          for (let rep = 0; rep < 2; rep++) {
+            paintNaturalNightPane(
+              n,
+              x0 + rep * size + 36,
+              y0 + 24,
+              56,
+              ch - 34,
+              rep * 4.3 + 9.2,
+              0.34,
+              0.56,
+              '#ffebb8',
+              false,
+            );
+          }
+        } else {
+          for (let rep = 0; rep < 2; rep++) {
+            const gSeed = (rep * cols + c) * 4.7 + 1.1;
+            if (hash01(gSeed) > 0.72) {
+              paintNaturalNightPane(
+                n,
+                wx + rep * size + 3,
+                wy + 3,
+                ww - 6,
+                wh - 6,
+                gSeed * 2.1,
+                0.22,
+                0.44,
+              );
+            }
+          }
         }
         continue;
       }
@@ -471,10 +596,20 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
         h.fillStyle = '#ececec';
         h.fillRect(bx - 2, railY, bw + 4, 42);
 
-        const idx = r * cols + c;
-        if (hash01(idx * 6.3 + 2.2) > 0.3) {
-          n.fillStyle = pickWarmNightTone(idx * 11.7 + 5);
-          n.fillRect(bx + 12, by + 10, bw - 24, bh - 56);
+        for (let rep = 0; rep < 2; rep++) {
+          const idx = r * (cols * 2) + (rep * cols + c);
+          if (hash01(idx * 6.3 + 2.2) > 0.67) {
+            paintNaturalNightPane(
+              n,
+              bx + rep * size + 12,
+              by + 10,
+              bw - 24,
+              bh - 56,
+              idx * 11.7 + 5,
+              0.24,
+              0.8,
+            );
+          }
         }
       } else {
         // Wide triple-pane horizontal WBS-70 apartment window
@@ -500,13 +635,15 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
         d.fillRect(wx + ww * 0.66, wy, 3, wh);
         d.fillRect(wx, wy + wh - 3, ww, 3);
 
-        const idx = r * cols + c;
-        if (hash01(idx * 7.1 + 3.8) > 0.28) {
-          n.fillStyle = pickWarmNightTone(idx * 6.4 + 2);
-          n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
-          n.fillStyle = '#141414';
-          n.fillRect(wx + ww * 0.33, wy, 3, wh);
-          n.fillRect(wx + ww * 0.66, wy, 3, wh);
+        for (let rep = 0; rep < 2; rep++) {
+          const idx = r * (cols * 2) + (rep * cols + c);
+          if (hash01(idx * 7.1 + 3.8) > 0.66) {
+            const nx = wx + rep * size;
+            paintNaturalNightPane(n, nx + 3, wy + 3, ww - 6, wh - 6, idx * 6.4 + 2, 0.24, 0.82);
+            n.fillStyle = '#141414';
+            n.fillRect(nx + ww * 0.33, wy, 3, wh);
+            n.fillRect(nx + ww * 0.66, wy, 3, wh);
+          }
         }
       }
     }
@@ -514,7 +651,7 @@ function createPlattenbauTextures(scene: Scene): FacadeTextureSet {
 
   configureSeamlessTexture(diffuse);
   configureSeamlessTexture(specular, 4);
-  configureSeamlessTexture(night);
+  configureSeamlessTexture(night, 8, 0.5);
   const bump = buildNormalMapFromHeightCanvas('gera_pbr_platte_bump', hCanvas, scene, 2.6);
   return { diffuse, bump, specular, nightEmissive: night };
 }
@@ -528,7 +665,12 @@ function createCommercialTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
   const diffuse = new DynamicTexture('gera_pbr_com_diff', size, scene, true);
   const specular = new DynamicTexture('gera_pbr_com_spec', size, scene, true);
-  const night = new DynamicTexture('gera_pbr_com_night', size, scene, true);
+  const night = new DynamicTexture(
+    'gera_pbr_com_night',
+    { width: size * 2, height: size },
+    scene,
+    true,
+  );
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
   const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
@@ -538,7 +680,7 @@ function createCommercialTextures(scene: Scene): FacadeTextureSet {
   s.fillStyle = '#1c1c1c';
   s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
+  n.fillRect(0, 0, size * 2, size);
 
   const rows = 4;
   const ch = size / rows;
@@ -583,19 +725,56 @@ function createCommercialTextures(scene: Scene): FacadeTextureSet {
       s.fillStyle = '#7a848e';
       s.fillRect(x0 + 72, gy, 4, gh);
 
-      const idx = r * 4 + c;
-      if (isGround || hash01(idx * 4.1 + 7.1) > 0.24) {
-        n.fillStyle = isGround ? '#fff0c2' : pickWarmNightTone(idx * 5.3 + 8);
-        n.fillRect(x0 + 21, gy + 3, 104, gh - 6);
-        n.fillStyle = '#181b1e';
-        n.fillRect(x0 + 72, gy, 4, gh);
+      for (let rep = 0; rep < 2; rep++) {
+        const idx = r * 8 + (rep * 4 + c);
+        const nx0 = x0 + rep * size;
+        const roll = hash01(idx * 4.1 + 7.1);
+        if (isGround) {
+          // Ground-floor retail: ~50% warmly lit display windows, some dim security lighting
+          if (roll > 0.5) {
+            paintNaturalNightPane(
+              n,
+              nx0 + 21,
+              gy + 3,
+              104,
+              gh - 6,
+              idx * 5.3 + 8,
+              0.38,
+              0.68,
+              '#fff0c2',
+              false,
+            );
+            n.fillStyle = '#181b1e';
+            n.fillRect(nx0 + 72, gy, 4, gh);
+          } else if (roll > 0.25) {
+            paintNaturalNightPane(
+              n,
+              nx0 + 21,
+              gy + 3,
+              104,
+              gh - 6,
+              idx * 5.3 + 8,
+              0.1,
+              0.18,
+              '#e6d2a4',
+              false,
+            );
+            n.fillStyle = '#181b1e';
+            n.fillRect(nx0 + 72, gy, 4, gh);
+          }
+        } else if (roll > 0.72) {
+          // Upper office floors: ~28% lit at night (scattered late offices / cleaning lights)
+          paintNaturalNightPane(n, nx0 + 21, gy + 3, 104, gh - 6, idx * 5.3 + 8, 0.24, 0.76);
+          n.fillStyle = '#181b1e';
+          n.fillRect(nx0 + 72, gy, 4, gh);
+        }
       }
     }
   }
 
   configureSeamlessTexture(diffuse);
   configureSeamlessTexture(specular, 4);
-  configureSeamlessTexture(night);
+  configureSeamlessTexture(night, 8, 0.5);
   const bump = buildNormalMapFromHeightCanvas('gera_pbr_com_bump', hCanvas, scene, 2.2);
   return { diffuse, bump, specular, nightEmissive: night };
 }
@@ -608,7 +787,12 @@ function createBrickIndustrialTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
   const diffuse = new DynamicTexture('gera_pbr_brick_diff', size, scene, true);
   const specular = new DynamicTexture('gera_pbr_brick_spec', size, scene, true);
-  const night = new DynamicTexture('gera_pbr_brick_night', size, scene, true);
+  const night = new DynamicTexture(
+    'gera_pbr_brick_night',
+    { width: size * 2, height: size },
+    scene,
+    true,
+  );
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
   const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
@@ -622,7 +806,7 @@ function createBrickIndustrialTextures(scene: Scene): FacadeTextureSet {
   s.fillStyle = '#121212';
   s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
+  n.fillRect(0, 0, size * 2, size);
 
   // Running-bond Klinker brick courses
   const brickH = 12;
@@ -684,22 +868,24 @@ function createBrickIndustrialTextures(scene: Scene): FacadeTextureSet {
       d.fillRect(wx, wy + wh * 0.33, ww, 3);
       d.fillRect(wx, wy + wh * 0.66, ww, 3);
 
-      const idx = r * cols + c;
-      if (hash01(idx * 5.2 + 9.4) > 0.34) {
-        n.fillStyle = pickWarmNightTone(idx * 7.7 + 13);
-        n.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
-        n.fillStyle = '#121212';
-        n.fillRect(wx + ww * 0.33, wy, 3, wh);
-        n.fillRect(wx + ww * 0.66, wy, 3, wh);
-        n.fillRect(wx, wy + wh * 0.33, ww, 3);
-        n.fillRect(wx, wy + wh * 0.66, ww, 3);
+      for (let rep = 0; rep < 2; rep++) {
+        const idx = r * (cols * 2) + (rep * cols + c);
+        if (hash01(idx * 5.2 + 9.4) > 0.74) {
+          const nx = wx + rep * size;
+          paintNaturalNightPane(n, nx + 2, wy + 2, ww - 4, wh - 4, idx * 7.7 + 13, 0.22, 0.72);
+          n.fillStyle = '#121212';
+          n.fillRect(nx + ww * 0.33, wy, 3, wh);
+          n.fillRect(nx + ww * 0.66, wy, 3, wh);
+          n.fillRect(nx, wy + wh * 0.33, ww, 3);
+          n.fillRect(nx, wy + wh * 0.66, ww, 3);
+        }
       }
     }
   }
 
   configureSeamlessTexture(diffuse);
   configureSeamlessTexture(specular, 4);
-  configureSeamlessTexture(night);
+  configureSeamlessTexture(night, 8, 0.5);
   const bump = buildNormalMapFromHeightCanvas('gera_pbr_brick_bump', hCanvas, scene, 3.0);
   return { diffuse, bump, specular, nightEmissive: night };
 }
@@ -712,7 +898,12 @@ function createLandmarkTextures(scene: Scene): FacadeTextureSet {
   const size = 512;
   const diffuse = new DynamicTexture('gera_pbr_lm_diff', size, scene, true);
   const specular = new DynamicTexture('gera_pbr_lm_spec', size, scene, true);
-  const night = new DynamicTexture('gera_pbr_lm_night', size, scene, true);
+  const night = new DynamicTexture(
+    'gera_pbr_lm_night',
+    { width: size * 2, height: size },
+    scene,
+    true,
+  );
   const d = diffuse.getContext() as unknown as CanvasRenderingContext2D;
   const s = specular.getContext() as unknown as CanvasRenderingContext2D;
   const n = night.getContext() as unknown as CanvasRenderingContext2D;
@@ -722,7 +913,7 @@ function createLandmarkTextures(scene: Scene): FacadeTextureSet {
   s.fillStyle = '#181818';
   s.fillRect(0, 0, size, size);
   n.fillStyle = '#000000';
-  n.fillRect(0, 0, size, size);
+  n.fillRect(0, 0, size * 2, size);
 
   // Dressed ashlar stone courses
   for (let y = 0; y < size; y += 24) {
@@ -778,24 +969,32 @@ function createLandmarkTextures(scene: Scene): FacadeTextureSet {
       d.fillRect(cx - archR, wy + archR, ww, 3);
       d.fillRect(cx - archR, wy + wh * 0.68, ww, 3);
 
-      if (hash01((r * cols + c) * 4.3 + 2.1) > 0.16) {
-        n.fillStyle = '#ffe296';
-        n.beginPath();
-        n.arc(cx, wy + archR, archR - 2, Math.PI, 0);
-        n.lineTo(cx + archR - 2, wy + wh - 2);
-        n.lineTo(cx - archR + 2, wy + wh - 2);
-        n.closePath();
-        n.fill();
-        n.fillStyle = '#1e160d';
-        n.fillRect(cx - 2, wy, 4, wh);
-        n.fillRect(cx - archR, wy + archR, ww, 3);
+      for (let rep = 0; rep < 2; rep++) {
+        const idx = r * (cols * 2) + (rep * cols + c);
+        if (hash01(idx * 4.3 + 2.1) > 0.58) {
+          const ncx = cx + rep * size;
+          const lmAlpha = 0.34 + hash01(idx * 11.9 + 3.4) * 0.46;
+          n.save();
+          n.globalAlpha = lmAlpha;
+          n.fillStyle = '#ffe296';
+          n.beginPath();
+          n.arc(ncx, wy + archR, archR - 2, Math.PI, 0);
+          n.lineTo(ncx + archR - 2, wy + wh - 2);
+          n.lineTo(ncx - archR + 2, wy + wh - 2);
+          n.closePath();
+          n.fill();
+          n.restore();
+          n.fillStyle = '#1e160d';
+          n.fillRect(ncx - 2, wy, 4, wh);
+          n.fillRect(ncx - archR, wy + archR, ww, 3);
+        }
       }
     }
   }
 
   configureSeamlessTexture(diffuse);
   configureSeamlessTexture(specular, 4);
-  configureSeamlessTexture(night);
+  configureSeamlessTexture(night, 8, 0.5);
   const bump = buildNormalMapFromHeightCanvas('gera_pbr_lm_bump', hCanvas, scene, 2.5);
   return { diffuse, bump, specular, nightEmissive: night };
 }
