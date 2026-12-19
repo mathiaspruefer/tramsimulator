@@ -142,6 +142,11 @@ function formatDelayLabel(delaySeconds: number): string {
 }
 
 export class M1Hud {
+  private readonly hudTopEl: HTMLElement | null;
+  private readonly hudTopDetailsEl: HTMLElement | null;
+  private readonly hudCompactClockEl: HTMLElement | null;
+  private readonly toggleAppInfoBtn: HTMLButtonElement | null;
+  private readonly modePanelEl: HTMLElement | null;
   private readonly orientationEl: HTMLElement | null;
   private readonly coordsEl: HTMLElement | null;
   private readonly toastEl: HTMLElement | null;
@@ -224,6 +229,11 @@ export class M1Hud {
 
   public constructor(callbacks: M1HudCallbacks) {
     this.callbacks = callbacks;
+    this.hudTopEl = document.getElementById('hud-top');
+    this.hudTopDetailsEl = document.getElementById('hud-top-details');
+    this.hudCompactClockEl = document.getElementById('hud-compact-clock');
+    this.toggleAppInfoBtn = document.getElementById('btn-toggle-app-info') as HTMLButtonElement | null;
+    this.modePanelEl = document.getElementById('hud-mode-panel');
     this.orientationEl = document.getElementById('hud-orientation');
     this.coordsEl = document.getElementById('hud-coords');
     this.toastEl = document.getElementById('hud-toast');
@@ -372,7 +382,15 @@ export class M1Hud {
       this.cleanupFns.push(() => this.drvModelSelectEl?.removeEventListener('change', h));
     }
 
-    // Modals open/close
+    // Modals open/close & App Info collapse toggle
+    this.bindClick(this.toggleAppInfoBtn, () => {
+      if (!this.hudTopEl || !this.hudTopDetailsEl || !this.toggleAppInfoBtn) return;
+      const nextExpanded = this.hudTopDetailsEl.hidden;
+      this.hudTopDetailsEl.hidden = !nextExpanded;
+      this.hudTopEl.classList.toggle('is-collapsed', !nextExpanded);
+      this.toggleAppInfoBtn.setAttribute('aria-expanded', String(nextExpanded));
+      this.toggleAppInfoBtn.textContent = nextExpanded ? '▴ Hide' : '▾ Info';
+    });
     this.bindClick(document.getElementById('btn-open-timetable'), () => this.openTimetableModal());
     this.bindClick(document.getElementById('btn-close-timetable'), () => this.closeModals());
     this.bindClick(document.getElementById('btn-open-settings'), () => this.openSettingsModal());
@@ -581,6 +599,10 @@ export class M1Hud {
   public updateTramStatus(status: TramHudStatus): void {
     const isDriver = status.activeMode === 'driver';
 
+    if (this.hudCompactClockEl) {
+      this.hudCompactClockEl.textContent = `${status.simTimeFormatted} • ${status.simSpeed}×`;
+    }
+
     if (this.simClockEl) {
       const ts = status.tileStats;
       const peakBadge = isPeakReinforcementWindow(status.simTimeOfDaySeconds, status.serviceDayType)
@@ -601,6 +623,7 @@ export class M1Hud {
 
     if (this.networkViewEl) this.networkViewEl.hidden = isDriver;
     if (this.driverViewEl) this.driverViewEl.hidden = !isDriver;
+    this.modePanelEl?.classList.toggle('is-driver-mode', isDriver);
 
     for (const [filter, btn] of this.lineFilterButtons.entries()) {
       const active = filter === status.highlightedLine;

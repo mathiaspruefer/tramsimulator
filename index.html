@@ -9,14 +9,27 @@
     <div id="app">
       <canvas id="render-canvas" aria-label="Gera Tram Simulator 3D Viewport"></canvas>
 
-      <header id="hud-top" class="hud-panel" role="status" aria-live="polite">
+      <header id="hud-top" class="hud-panel is-collapsed" role="status" aria-live="polite">
         <div class="hud-header-row">
           <span class="hud-title">Gera Tram Simulator</span>
-          <span class="hud-badge">Full Gera 3D • Lines 1, 2, 3 &amp; 3E</span>
+          <span id="hud-compact-clock" class="hud-badge">08:15:00 • 1×</span>
+          <button
+            id="btn-toggle-app-info"
+            class="hud-btn hud-collapse-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="hud-top-details"
+            title="Expand or collapse simulator telemetry & info"
+          >
+            ▾ Info
+          </button>
         </div>
-        <div id="hud-telemetry" class="hud-meta">Loading Gera city &amp; tram network...</div>
-        <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Initializing...</div>
-        <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
+        <div id="hud-top-details" class="hud-top-details" hidden>
+          <div class="hud-badge hud-detail-badge">Full Gera 3D • Lines 1, 2, 3 &amp; 3E</div>
+          <div id="hud-telemetry" class="hud-meta">Loading Gera city &amp; tram network...</div>
+          <div id="hud-sim-clock" class="hud-tram-status">Sim 08:15:00 • Initializing...</div>
+          <div id="hud-attribution" class="hud-attribution">© OpenStreetMap contributors (ODbL 1.0)</div>
+        </div>
       </header>
 
       <aside id="hud-mode-panel" class="hud-panel" aria-label="Game Modes: Network Management and Driver Controls">
@@ -46,166 +59,173 @@
         </div>
       </aside>
 
-      <!-- Realistic German Tram Driver's Desk / Fahrerpult (Visible in Driver Mode) -->
-      <section id="panel-driver-view" class="driver-console-desk" hidden aria-label="Tram Driver Console (Fahrerpult)">
-        <!-- 1. Left: Interactive Master Controller Lever (Sollwertgeber) -->
-        <div class="desk-module desk-lever-module">
-          <div class="desk-mod-title">FAHR / BREMS</div>
-          <div class="lever-assembly">
-            <div class="lever-scale">
-              <span class="ls-pwr">MAX</span>
-              <span class="ls-pwr">+2</span>
-              <span class="ls-pwr">+1</span>
-              <span class="ls-zero">0</span>
-              <span class="ls-brk">-1</span>
-              <span class="ls-brk">-2</span>
-              <span class="ls-brk">BRK</span>
-            </div>
-            <div id="drv-lever-track" class="lever-track" role="slider" aria-label="Master Controller Lever" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-              <div class="lever-zero-notch"></div>
-              <div id="drv-lever-fill" class="lever-fill"></div>
-              <div id="drv-lever-handle" class="lever-handle" title="Drag lever up for Throttle, down for Brake">
-                <span class="lever-grip-line"></span>
-              </div>
-            </div>
-          </div>
-          <div class="lever-footer">
-            <span id="drv-lever-readout" class="lever-readout">0%</span>
-            <button id="btn-drv-coast" class="desk-mini-btn" type="button" title="Return lever to 0 Coast">0</button>
-          </div>
-        </div>
-
-        <!-- 2. Center-Left: Analog Speedometer Gauge (0–70 km/h Tachometer) -->
-        <div class="desk-module desk-gauge-module">
-          <div class="desk-mod-title">TACHO · KM/H</div>
-          <div class="svg-gauge-wrap">
-            <svg class="analog-gauge" viewBox="0 0 140 140" aria-hidden="true">
-              <circle cx="70" cy="70" r="64" fill="#101318" stroke="#454c57" stroke-width="3.5" />
-              <circle cx="70" cy="70" r="57" fill="none" stroke="#222730" stroke-width="2" />
-              <!-- Dynamic red overspeed/limit arc -->
-              <path id="drv-gauge-limit-arc" d="" fill="none" stroke="#e04338" stroke-width="6" stroke-linecap="round" opacity="0.82" />
-              <!-- Major dial ticks (0, 10, 20, 30, 40, 50, 60, 70 across -130°..+130°) -->
-              <g stroke="#cbd4e0" stroke-width="2" stroke-linecap="round">
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-130 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-92.9 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-55.7 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-18.6 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(18.6 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(55.7 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(92.9 70 70)" />
-                <line x1="70" y1="15" x2="70" y2="24" transform="rotate(130 70 70)" />
-              </g>
-              <g fill="#aeb8c4" font-size="9.5" font-weight="700" text-anchor="middle" font-family="system-ui, sans-serif">
-                <text x="36" y="102">0</text>
-                <text x="27" y="75">10</text>
-                <text x="35" y="49">20</text>
-                <text x="55" y="34">30</text>
-                <text x="85" y="34">40</text>
-                <text x="105" y="49">50</text>
-                <text x="113" y="75">60</text>
-                <text x="104" y="102">70</text>
-              </g>
-              <!-- Animated speedometer needle -->
-              <g id="drv-speed-needle" transform="rotate(-130 70 70)">
-                <polygon points="68,74 72,74 70.6,22 69.4,22" fill="#ff5733" />
-                <circle cx="70" cy="70" r="7" fill="#2c323b" stroke="#8b95a3" stroke-width="2" />
-              </g>
-            </svg>
-            <div class="gauge-digital-inset">
-              <span id="drv-speed" class="gauge-speed-num">0.0</span>
-              <span id="drv-limit" class="gauge-limit-sub">MAX 40</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. Center: Traction/Brake Force Gauge + German BOStrab Cab Signal Repeater -->
-        <div class="desk-module desk-signal-module">
-          <div class="desk-mod-title">KRAFT · BOSTRAB SIGNAL</div>
-          <div class="signal-and-power-row">
-            <!-- Mini Traction/Brake Ammeter -->
-            <div class="mini-power-gauge">
-              <svg class="power-svg" viewBox="0 0 100 66" aria-hidden="true">
-                <path d="M 14 54 A 38 38 0 0 1 50 16" fill="none" stroke="#e05246" stroke-width="5" stroke-linecap="round" />
-                <path d="M 50 16 A 38 38 0 0 1 86 54" fill="none" stroke="#3ad17c" stroke-width="5" stroke-linecap="round" />
-                <g id="drv-power-needle" transform="rotate(0 50 54)">
-                  <line x1="50" y1="54" x2="50" y2="20" stroke="#f5d168" stroke-width="2.6" stroke-linecap="round" />
-                  <circle cx="50" cy="54" r="4.5" fill="#d0d7e0" />
+      <!-- Realistic German Tram Driver's Desk / Fahrerpult (Split Vertical Left/Right Side Panels in Driver Mode) -->
+      <section id="panel-driver-view" class="driver-console-split" hidden aria-label="Tram Driver Console (Fahrerpult)">
+        <!-- LEFT VERTICAL DOCK: Gauges, BOStrab Cab Signal, IBIS Computer & Pilot Lamps -->
+        <aside class="driver-dock driver-dock-left" aria-label="Tram Gauges and Info Screens">
+          <!-- 1. Analog Speedometer Gauge (0–70 km/h Tachometer) -->
+          <div class="desk-module desk-gauge-module">
+            <div class="desk-mod-title">TACHO · KM/H</div>
+            <div class="svg-gauge-wrap">
+              <svg class="analog-gauge" viewBox="0 0 140 140" aria-hidden="true">
+                <circle cx="70" cy="70" r="64" fill="#101318" stroke="#454c57" stroke-width="3.5" />
+                <circle cx="70" cy="70" r="57" fill="none" stroke="#222730" stroke-width="2" />
+                <!-- Dynamic red overspeed/limit arc -->
+                <path id="drv-gauge-limit-arc" d="" fill="none" stroke="#e04338" stroke-width="6" stroke-linecap="round" opacity="0.82" />
+                <!-- Major dial ticks (0, 10, 20, 30, 40, 50, 60, 70 across -130°..+130°) -->
+                <g stroke="#cbd4e0" stroke-width="2" stroke-linecap="round">
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-130 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-92.9 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-55.7 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(-18.6 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(18.6 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(55.7 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(92.9 70 70)" />
+                  <line x1="70" y1="15" x2="70" y2="24" transform="rotate(130 70 70)" />
+                </g>
+                <g fill="#aeb8c4" font-size="9.5" font-weight="700" text-anchor="middle" font-family="system-ui, sans-serif">
+                  <text x="36" y="102">0</text>
+                  <text x="27" y="75">10</text>
+                  <text x="35" y="49">20</text>
+                  <text x="55" y="34">30</text>
+                  <text x="85" y="34">40</text>
+                  <text x="105" y="49">50</text>
+                  <text x="113" y="75">60</text>
+                  <text x="104" y="102">70</text>
+                </g>
+                <!-- Animated speedometer needle -->
+                <g id="drv-speed-needle" transform="rotate(-130 70 70)">
+                  <polygon points="68,74 72,74 70.6,22 69.4,22" fill="#ff5733" />
+                  <circle cx="70" cy="70" r="7" fill="#2c323b" stroke="#8b95a3" stroke-width="2" />
                 </g>
               </svg>
-              <div class="power-labels"><span>BRK</span><span>kN</span><span>PWR</span></div>
-            </div>
-
-            <!-- Live BOStrab Signal Head Repeater -->
-            <div id="drv-bostrab-box" class="bostrab-repeater">
-              <svg id="drv-bostrab-svg" class="bostrab-svg" viewBox="0 0 64 64" aria-label="BOStrab Signal Aspect">
-                <rect x="2" y="2" width="60" height="60" rx="6" fill="#090a0d" stroke="#3e4550" stroke-width="3" />
-                <line id="bostrab-bar-f0" x1="12" y1="32" x2="52" y2="32" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
-                <line id="bostrab-bar-f1" x1="32" y1="12" x2="32" y2="52" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="1" />
-                <line id="bostrab-bar-f2" x1="16" y1="14" x2="48" y2="50" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
-                <line id="bostrab-bar-f3" x1="48" y1="14" x2="16" y2="50" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
-                <circle id="bostrab-dot-f4" cx="32" cy="32" r="10" fill="#ffba24" opacity="0.08" />
-              </svg>
-              <div class="bostrab-meta">
-                <span id="drv-signal" class="bostrab-code">F1 FAHRT</span>
-                <span id="drv-bostrab-dist" class="bostrab-dist">FREE</span>
-                <span id="drv-bostrab-req" class="bostrab-req-badge">A</span>
+              <div class="gauge-digital-inset">
+                <span id="drv-speed" class="gauge-speed-num">0.0</span>
+                <span id="drv-limit" class="gauge-limit-sub">MAX 40</span>
               </div>
             </div>
           </div>
-          <div class="grade-strip">
-            <span>Elev <strong id="drv-elevation">198.6 m</strong></span>
-            <span>Grade <strong id="drv-grade">0.0%</strong></span>
-          </div>
-        </div>
 
-        <!-- 4. Center-Right: IBIS On-Board Transit Computer + Backlit Cockpit Pilot Lamps -->
-        <div class="desk-module desk-ibis-module">
-          <div class="ibis-screen">
-            <div class="ibis-top-row">
-              <span id="drv-tram-header" class="ibis-line">Tram 101 · Line 1</span>
-              <select id="sel-drv-tram-model" class="ibis-model-select" title="Switch Gera Tram Model Live">
-                <option value="stadler_tina">Stadler TINA (43.9m · 5-Car)</option>
-                <option value="ngt8g">Alstom NGT8G (27.6m · 3-Car)</option>
-                <option value="tatra_ktnf8">Tatra KTNF8 (26.6m · Retro)</option>
-                <option value="tatra_kt4d_double">Tatra KT4D×2 (38.0m · 4-Car)</option>
-              </select>
+          <!-- 2. Traction/Brake Force Gauge + German BOStrab Cab Signal Repeater -->
+          <div class="desk-module desk-signal-module">
+            <div class="desk-mod-title">KRAFT · BOSTRAB SIGNAL</div>
+            <div class="signal-and-power-row">
+              <!-- Mini Traction/Brake Ammeter -->
+              <div class="mini-power-gauge">
+                <svg class="power-svg" viewBox="0 0 100 66" aria-hidden="true">
+                  <path d="M 14 54 A 38 38 0 0 1 50 16" fill="none" stroke="#e05246" stroke-width="5" stroke-linecap="round" />
+                  <path d="M 50 16 A 38 38 0 0 1 86 54" fill="none" stroke="#3ad17c" stroke-width="5" stroke-linecap="round" />
+                  <g id="drv-power-needle" transform="rotate(0 50 54)">
+                    <line x1="50" y1="54" x2="50" y2="20" stroke="#f5d168" stroke-width="2.6" stroke-linecap="round" />
+                    <circle cx="50" cy="54" r="4.5" fill="#d0d7e0" />
+                  </g>
+                </svg>
+                <div class="power-labels"><span>BRK</span><span>kN</span><span>PWR</span></div>
+              </div>
+
+              <!-- Live BOStrab Signal Head Repeater -->
+              <div id="drv-bostrab-box" class="bostrab-repeater">
+                <svg id="drv-bostrab-svg" class="bostrab-svg" viewBox="0 0 64 64" aria-label="BOStrab Signal Aspect">
+                  <rect x="2" y="2" width="60" height="60" rx="6" fill="#090a0d" stroke="#3e4550" stroke-width="3" />
+                  <line id="bostrab-bar-f0" x1="12" y1="32" x2="52" y2="32" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
+                  <line id="bostrab-bar-f1" x1="32" y1="12" x2="32" y2="52" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="1" />
+                  <line id="bostrab-bar-f2" x1="16" y1="14" x2="48" y2="50" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
+                  <line id="bostrab-bar-f3" x1="48" y1="14" x2="16" y2="50" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.08" />
+                  <circle id="bostrab-dot-f4" cx="32" cy="32" r="10" fill="#ffba24" opacity="0.08" />
+                </svg>
+                <div class="bostrab-meta">
+                  <span id="drv-signal" class="bostrab-code">F1 FAHRT</span>
+                  <span id="drv-bostrab-dist" class="bostrab-dist">FREE</span>
+                  <span id="drv-bostrab-req" class="bostrab-req-badge">A</span>
+                </div>
+              </div>
             </div>
-            <div class="ibis-stop-row">
-              <span class="ibis-key">NEXT</span>
-              <span id="drv-next-stop" class="ibis-stop-val">Heinrichstraße</span>
-            </div>
-            <div class="ibis-stats-row">
-              <span>PAX <strong id="drv-passengers">0 / 170</strong></span>
-              <span>DOORS <strong id="drv-doors">CLOSED</strong></span>
-              <span>TIME <strong id="drv-delay">On time</strong></span>
-              <span hidden id="drv-dir">FWD</span>
+            <div class="grade-strip">
+              <span>Elev <strong id="drv-elevation">198.6 m</strong></span>
+              <span>Grade <strong id="drv-grade">0.0%</strong></span>
             </div>
           </div>
 
-          <!-- 5 Backlit German Cockpit Indicator Lamps (Meldeleuchten) -->
-          <div class="pilot-lamps-row" aria-label="Cockpit Pilot Indicator Lamps">
-            <div id="lamp-fahrt" class="pilot-lamp is-green">FAHRT</div>
-            <div id="lamp-doors" class="pilot-lamp">TÜREN</div>
-            <div id="lamp-halt" class="pilot-lamp">HALT</div>
-            <div id="lamp-brake" class="pilot-lamp">BREMSE</div>
-            <div id="lamp-light" class="pilot-lamp">LICHT</div>
-          </div>
-        </div>
+          <!-- 3. IBIS On-Board Transit Computer + Backlit Cockpit Pilot Lamps -->
+          <div class="desk-module desk-ibis-module">
+            <div class="desk-mod-title">IBIS · MELDELEUCHTEN</div>
+            <div class="ibis-screen">
+              <div class="ibis-top-row ibis-vertical-header">
+                <span id="drv-tram-header" class="ibis-line">Tram 101 · Line 1</span>
+                <select id="sel-drv-tram-model" class="ibis-model-select" title="Switch Gera Tram Model Live">
+                  <option value="stadler_tina">Stadler TINA (43.9m · 5-Car)</option>
+                  <option value="ngt8g">Alstom NGT8G (27.6m · 3-Car)</option>
+                  <option value="tatra_ktnf8">Tatra KTNF8 (26.6m · Retro)</option>
+                  <option value="tatra_kt4d_double">Tatra KT4D×2 (38.0m · 4-Car)</option>
+                </select>
+              </div>
+              <div class="ibis-stop-row">
+                <span class="ibis-key">NEXT</span>
+                <span id="drv-next-stop" class="ibis-stop-val">Heinrichstraße</span>
+              </div>
+              <div class="ibis-stats-vertical">
+                <div class="ibis-stat-line"><span>PAX</span><strong id="drv-passengers">0 / 170</strong></div>
+                <div class="ibis-stat-line"><span>DOORS</span><strong id="drv-doors">CLOSED</strong></div>
+                <div class="ibis-stat-line"><span>TIME</span><strong id="drv-delay">On time</strong></div>
+                <span hidden id="drv-dir">FWD</span>
+              </div>
+            </div>
 
-        <!-- 5. Right: Tactile Cockpit Switchboard (Reverser, Doors, Bell, Red Mushroom E-Brake) -->
-        <div class="desk-module desk-switches-module">
-          <div class="desk-mod-title">SCHALTERTAFEL</div>
-          <div class="switchboard-grid">
-            <button id="btn-drv-dir" class="cockpit-key-btn" type="button" title="Reverser Switch: Forward / Reverse when stopped (V)">Dir: FWD (V)</button>
-            <button id="btn-drv-doors" class="cockpit-door-btn" type="button" title="Door Release: Open / Close Bi-Parting Doors when stopped (O)">Open Doors (O)</button>
-            <button id="btn-drv-throttle" class="cockpit-mini-btn" type="button" title="Throttle Step (T)">+ PWR (T)</button>
-            <button id="btn-drv-brake" class="cockpit-mini-btn" type="button" title="Service Brake Step (G)">- BRK (G)</button>
+            <!-- 5 Backlit German Cockpit Indicator Lamps (Meldeleuchten) -->
+            <div class="pilot-lamps-row" aria-label="Cockpit Pilot Indicator Lamps">
+              <div id="lamp-fahrt" class="pilot-lamp is-green">FAHRT</div>
+              <div id="lamp-doors" class="pilot-lamp">TÜREN</div>
+              <div id="lamp-halt" class="pilot-lamp">HALT</div>
+              <div id="lamp-brake" class="pilot-lamp">BREMSE</div>
+              <div id="lamp-light" class="pilot-lamp">LICHT</div>
+            </div>
           </div>
-          <div class="switchboard-bottom">
-            <button id="btn-drv-bell" class="cockpit-bell-btn" type="button" title="Tram Warning Bell (H)">🔔 BELL (H)</button>
-            <button id="btn-drv-ebrake" class="cockpit-ebrake-btn" type="button" title="Emergency Brake / Not-Aus (B)">NOT-AUS (B)</button>
+        </aside>
+
+        <!-- RIGHT VERTICAL DOCK: Master Controller Lever & Tactile Cockpit Switchboard -->
+        <aside class="driver-dock driver-dock-right" aria-label="Tram Master Controller Lever and Switches">
+          <!-- 1. Interactive Master Controller Lever (Sollwertgeber) -->
+          <div class="desk-module desk-lever-module">
+            <div class="desk-mod-title">FAHR / BREMS</div>
+            <div class="lever-assembly">
+              <div class="lever-scale">
+                <span class="ls-pwr">MAX</span>
+                <span class="ls-pwr">+2</span>
+                <span class="ls-pwr">+1</span>
+                <span class="ls-zero">0</span>
+                <span class="ls-brk">-1</span>
+                <span class="ls-brk">-2</span>
+                <span class="ls-brk">BRK</span>
+              </div>
+              <div id="drv-lever-track" class="lever-track" role="slider" aria-label="Master Controller Lever" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                <div class="lever-zero-notch"></div>
+                <div id="drv-lever-fill" class="lever-fill"></div>
+                <div id="drv-lever-handle" class="lever-handle" title="Drag lever up for Throttle, down for Brake">
+                  <span class="lever-grip-line"></span>
+                </div>
+              </div>
+            </div>
+            <div class="lever-footer">
+              <span id="drv-lever-readout" class="lever-readout">0%</span>
+              <button id="btn-drv-coast" class="desk-mini-btn" type="button" title="Return lever to 0 Coast">0 COAST</button>
+            </div>
           </div>
-        </div>
+
+          <!-- 2. Tactile Cockpit Switchboard (Reverser, Doors, Bell, Red Mushroom E-Brake) -->
+          <div class="desk-module desk-switches-module">
+            <div class="desk-mod-title">SCHALTERTAFEL</div>
+            <div class="switchboard-vertical">
+              <div class="switchboard-grid">
+                <button id="btn-drv-throttle" class="cockpit-mini-btn" type="button" title="Throttle Step (T)">+ PWR (T)</button>
+                <button id="btn-drv-brake" class="cockpit-mini-btn" type="button" title="Service Brake Step (G)">- BRK (G)</button>
+              </div>
+              <button id="btn-drv-doors" class="cockpit-door-btn full-width-btn" type="button" title="Door Release: Open / Close Bi-Parting Doors when stopped (O)">Open Doors (O)</button>
+              <button id="btn-drv-dir" class="cockpit-key-btn full-width-btn" type="button" title="Reverser Switch: Forward / Reverse when stopped (V)">Dir: FWD (V)</button>
+              <button id="btn-drv-bell" class="cockpit-bell-btn full-width-btn" type="button" title="Tram Warning Bell (H)">🔔 BELL (H)</button>
+              <button id="btn-drv-ebrake" class="cockpit-ebrake-btn full-width-btn" type="button" title="Emergency Brake / Not-Aus (B)">NOT-AUS (B)</button>
+            </div>
+          </div>
+        </aside>
       </section>
 
       <section id="hud-controls" class="hud-panel" aria-label="Camera, Lighting, Simulation, and Menu Controls">
