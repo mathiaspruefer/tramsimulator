@@ -28,6 +28,7 @@ import {
   validateGeraWaterDataset,
 } from './rendering/geraEnvironmentRenderer';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
+import { GooglePhotorealistic3dPatch } from './rendering/googlePhotorealistic3dTiles';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
 import { createLusan3dRegionController } from './rendering/lusan3dRegionRenderer';
@@ -231,6 +232,9 @@ async function bootstrapApp(): Promise<void> {
   const lusan3dRegion = createLusan3dRegionController(scene, (enabled, state, meta) => {
     hud?.updateLusan3dState(enabled, state);
     if (enabled && state === 'loaded' && meta) {
+      if (google3dPatch.isActive()) {
+        google3dPatch.setActive(false, '', 0, 0, firstPersonActive);
+      }
       tileStreamer?.setSuppressedBuildingTileKeys(meta.coveredTileKeys);
       environmentRig.setExcludedTreeBounds(meta.bounds);
       followTramEnabled = false;
@@ -240,17 +244,43 @@ async function bootstrapApp(): Promise<void> {
       hud?.showToast('Lusan 3D-Ansicht aktiv (Google-Photogrammetrie via Blosm, lokal ohne API-Kosten)');
     } else if (!enabled) {
       tileStreamer?.setSuppressedBuildingTileKeys([]);
-      environmentRig.setExcludedTreeBounds(null);
+      if (!google3dPatch.isActive()) {
+        environmentRig.setExcludedTreeBounds(null);
+      }
       if (state === 'loaded') {
         hud?.showToast('Lusan 3D-Ansicht deaktiviert — Standard-LoD2-Stadtmodell aktiv');
       }
     }
   });
+  const google3dPatch = new GooglePhotorealistic3dPatch(
+    scene,
+    elevationGrid,
+    trackGraph,
+    (status) => {
+      hud?.updateGoogle3dStatus(status);
+      heroLandmarksRig.setVisible(!status.active);
+      if (status.active) {
+        tileStreamer?.setSuppressedTileKeys(status.coveredTileKeys);
+        environmentRig.setExcludedTreeBounds(status.coveredBounds);
+        if (!status.loading && status.loadedTileCount > 0) {
+          hud?.showToast(status.message);
+        }
+      } else {
+        tileStreamer?.setSuppressedTileKeys([]);
+        const lusanMeta = lusan3dRegion.isEnabled() ? lusan3dRegion.getMeta() : null;
+        environmentRig.setExcludedTreeBounds(lusanMeta?.bounds ?? null);
+        if (status.message.startsWith('Google 3D Fehler') || status.message.startsWith('Bitte Google')) {
+          hud?.showToast(status.message);
+        }
+      }
+    },
+  );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
   lusan3dRegion.setNightBlend(lightingController.getNightBlend());
+  google3dPatch.setNightBlend(lightingController.getNightBlend());
   firstPersonCab.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
@@ -449,6 +479,29 @@ async function bootstrapApp(): Promise<void> {
     pushTramHud();
   };
 
+  const toggleGoogle3d = (): void => {
+    if (google3dPatch.isActive()) {
+      google3dPatch.setActive(false, '', 0, 0, firstPersonActive);
+      hud?.showToast('Google 3D-Kacheln deaktiviert — lokales Gera-Stadtmodell aktiv');
+      return;
+    }
+    const apiKey = getEffectiveGoogleMapsKey();
+    if (!apiKey) {
+      hud?.openSettingsModal();
+      hud?.showToast('Bitte zuerst den Google-Maps-API-Schlüssel in den Einstellungen eintragen.');
+      return;
+    }
+    if (lusan3dRegion.isEnabled()) {
+      void lusan3dRegion.setEnabled(false);
+    }
+    const sel = fleet.getSelectedUnit();
+    const camSnap = cameraController.getSnapshot();
+    const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
+    const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
+    hud?.showToast('Aktiviere Google 3D-Kacheln...');
+    google3dPatch.setActive(true, apiKey, fx, fz, firstPersonActive);
+  };
+
   const toggleDriverLights = (): void => {
     driverLightsOn = !driverLightsOn;
     const sel = fleet.getSelectedUnit();
@@ -580,6 +633,7 @@ async function bootstrapApp(): Promise<void> {
     onToggleLighting: () => {
       lightingController.toggle();
     },
+    onToggleGoogle3d: toggleGoogle3d,
     onResetCamera: () => {
       followTramEnabled = false;
       cameraController.reset();
@@ -723,6 +777,12 @@ async function bootstrapApp(): Promise<void> {
         partial.googleMapsApiKeyOverride !== undefined
       ) {
         applyGroundImageryMode();
+        if (partial.googleMapsApiKeyOverride !== undefined && google3dPatch.isActive()) {
+          const sel = fleet.getSelectedUnit();
+          const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
+          const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
+          google3dPatch.setActive(true, getEffectiveGoogleMapsKey(), fx, fz, firstPersonActive);
+        }
       }
       void saveStore.saveSettings(userSettings);
       const groundLabel =
@@ -776,6 +836,9 @@ async function bootstrapApp(): Promise<void> {
     switch (event.code) {
       case 'KeyN':
         lightingController.toggle();
+        break;
+      case 'KeyP':
+        toggleGoogle3d();
         break;
       case 'KeyL':
         hud?.toggleTimetableModal();
@@ -1008,6 +1071,7 @@ async function bootstrapApp(): Promise<void> {
 
     trafficRenderer.syncCars(trafficSim.cars);
     environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
+    google3dPatch.updateFocus(viewX, viewZ, firstPersonActive);
     passengerRenderer.syncPassengers(
       fleet.stationPassengers.passengers,
       viewX,
@@ -1021,6 +1085,7 @@ async function bootstrapApp(): Promise<void> {
     trafficRenderer.setNightBlend(nightBlend);
     environmentRig.setNightBlend(nightBlend);
     lusan3dRegion.setNightBlend(nightBlend);
+    google3dPatch.setNightBlend(nightBlend);
     firstPersonCab.setNightBlend(nightBlend);
     passengerRenderer.setNightBlend(nightBlend);
     scene.render();
@@ -1054,6 +1119,7 @@ async function bootstrapApp(): Promise<void> {
     visualPool.dispose();
     environmentRig.dispose();
     lusan3dRegion.dispose();
+    google3dPatch.dispose();
     heroLandmarksRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();

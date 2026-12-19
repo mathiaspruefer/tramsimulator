@@ -3,6 +3,7 @@ import type { RenderBackend } from '../core/engineConfig';
 import type { ActiveGameMode } from '../gameModes/gameModeController';
 import type { GeraDistrictPin } from '../geoImport/tileManifestSchema';
 import type { TileStreamingStats } from '../rendering/cityTileStreamer';
+import type { Google3dPatchStatus } from '../rendering/googlePhotorealistic3dTiles';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
@@ -86,6 +87,7 @@ export interface M1HudCallbacks {
   readonly onRotateCW: () => void;
   readonly onSelectZoom: (zoomIndex: number) => void;
   readonly onToggleLighting: () => void;
+  readonly onToggleGoogle3d: () => void;
   readonly onResetCamera: () => void;
   readonly onFocusDistrict: (district: GeraDistrictPin) => void;
   readonly onFocusStop: (x: number, z: number) => void;
@@ -185,6 +187,7 @@ export class M1Hud {
   private readonly coordsEl: HTMLElement | null;
   private readonly toastEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
+  private readonly google3dBtn: HTMLButtonElement | null;
   private readonly followTramBtn: HTMLButtonElement | null;
   private readonly telemetryEl: HTMLElement | null;
   private readonly attributionEl: HTMLElement | null;
@@ -278,6 +281,7 @@ export class M1Hud {
     this.coordsEl = document.getElementById('hud-coords');
     this.toastEl = document.getElementById('hud-toast');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
+    this.google3dBtn = document.getElementById('btn-google-3d') as HTMLButtonElement | null;
     this.followTramBtn = document.getElementById('btn-follow-tram') as HTMLButtonElement | null;
     this.telemetryEl = document.getElementById('hud-telemetry');
     this.attributionEl = document.getElementById('hud-attribution');
@@ -360,6 +364,7 @@ export class M1Hud {
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
     this.bindClick(this.lightingBtn, callbacks.onToggleLighting);
+    this.bindClick(this.google3dBtn, callbacks.onToggleGoogle3d);
     this.bindClick(document.getElementById('btn-reset'), callbacks.onResetCamera);
     this.bindClick(this.followTramBtn, callbacks.onToggleFollowTram);
 
@@ -1001,6 +1006,26 @@ export class M1Hud {
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', String(isActive));
     });
+  }
+
+  public updateGoogle3dStatus(status: Google3dPatchStatus): void {
+    if (this.google3dBtn) {
+      this.google3dBtn.classList.toggle('is-active', status.active);
+      this.google3dBtn.setAttribute('aria-pressed', String(status.active));
+      this.google3dBtn.textContent = status.loading
+        ? `Google 3D (${status.loadedTileCount})...`
+        : status.active
+          ? 'Google 3D: AN (P)'
+          : 'Google 3D (P)';
+    }
+    if (this.attributionEl && this.baseAttributionText) {
+      this.attributionEl.textContent = status.active
+        ? `${this.baseAttributionText} • Google 3D Tiles (${status.attribution})`
+        : this.baseAttributionText;
+    }
+    if (status.active && this.gmapsStatusEl) {
+      this.gmapsStatusEl.textContent = `Google 3D Tiles: ${status.message}`;
+    }
   }
 
   public updateLusan3dState(enabled: boolean, loadState: 'idle' | 'loading' | 'loaded' | 'error'): void {

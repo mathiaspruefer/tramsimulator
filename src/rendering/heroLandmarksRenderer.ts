@@ -93,6 +93,7 @@ interface BlenderLandmarkMount {
 }
 
 export interface HeroLandmarksRig {
+  readonly setVisible: (visible: boolean) => void;
   readonly dispose: () => void;
 }
 
@@ -154,6 +155,7 @@ export function createHeroLandmarksRenderer(
   const containers: AssetContainer[] = [];
   const anchors: TransformNode[] = [];
   let isDisposed = false;
+  let visible = true;
 
   const frameMat = new StandardMaterial('hero_landmark_frame_mat', scene);
   frameMat.diffuseColor = new Color3(0.24, 0.22, 0.2);
@@ -294,6 +296,7 @@ export function createHeroLandmarksRenderer(
           m.receiveShadows = false;
         }
 
+        anchor.setEnabled(visible);
         containers.push(container);
         anchors.push(anchor);
       } catch (err) {
@@ -303,6 +306,11 @@ export function createHeroLandmarksRenderer(
   );
 
   return {
+    setVisible: (nextVisible: boolean) => {
+      visible = nextVisible;
+      for (const a of anchors) a.setEnabled(nextVisible);
+      for (const m of meshes) m.setEnabled(nextVisible);
+    },
     dispose: () => {
       isDisposed = true;
       for (const c of containers) c.dispose();
