@@ -20,6 +20,12 @@ import {
 import { validateTileManifest } from './geoImport/tileManifestSchema';
 import { createCatenaryRenderer } from './rendering/catenaryRenderer';
 import { CityTileStreamer } from './rendering/cityTileStreamer';
+import {
+  createGeraEnvironmentRenderer,
+  validateGeraDbRailDataset,
+  validateGeraTreesDataset,
+  validateGeraWaterDataset,
+} from './rendering/geraEnvironmentRenderer';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
@@ -63,12 +69,16 @@ async function bootstrapApp(): Promise<void> {
 
   const saveStore = new IndexedDbSaveStore();
 
-  const [manifestRes, trackRes, elevationRes, loadedSettings] = await Promise.all([
-    fetch('./data/gera_tile_manifest.json'),
-    fetch('./data/gera_tracks_m5.json'),
-    fetch('./data/gera_elevation_m8.json'),
-    saveStore.loadSettings(),
-  ]);
+  const [manifestRes, trackRes, elevationRes, waterRes, treesRes, dbRailRes, loadedSettings] =
+    await Promise.all([
+      fetch('./data/gera_tile_manifest.json'),
+      fetch('./data/gera_tracks_m5.json'),
+      fetch('./data/gera_elevation_m8.json'),
+      fetch('./data/gera_water_m17.json').catch(() => null),
+      fetch('./data/gera_trees_m17.json').catch(() => null),
+      fetch('./data/gera_db_rail_m17.json').catch(() => null),
+      saveStore.loadSettings(),
+    ]);
 
   if (!manifestRes.ok) {
     throw new Error(`Failed to fetch Gera tile manifest (HTTP ${manifestRes.status}).`);
@@ -83,6 +93,12 @@ async function bootstrapApp(): Promise<void> {
   const tileManifest = validateTileManifest((await manifestRes.json()) as unknown);
   const trackDataset = (await trackRes.json()) as TrackNetworkDataset;
   const elevationGrid = new ElevationGrid(validateElevationDataset((await elevationRes.json()) as unknown));
+  const waterData =
+    waterRes && waterRes.ok ? validateGeraWaterDataset((await waterRes.json()) as unknown) : null;
+  const treesData =
+    treesRes && treesRes.ok ? validateGeraTreesDataset((await treesRes.json()) as unknown) : null;
+  const dbRailData =
+    dbRailRes && dbRailRes.ok ? validateGeraDbRailDataset((await dbRailRes.json()) as unknown) : null;
   const trackGraph = new TrackGraph(trackDataset);
 
   const trackErrors = trackGraph.validate();
@@ -186,9 +202,18 @@ async function bootstrapApp(): Promise<void> {
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
   const streetLampRig = createStreetLampRenderer(scene, trackGraph, elevationGrid);
   const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController, elevationGrid);
+  const environmentRig = createGeraEnvironmentRenderer(
+    scene,
+    lightingController,
+    elevationGrid,
+    waterData,
+    treesData,
+    dbRailData,
+  );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
+  environmentRig.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
   const startTimeSec = 8 * 3600 + 15 * 60;
@@ -833,6 +858,7 @@ async function bootstrapApp(): Promise<void> {
     }
 
     trafficRenderer.syncCars(trafficSim.cars);
+    environmentRig.updateCameraAndWater(camSnap.targetX, camSnap.targetZ, realDtSeconds);
     passengerRenderer.syncPassengers(
       fleet.stationPassengers.passengers,
       camSnap.targetX,
@@ -844,6 +870,7 @@ async function bootstrapApp(): Promise<void> {
     streetLampRig.setNightBlend(nightBlend);
     visualPool.setNightBlend(nightBlend);
     trafficRenderer.setNightBlend(nightBlend);
+    environmentRig.setNightBlend(nightBlend);
     passengerRenderer.setNightBlend(nightBlend);
     scene.render();
 
@@ -874,6 +901,7 @@ async function bootstrapApp(): Promise<void> {
     tileStreamer?.dispose();
     googleMapsService.dispose();
     visualPool.dispose();
+    environmentRig.dispose();
     heroLandmarksRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();
