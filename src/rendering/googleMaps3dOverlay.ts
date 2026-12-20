@@ -77,9 +77,9 @@ interface GmpMarker3DElement extends HTMLElement {
 
 interface GoogleMaps3dLibrary {
   Map3DElement: new (options?: Record<string, unknown>) => GmpMap3DElement;
-  Polyline3DElement: new (options?: Record<string, unknown>) => GmpPolyline3DElement;
-  Model3DElement: new (options?: Record<string, unknown>) => GmpModel3DElement;
-  Marker3DElement: new (options?: Record<string, unknown>) => GmpMarker3DElement;
+  Polyline3DElement?: new (options?: Record<string, unknown>) => GmpPolyline3DElement;
+  Model3DElement?: new (options?: Record<string, unknown>) => GmpModel3DElement;
+  Marker3DElement?: new (options?: Record<string, unknown>) => GmpMarker3DElement;
   AltitudeMode?: Record<string, string>;
   MapMode?: Record<string, string>;
 }
@@ -101,7 +101,7 @@ interface MountedTramVisual3d {
   carModels: GmpModel3DElement[];
   carModuleIndices: number[];
   carFlips: boolean[];
-  marker: GmpMarker3DElement;
+  marker: GmpMarker3DElement | null;
   visible: boolean;
 }
 
@@ -184,7 +184,7 @@ function loadGoogleMaps3dLibrary(apiKey: string): Promise<GoogleMaps3dLibrary> {
     script.src =
       `https://maps.googleapis.com/maps/api/js` +
       `?key=${encodeURIComponent(cleanKey)}` +
-      `&v=beta&libraries=maps3d&loading=async&callback=${cbName}&language=de&region=DE`;
+      `&v=alpha&libraries=maps3d&loading=async&callback=${cbName}&language=de&region=DE`;
     script.onerror = () => {
       delete (window as unknown as Record<string, unknown>)[cbName];
       maps3dLibPromise = null;
@@ -372,6 +372,7 @@ export class GoogleMaps3dOverlay {
 
   private active = false;
   private loading = false;
+  private mapReady = false;
   private activeApiKey = '';
   private statusMessage = 'Google 3D-Ansicht: AUS';
   private lastError: string | null = null;
@@ -394,6 +395,7 @@ export class GoogleMaps3dOverlay {
       if (!this.active && !this.loading) return;
       this.active = false;
       this.loading = false;
+      this.mapReady = false;
       this.hostEl.hidden = true;
       this.lastError =
         'Google Maps Authentifizierung fehlgeschlagen — bitte „Maps JavaScript API“ & Abrechnung für diesen Schlüssel prüfen.';
@@ -429,6 +431,7 @@ export class GoogleMaps3dOverlay {
     if (!enabled) {
       this.active = false;
       this.loading = false;
+      this.mapReady = false;
       this.lastError = null;
       this.hostEl.hidden = true;
       this.statusMessage = 'Google 3D-Ansicht: AUS';
@@ -440,6 +443,7 @@ export class GoogleMaps3dOverlay {
     if (!cleanKey) {
       this.active = false;
       this.loading = false;
+      this.mapReady = false;
       this.hostEl.hidden = true;
       this.lastError = 'Kein Google-Maps-API-Schlüssel hinterlegt.';
       this.statusMessage = 'Bitte zuerst den Google-Maps-API-Schlüssel in den Einstellungen eintragen.';
@@ -449,6 +453,7 @@ export class GoogleMaps3dOverlay {
 
     this.active = true;
     this.loading = true;
+    this.mapReady = false;
     this.lastError = null;
     this.statusMessage = 'Lade Google Maps 3D (Maps JavaScript API)...';
     this.emitStatus();
@@ -460,14 +465,20 @@ export class GoogleMaps3dOverlay {
       this.lib = lib;
       this.activeApiKey = cleanKey;
 
+      // Unhide host container FIRST so <gmp-map-3d> initializes with real non-zero viewport dimensions!
+      this.hostEl.hidden = false;
+
       if (!this.mapEl) {
         this.mountMapElement(lib, focusX, focusZ, zoomIndex, orientationDeg);
+        // Wait one animation frame after attaching <gmp-map-3d> before mounting overlays & starting syncFleet
+        await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+        if (this.isDisposed || !this.active) return;
         this.mountTrackNetwork(lib);
       } else {
         this.focusLocalPosition(focusX, focusZ, zoomIndex, orientationDeg, false);
       }
 
-      this.hostEl.hidden = false;
+      this.mapReady = true;
       this.loading = false;
       this.lastError = null;
       this.statusMessage = 'Google 3D Live-Ansicht aktiv (Maps JavaScript API • EWR-kompatibel)';
@@ -477,6 +488,7 @@ export class GoogleMaps3dOverlay {
       const errText = err instanceof Error ? err.message : String(err);
       this.active = false;
       this.loading = false;
+      this.mapReady = false;
       this.hostEl.hidden = true;
       this.lastError = errText;
       this.statusMessage = `Google 3D Fehler: ${errText}`;
@@ -590,64 +602,69 @@ export class GoogleMaps3dOverlay {
     selectedTramId: string,
     followSelected: boolean,
   ): void {
-    if (!this.active || !this.mapEl || !this.lib || this.isDisposed) return;
+    if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
 
     const now = performance.now();
-    if (now - this.lastSyncTimeMs < 55) return;
+    if (now - this.lastSyncTimeMs < 140) return;
     this.lastSyncTimeMs = now;
 
     const clampMode = this.lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
     const relMode = this.lib.AltitudeMode?.RELATIVE_TO_GROUND ?? 'RELATIVE_TO_GROUND';
 
-    for (const unit of units) {
-      let vis = this.tramVisuals.get(unit.id);
-      if (!vis || vis.modelId !== unit.modelId) {
-        if (vis) this.removeTramVisual(unit.id);
-        vis = this.createTramVisual(unit, clampMode, relMode);
-        this.tramVisuals.set(unit.id, vis);
-      }
-
-      if (!unit.inService) {
-        if (vis.visible) {
-          for (const m of vis.carModels) m.remove();
-          vis.marker.remove();
-          vis.visible = false;
+    try {
+      for (const unit of units) {
+        let vis = this.tramVisuals.get(unit.id);
+        if (!vis || vis.modelId !== unit.modelId) {
+          if (vis) this.removeTramVisual(unit.id);
+          vis = this.createTramVisual(unit, clampMode, relMode);
+          this.tramVisuals.set(unit.id, vis);
         }
-        continue;
+
+        if (!unit.inService) {
+          if (vis.visible) {
+            for (const m of vis.carModels) m.remove();
+            vis.marker?.remove();
+            vis.visible = false;
+          }
+          continue;
+        }
+
+        if (!vis.visible) {
+          for (const m of vis.carModels) this.mapEl.append(m);
+          if (vis.marker) this.mapEl.append(vis.marker);
+          vis.visible = true;
+        }
+
+        const modPoses = unit.articulatedPose.modulePoses;
+        for (let i = 0; i < vis.carModels.length; i++) {
+          const modIdx = vis.carModuleIndices[i]!;
+          const pose = modPoses[modIdx] ?? unit.lastPose;
+          const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
+          const geoHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
+          const finalHeading = vis.carFlips[i] ? (geoHeading + 180) % 360 : geoHeading;
+
+          const el = vis.carModels[i]!;
+          el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0.25 };
+          el.orientation = {
+            heading: finalHeading,
+            tilt: 270,
+            roll: 0,
+          };
+        }
+
+        const lead = modPoses[0] ?? unit.lastPose;
+        const leadWgs = localToWgs84({ x: lead.x, y: 0, z: lead.z });
+        if (vis.marker) {
+          vis.marker.position = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 6.0 };
+        }
+
+        if (followSelected && unit.id === selectedTramId && now - this.lastFollowTimeMs >= 220) {
+          this.lastFollowTimeMs = now;
+          this.mapEl.center = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 0 };
+        }
       }
-
-      if (!vis.visible) {
-        for (const m of vis.carModels) this.mapEl.append(m);
-        this.mapEl.append(vis.marker);
-        vis.visible = true;
-      }
-
-      const modPoses = unit.articulatedPose.modulePoses;
-      for (let i = 0; i < vis.carModels.length; i++) {
-        const modIdx = vis.carModuleIndices[i]!;
-        const pose = modPoses[modIdx] ?? unit.lastPose;
-        const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
-        const geoHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
-        const finalHeading = vis.carFlips[i] ? (geoHeading + 180) % 360 : geoHeading;
-
-        const el = vis.carModels[i]!;
-        el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0.25 };
-        // Standard Blender glTF (+Y up, +Z forward) aligned upright on Google Maps 3D ENU frame
-        el.orientation = {
-          heading: finalHeading,
-          tilt: 270,
-          roll: 0,
-        };
-      }
-
-      const lead = modPoses[0] ?? unit.lastPose;
-      const leadWgs = localToWgs84({ x: lead.x, y: 0, z: lead.z });
-      vis.marker.position = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 6.0 };
-
-      if (followSelected && unit.id === selectedTramId && now - this.lastFollowTimeMs >= 160) {
-        this.lastFollowTimeMs = now;
-        this.mapEl.center = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 0 };
-      }
+    } catch (err) {
+      console.warn('[Google3D syncFleet]', err);
     }
   }
 
@@ -688,12 +705,23 @@ export class GoogleMaps3dOverlay {
       range: preset.range,
       tilt: preset.tilt,
       heading,
-      mode: lib.MapMode?.SATELLITE ?? 'SATELLITE',
+      mode: lib.MapMode?.HYBRID ?? 'HYBRID',
       defaultUIHidden: true,
     });
     mapEl.style.width = '100%';
     mapEl.style.height = '100%';
     mapEl.style.display = 'block';
+    mapEl.addEventListener('gmp-error', (ev) => {
+      console.error('[Google3D gmp-error]', ev);
+      this.mapReady = false;
+      this.active = false;
+      this.loading = false;
+      this.hostEl.hidden = true;
+      this.lastError =
+        'Google Maps 3D meldete einen Initialisierungsfehler (gmp-error) — Details in der Browser-Konsole (F12).';
+      this.statusMessage = `Google 3D Fehler: ${this.lastError}`;
+      this.emitStatus();
+    });
 
     this.hostEl.innerHTML = '';
     this.hostEl.append(mapEl);
@@ -701,7 +729,7 @@ export class GoogleMaps3dOverlay {
   }
 
   private mountTrackNetwork(lib: GoogleMaps3dLibrary): void {
-    if (!this.mapEl) return;
+    if (!this.mapEl || typeof lib.Polyline3DElement !== 'function') return;
     const clampMode = lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
 
     const segmentToLines = new Map<string, string[]>();
@@ -770,33 +798,39 @@ export class GoogleMaps3dOverlay {
 
     const initialWgs = localToWgs84({ x: unit.lastPose.x, y: 0, z: unit.lastPose.z });
 
-    def.modules.forEach((modSpec, idx) => {
-      if (!modSpec.isCarBody) return;
-      const absUrl = new URL(TRAM_MODULE_GLB_URLS[modSpec.assetKey], window.location.href).href;
-      const modelEl = new lib.Model3DElement({
-        src: absUrl,
-        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0.25 },
-        orientation: { heading: 0, tilt: 270, roll: 0 },
-        altitudeMode: clampMode,
-        scale: 1.0,
+    if (typeof lib.Model3DElement === 'function') {
+      const ModelCtor = lib.Model3DElement;
+      def.modules.forEach((modSpec, idx) => {
+        if (!modSpec.isCarBody) return;
+        const absUrl = new URL(TRAM_MODULE_GLB_URLS[modSpec.assetKey], window.location.href).href;
+        const modelEl = new ModelCtor({
+          src: absUrl,
+          position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0.25 },
+          orientation: { heading: 0, tilt: 270, roll: 0 },
+          altitudeMode: clampMode,
+          scale: 1.0,
+        });
+        carModels.push(modelEl);
+        carModuleIndices.push(idx);
+        carFlips.push(modSpec.flipOrientation);
+        if (unit.inService && this.mapEl) {
+          this.mapEl.append(modelEl);
+        }
       });
-      carModels.push(modelEl);
-      carModuleIndices.push(idx);
-      carFlips.push(modSpec.flipOrientation);
-      if (unit.inService && this.mapEl) {
-        this.mapEl.append(modelEl);
-      }
-    });
+    }
 
-    const lineTag = unit.isPeakReinforcement ? `L${unit.lineNumber}E` : `L${unit.lineNumber}`;
-    const marker = new lib.Marker3DElement({
-      position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 6.0 },
-      altitudeMode: relMode,
-      label: `${lineTag} · ${unit.displayName}`,
-      extruded: true,
-    });
-    if (unit.inService && this.mapEl) {
-      this.mapEl.append(marker);
+    let marker: GmpMarker3DElement | null = null;
+    if (typeof lib.Marker3DElement === 'function') {
+      const lineTag = unit.isPeakReinforcement ? `L${unit.lineNumber}E` : `L${unit.lineNumber}`;
+      marker = new lib.Marker3DElement({
+        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 6.0 },
+        altitudeMode: relMode,
+        label: `${lineTag} · ${unit.displayName}`,
+        extruded: true,
+      });
+      if (unit.inService && this.mapEl) {
+        this.mapEl.append(marker);
+      }
     }
 
     return {
@@ -813,7 +847,7 @@ export class GoogleMaps3dOverlay {
     const vis = this.tramVisuals.get(tramId);
     if (!vis) return;
     for (const m of vis.carModels) m.remove();
-    vis.marker.remove();
+    vis.marker?.remove();
     this.tramVisuals.delete(tramId);
   }
 

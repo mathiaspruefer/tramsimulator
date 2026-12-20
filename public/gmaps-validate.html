@@ -100,8 +100,12 @@
                     range: 800,
                     tilt: 55,
                     heading: 0,
-                    mode: (lib.MapMode && lib.MapMode.SATELLITE) || 'SATELLITE',
+                    mode: (lib.MapMode && lib.MapMode.HYBRID) || 'HYBRID',
                     defaultUIHidden: true,
+                  });
+                  mapEl.addEventListener('gmp-error', function () {
+                    errors.push('gmp-error: Map3DElement Initialisierung fehlgeschlagen');
+                    sendResult({ ok: false, errors: errors });
                   });
                   mapEl.style.width = '128px';
                   mapEl.style.height = '128px';
@@ -137,7 +141,7 @@
           s.src =
             'https://maps.googleapis.com/maps/api/js?key=' +
             encodeURIComponent(data.apiKey) +
-            '&v=beta&libraries=maps3d&loading=async&callback=' +
+            '&v=alpha&libraries=maps3d&loading=async&callback=' +
             cbName +
             '&language=de&region=DE';
           s.onerror = function () {
