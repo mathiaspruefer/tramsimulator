@@ -264,7 +264,11 @@ async function bootstrapApp(): Promise<void> {
       }
     }
   });
-  const google3dOverlay = new GoogleMaps3dOverlay(google3dHost, trackGraph, (status) => {
+  const google3dOverlay = new GoogleMaps3dOverlay(
+    google3dHost,
+    trackGraph,
+    elevationGrid,
+    (status) => {
     hud?.updateGoogle3dStatus(status);
     cameraController.setInputActive(!firstPersonActive && !status.active);
     if (status.active && !status.loading) {

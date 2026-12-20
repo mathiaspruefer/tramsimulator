@@ -6,6 +6,7 @@ import {
   getTramModelDefinition,
 } from '../vehicles/tramCatalog';
 import { localToWgs84 } from '../world/coordinateConverter';
+import type { ElevationGrid } from '../world/elevationGrid';
 import type { LineHighlightFilter } from './trackRenderer';
 
 export interface GoogleMaps3dOverlayStatus {
@@ -106,11 +107,11 @@ interface MountedTramVisual3d {
 }
 
 const ZOOM_INDEX_TO_CAMERA: readonly { readonly range: number; readonly tilt: number }[] = [
-  { range: 2600, tilt: 48 }, // Zoom 1: Gesamtnetz
-  { range: 1150, tilt: 54 }, // Zoom 2: Stadtgebiet
-  { range: 460, tilt: 60 }, // Zoom 3: Stadtübersicht
-  { range: 210, tilt: 64 }, // Zoom 4: Stadtteil
-  { range: 95, tilt: 67 }, // Zoom 5: Straßendetail
+  { range: 2400, tilt: 46 }, // Zoom 1: Gesamtnetz
+  { range: 1050, tilt: 52 }, // Zoom 2: Stadtgebiet
+  { range: 480, tilt: 56 }, // Zoom 3: Stadtübersicht
+  { range: 220, tilt: 58 }, // Zoom 4: Stadtteil
+  { range: 110, tilt: 60 }, // Zoom 5: Straßendetail
 ];
 
 const LINE_COLORS: Record<string, string> = {
@@ -363,6 +364,7 @@ export function localHeadingToGeographicDeg(
 export class GoogleMaps3dOverlay {
   private readonly hostEl: HTMLElement;
   private readonly trackGraph: TrackGraph;
+  private readonly elevationGrid: ElevationGrid;
   private readonly onStatusChange: (status: GoogleMaps3dOverlayStatus) => void;
 
   private lib: GoogleMaps3dLibrary | null = null;
@@ -385,10 +387,12 @@ export class GoogleMaps3dOverlay {
   public constructor(
     hostEl: HTMLElement,
     trackGraph: TrackGraph,
+    elevationGrid: ElevationGrid,
     onStatusChange: (status: GoogleMaps3dOverlayStatus) => void,
   ) {
     this.hostEl = hostEl;
     this.trackGraph = trackGraph;
+    this.elevationGrid = elevationGrid;
     this.onStatusChange = onStatusChange;
 
     this.authFailureHandler = () => {
@@ -501,6 +505,12 @@ export class GoogleMaps3dOverlay {
     this.applyPolylineHighlight();
   }
 
+  private sampleSurfaceAltitudeMeters(worldX: number, worldZ: number): number {
+    // Gera lies ~195-265 m NHN above sea level; anchoring Map3DElement.center to real street elevation
+    // keeps close zoom levels (Zoom 3-5) cleanly above the ground & buildings instead of clipping underground!
+    return Math.round(this.elevationGrid.sampleElevationMetersNhn(worldX, worldZ) + 2.0);
+  }
+
   public focusLocalPosition(
     worldX: number,
     worldZ: number,
@@ -510,6 +520,7 @@ export class GoogleMaps3dOverlay {
   ): void {
     if (!this.mapEl) return;
     const wgs = localToWgs84({ x: worldX, y: 0, z: worldZ });
+    const groundAlt = this.sampleSurfaceAltitudeMeters(worldX, worldZ);
     const camPreset =
       zoomIndex !== undefined
         ? ZOOM_INDEX_TO_CAMERA[Math.max(0, Math.min(ZOOM_INDEX_TO_CAMERA.length - 1, zoomIndex))]
@@ -519,7 +530,7 @@ export class GoogleMaps3dOverlay {
     const nextCenter: LatLngAltitudeLiteral = {
       lat: wgs.latDeg,
       lng: wgs.lonDeg,
-      altitude: 0,
+      altitude: groundAlt,
     };
 
     if (animate && typeof this.mapEl.flyCameraTo === 'function') {
@@ -644,10 +655,11 @@ export class GoogleMaps3dOverlay {
           const finalHeading = vis.carFlips[i] ? (geoHeading + 180) % 360 : geoHeading;
 
           const el = vis.carModels[i]!;
-          el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0.25 };
+          el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+          // Standard glTF 2.0 Y-up models stand upright at tilt: 0 in Google Maps 3D
           el.orientation = {
             heading: finalHeading,
-            tilt: 270,
+            tilt: 0,
             roll: 0,
           };
         }
@@ -660,7 +672,11 @@ export class GoogleMaps3dOverlay {
 
         if (followSelected && unit.id === selectedTramId && now - this.lastFollowTimeMs >= 220) {
           this.lastFollowTimeMs = now;
-          this.mapEl.center = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 0 };
+          this.mapEl.center = {
+            lat: leadWgs.latDeg,
+            lng: leadWgs.lonDeg,
+            altitude: this.sampleSurfaceAltitudeMeters(lead.x, lead.z),
+          };
         }
       }
     } catch (err) {
@@ -695,13 +711,14 @@ export class GoogleMaps3dOverlay {
     orientationDeg: number,
   ): void {
     const wgs = localToWgs84({ x: focusX, y: 0, z: focusZ });
+    const groundAlt = this.sampleSurfaceAltitudeMeters(focusX, focusZ);
     const preset =
       ZOOM_INDEX_TO_CAMERA[Math.max(0, Math.min(ZOOM_INDEX_TO_CAMERA.length - 1, zoomIndex))] ??
       ZOOM_INDEX_TO_CAMERA[3]!;
     const heading = ((orientationDeg + 45) % 360 + 360) % 360;
 
     const mapEl = new lib.Map3DElement({
-      center: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 },
+      center: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: groundAlt },
       range: preset.range,
       tilt: preset.tilt,
       heading,
@@ -780,8 +797,8 @@ export class GoogleMaps3dOverlay {
     for (const item of this.polylines) {
       const highlighted =
         this.highlightedLine === 'all' || item.lineNumbers.includes(this.highlightedLine);
-      item.el.strokeColor = highlighted ? `${item.baseColor}E6` : '#555E6B66';
-      item.el.strokeWidth = highlighted ? 5.0 : 2.5;
+      item.el.strokeColor = highlighted ? `${item.baseColor}CC` : '#555E6B55';
+      item.el.strokeWidth = highlighted ? 3.8 : 2.0;
     }
   }
 
@@ -805,8 +822,8 @@ export class GoogleMaps3dOverlay {
         const absUrl = new URL(TRAM_MODULE_GLB_URLS[modSpec.assetKey], window.location.href).href;
         const modelEl = new ModelCtor({
           src: absUrl,
-          position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0.25 },
-          orientation: { heading: 0, tilt: 270, roll: 0 },
+          position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0 },
+          orientation: { heading: 0, tilt: 0, roll: 0 },
           altitudeMode: clampMode,
           scale: 1.0,
         });
