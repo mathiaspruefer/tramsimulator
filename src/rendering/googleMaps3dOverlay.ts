@@ -76,9 +76,19 @@ interface GmpMarker3DElement extends HTMLElement {
   extruded?: boolean;
 }
 
+interface GmpPolygon3DElement extends HTMLElement {
+  outerCoordinates: LatLngAltitudeLiteral[];
+  fillColor: string;
+  strokeColor: string;
+  strokeWidth: number;
+  altitudeMode: string;
+  drawsOccludedSegments?: boolean;
+}
+
 interface GoogleMaps3dLibrary {
   Map3DElement: new (options?: Record<string, unknown>) => GmpMap3DElement;
   Polyline3DElement?: new (options?: Record<string, unknown>) => GmpPolyline3DElement;
+  Polygon3DElement?: new (options?: Record<string, unknown>) => GmpPolygon3DElement;
   Model3DElement?: new (options?: Record<string, unknown>) => GmpModel3DElement;
   Marker3DElement?: new (options?: Record<string, unknown>) => GmpMarker3DElement;
   AltitudeMode?: Record<string, string>;
@@ -99,6 +109,7 @@ interface MountedPolyline {
 
 interface MountedModule3d {
   readonly moduleIndex: number;
+  readonly assetKey: TramModuleAssetKey;
   readonly el: GmpModel3DElement;
   smoothX: number;
   smoothZ: number;
@@ -141,6 +152,41 @@ const MODULAR_ZUP_GLB_URLS: Record<TramModuleAssetKey, string> = {
   bellows: './assets/trams/gera_tram_bellows_zup.glb',
   coupler: './assets/trams/gera_coupler_zup.glb',
 };
+
+const MODULAR_ZUP_NIGHT_GLB_URLS: Partial<Record<TramModuleAssetKey, string>> = {
+  tina_end: './assets/trams/gera_tina_end_zup_night.glb',
+  tina_mid: './assets/trams/gera_tina_mid_zup_night.glb',
+  tina_panto: './assets/trams/gera_tina_panto_zup_night.glb',
+  ngt8g_end: './assets/trams/gera_ngt8g_end_zup_night.glb',
+  ngt8g_center: './assets/trams/gera_ngt8g_center_zup_night.glb',
+  tatra_end: './assets/trams/gera_tatra_end_zup_night.glb',
+  tatra_rear: './assets/trams/gera_tatra_rear_zup_night.glb',
+  tatra_lowmid: './assets/trams/gera_tatra_lowmid_zup_night.glb',
+};
+
+function getModuleGlbUrl(assetKey: TramModuleAssetKey, isNight: boolean): string {
+  const rel = (isNight && MODULAR_ZUP_NIGHT_GLB_URLS[assetKey]) || MODULAR_ZUP_GLB_URLS[assetKey];
+  return new URL(rel, window.location.href).href;
+}
+
+function buildGroundCircleCoords(
+  worldX: number,
+  worldZ: number,
+  radiusMeters: number,
+  segments = 12,
+): LatLngAltitudeLiteral[] {
+  const ring: LatLngAltitudeLiteral[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const wgs = localToWgs84({
+      x: worldX + Math.cos(a) * radiusMeters,
+      y: 0,
+      z: worldZ + Math.sin(a) * radiusMeters,
+    });
+    ring.push({ lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 });
+  }
+  return ring;
+}
 
 function lerpAngleDeg(currentDeg: number, targetDeg: number, alpha: number): number {
   const diff = ((targetDeg - currentDeg + 540) % 360) - 180;
@@ -397,7 +443,9 @@ export class GoogleMaps3dOverlay {
 
   private lib: GoogleMaps3dLibrary | null = null;
   private mapEl: GmpMap3DElement | null = null;
+  private nightSkyEl: HTMLDivElement | null = null;
   private readonly polylines: MountedPolyline[] = [];
+  private readonly stopGlowPolygons: GmpPolygon3DElement[] = [];
   private readonly tramVisuals = new Map<string, MountedTramVisual3d>();
 
   private active = false;
@@ -407,6 +455,9 @@ export class GoogleMaps3dOverlay {
   private statusMessage = 'Google 3D-Ansicht: AUS';
   private lastError: string | null = null;
   private highlightedLine: LineHighlightFilter = 'all';
+  private nightBlend = 0;
+  private nightTramsActive = false;
+  private nightStopGlowsVisible = false;
   private smoothFollowX = Number.NaN;
   private smoothFollowZ = Number.NaN;
   private isDisposed = false;
@@ -523,6 +574,7 @@ export class GoogleMaps3dOverlay {
       }
 
       this.mapReady = true;
+      this.applyNightVisuals(true);
       this.loading = false;
       this.lastError = null;
       this.statusMessage = 'Google 3D Live-Ansicht aktiv (Maps JavaScript API • EWR-kompatibel)';
@@ -543,6 +595,100 @@ export class GoogleMaps3dOverlay {
   public setHighlightedLine(filter: LineHighlightFilter): void {
     this.highlightedLine = filter;
     this.applyPolylineHighlight();
+  }
+
+  /**
+   * Smoothly grades Google Photorealistic 3D Maps between sunlit Day (0) and moonlight
+   * indigo Night (1), toggling warm station streetlamp pools and illuminated night tram GLBs.
+   */
+  public setNightBlend(blend: number): void {
+    const clamped = Math.max(0, Math.min(1, blend));
+    if (Math.abs(clamped - this.nightBlend) < 0.004) return;
+    this.nightBlend = clamped;
+    this.applyNightVisuals(false);
+  }
+
+  private applyNightVisuals(force: boolean): void {
+    const t = this.nightBlend;
+    if (this.mapEl) {
+      if (t <= 0.01) {
+        this.mapEl.style.filter = 'none';
+      } else {
+        const brightness = (1.0 - t * 0.56).toFixed(3);
+        const contrast = (1.0 + t * 0.24).toFixed(3);
+        const saturate = (1.0 - t * 0.24).toFixed(3);
+        const hue = (-14 * t).toFixed(1);
+        this.mapEl.style.filter =
+          `brightness(${brightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hue}deg)`;
+      }
+    }
+    if (this.nightSkyEl) {
+      this.nightSkyEl.style.opacity = t <= 0.01 ? '0' : (t * 0.72).toFixed(3);
+    }
+
+    if (!this.mapEl || !this.lib) return;
+
+    // 1. Toggle warm sodium-amber streetlamp pools at Gera tram stops
+    const wantStopGlows = t >= 0.25;
+    if (force || wantStopGlows !== this.nightStopGlowsVisible) {
+      if (wantStopGlows) {
+        this.ensureStopGlowPolygons(this.lib);
+        if (!this.nightStopGlowsVisible) {
+          for (const poly of this.stopGlowPolygons) this.mapEl.append(poly);
+        }
+        this.nightStopGlowsVisible = true;
+      } else if (t < 0.15 || force) {
+        for (const poly of this.stopGlowPolygons) poly.remove();
+        this.nightStopGlowsVisible = false;
+      }
+    }
+
+    // 2. Hot-swap car bodies between daytime & night-illuminated Z-up tram GLBs
+    const wantNightTrams = t >= 0.35 ? true : t < 0.2 ? false : this.nightTramsActive;
+    if (force || wantNightTrams !== this.nightTramsActive) {
+      this.nightTramsActive = wantNightTrams;
+      for (const vis of this.tramVisuals.values()) {
+        for (const mod of vis.modules) {
+          if (!MODULAR_ZUP_NIGHT_GLB_URLS[mod.assetKey]) continue;
+          const nextSrc = getModuleGlbUrl(mod.assetKey, wantNightTrams);
+          if (mod.el.src !== nextSrc) {
+            mod.el.src = nextSrc;
+          }
+        }
+      }
+      this.applyPolylineHighlight();
+    }
+  }
+
+  private ensureStopGlowPolygons(lib: GoogleMaps3dLibrary): void {
+    if (this.stopGlowPolygons.length > 0 || typeof lib.Polygon3DElement !== 'function') return;
+    const PolyCtor = lib.Polygon3DElement;
+    const clampMode = lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
+    const placed: Array<{ x: number; z: number }> = [];
+
+    for (const stop of this.trackGraph.getAllStops()) {
+      // Deduplicate dual-platform stop pairs within 24 m into one clean warm station pool
+      if (placed.some((p) => Math.hypot(p.x - stop.x, p.z - stop.z) < 24)) continue;
+      placed.push({ x: stop.x, z: stop.z });
+
+      const outer = new PolyCtor({
+        outerCoordinates: buildGroundCircleCoords(stop.x, stop.z, 15.0, 12),
+        fillColor: '#FFBA4E46',
+        strokeColor: '#00000000',
+        strokeWidth: 0,
+        altitudeMode: clampMode,
+        drawsOccludedSegments: false,
+      });
+      const inner = new PolyCtor({
+        outerCoordinates: buildGroundCircleCoords(stop.x, stop.z, 6.0, 10),
+        fillColor: '#FFE48C78',
+        strokeColor: '#00000000',
+        strokeWidth: 0,
+        altitudeMode: clampMode,
+        drawsOccludedSegments: false,
+      });
+      this.stopGlowPolygons.push(outer, inner);
+    }
   }
 
   private sampleSurfaceAltitudeMeters(worldX: number, worldZ: number): number {
@@ -805,6 +951,12 @@ export class GoogleMaps3dOverlay {
       p.el.remove();
     }
     this.polylines.length = 0;
+    for (const g of this.stopGlowPolygons) {
+      g.remove();
+    }
+    this.stopGlowPolygons.length = 0;
+    this.nightSkyEl?.remove();
+    this.nightSkyEl = null;
     this.mapEl?.remove();
     this.mapEl = null;
     this.hostEl.hidden = true;
@@ -854,6 +1006,10 @@ export class GoogleMaps3dOverlay {
 
     this.hostEl.innerHTML = '';
     this.hostEl.append(mapEl);
+    const nightSkyEl = document.createElement('div');
+    nightSkyEl.className = 'google-maps-3d-night-sky';
+    this.hostEl.append(nightSkyEl);
+    this.nightSkyEl = nightSkyEl;
     this.mapEl = mapEl;
   }
 
@@ -907,14 +1063,15 @@ export class GoogleMaps3dOverlay {
 
   private applyPolylineHighlight(): void {
     const filteringSpecificLine = this.highlightedLine !== 'all';
+    const isNight = this.nightTramsActive;
     for (const item of this.polylines) {
       const highlighted =
         !filteringSpecificLine || item.lineNumbers.includes(this.highlightedLine);
-      // Subtle translucent line overlay so Google's real street surface & rails remain clearly visible
+      // Subtle translucent line overlay (slightly brighter at night so tracks stay readable in moonlight)
       item.el.strokeColor = highlighted
         ? filteringSpecificLine
-          ? `${item.baseColor}78`
-          : `${item.baseColor}44`
+          ? `${item.baseColor}${isNight ? '96' : '78'}`
+          : `${item.baseColor}${isNight ? '66' : '44'}`
         : '#555E6B24';
       item.el.strokeWidth = highlighted ? (filteringSpecificLine ? 2.8 : 2.1) : 1.4;
     }
@@ -932,7 +1089,7 @@ export class GoogleMaps3dOverlay {
         const pose = modPoses[idx] ?? unit.lastPose;
         const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
         const headingDeg = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
-        const absUrl = new URL(MODULAR_ZUP_GLB_URLS[modSpec.assetKey], window.location.href).href;
+        const absUrl = getModuleGlbUrl(modSpec.assetKey, this.nightTramsActive);
         const el = new ModelCtor({
           src: absUrl,
           position: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 },
@@ -945,6 +1102,7 @@ export class GoogleMaps3dOverlay {
         }
         modules.push({
           moduleIndex: idx,
+          assetKey: modSpec.assetKey,
           el,
           smoothX: pose.x,
           smoothZ: pose.z,

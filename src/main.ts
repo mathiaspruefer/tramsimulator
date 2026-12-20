@@ -290,6 +290,7 @@ async function bootstrapApp(): Promise<void> {
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
   lusan3dRegion.setNightBlend(lightingController.getNightBlend());
+  google3dOverlay.setNightBlend(lightingController.getNightBlend());
   firstPersonCab.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
@@ -1095,9 +1096,12 @@ async function bootstrapApp(): Promise<void> {
     });
 
     const google3dActive = google3dOverlay.isActive();
+    lightingController.update(realDtSeconds);
+    const nightBlend = lightingController.getNightBlend();
 
     if (google3dActive) {
       // Give <gmp-map-3d> 100% of CPU & GPU budget — skip hidden Babylon.js visual updates & WebGL rendering!
+      google3dOverlay.setNightBlend(nightBlend);
       google3dOverlay.syncFleet(fleet.units, selected.id, followTramEnabled, realDtSeconds);
     } else {
       if (firstPersonActive) {
@@ -1181,8 +1185,6 @@ async function bootstrapApp(): Promise<void> {
         viewX,
         viewZ,
       );
-      lightingController.update(realDtSeconds);
-      const nightBlend = lightingController.getNightBlend();
       tileStreamer?.setNightBlend(nightBlend);
       streetLampRig.setNightBlend(nightBlend);
       visualPool.setNightBlend(nightBlend);

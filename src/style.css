@@ -50,6 +50,18 @@ body,
   display: none;
 }
 
+.google-maps-3d-night-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 120% 70% at 50% 85%, rgba(16, 28, 62, 0.22) 0%, rgba(10, 18, 42, 0.46) 70%),
+    linear-gradient(180deg, rgba(6, 11, 28, 0.86) 0%, rgba(11, 20, 48, 0.48) 28%, rgba(12, 22, 52, 0.16) 65%, rgba(8, 14, 34, 0.24) 100%);
+  transition: opacity 120ms linear;
+}
+
 .gmaps-key-row {
   display: flex;
   align-items: center;
