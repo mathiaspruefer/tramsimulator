@@ -58,7 +58,19 @@ body,
 
 .gmaps-key-row .hud-select {
   flex: 1 1 auto;
-  min-width: 180px;
+  min-width: 160px;
+}
+
+.fleet-card.is-valid {
+  border-color: rgba(82, 209, 130, 0.7);
+  background: rgba(30, 62, 43, 0.55);
+  color: #dffae8;
+}
+
+.fleet-card.is-error {
+  border-color: rgba(235, 95, 86, 0.78);
+  background: rgba(74, 26, 26, 0.58);
+  color: #ffe3e1;
 }
 
 .hud-panel {

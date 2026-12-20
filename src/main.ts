@@ -27,7 +27,10 @@ import {
   validateGeraTreesDataset,
   validateGeraWaterDataset,
 } from './rendering/geraEnvironmentRenderer';
-import { GoogleMaps3dOverlay } from './rendering/googleMaps3dOverlay';
+import {
+  GoogleMaps3dOverlay,
+  validateGoogleMaps3dApiKey,
+} from './rendering/googleMaps3dOverlay';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
@@ -839,6 +842,22 @@ async function bootstrapApp(): Promise<void> {
             ? 'Google Satellit'
             : 'RTS-Gelände';
       hud?.showToast(`Einstellungen gespeichert (${groundLabel})`);
+    },
+    onValidateGoogleMapsKey: () => {
+      const liveInput = (hud?.getGoogleMapsKeyInputValue() ?? '').trim();
+      if (liveInput && liveInput !== userSettings.googleMapsApiKeyOverride) {
+        userSettings = { ...userSettings, googleMapsApiKeyOverride: liveInput };
+        void saveStore.saveSettings(userSettings);
+      }
+      const keyToTest = getEffectiveGoogleMapsKey();
+      hud?.setGoogleMapsKeyValidationState(
+        'checking',
+        'Prüfe Google-Maps-API-Schlüssel für Maps JavaScript API 3D...',
+      );
+      void validateGoogleMaps3dApiKey(keyToTest).then((res) => {
+        hud?.setGoogleMapsKeyValidationState(res.valid ? 'valid' : 'error', res.message);
+        hud?.showToast(res.message);
+      });
     },
   });
 

@@ -16,6 +16,12 @@ export interface GoogleMaps3dOverlayStatus {
   readonly attribution: string;
 }
 
+export interface GoogleMapsKeyValidationResult {
+  readonly valid: boolean;
+  readonly message: string;
+  readonly detail?: string;
+}
+
 interface LatLngAltitudeLiteral {
   lat: number;
   lng: number;
@@ -189,6 +195,179 @@ function loadGoogleMaps3dLibrary(apiKey: string): Promise<GoogleMaps3dLibrary> {
   });
 
   return maps3dLibPromise;
+}
+
+/**
+ * Translates Google Maps JavaScript API console error codes into clear German feedback.
+ */
+export function classifyGoogleMapsJsError(rawMessages: readonly string[]): string {
+  const joined = rawMessages.join(' | ');
+  if (/ApiNotActivatedMapError/i.test(joined)) {
+    return '„Maps JavaScript API“ ist in der Google Cloud Console für diesen Schlüssel noch nicht aktiviert.';
+  }
+  if (/InvalidKeyMapError/i.test(joined)) {
+    return 'API-Schlüssel ungültig — bitte Schreibweise prüfen.';
+  }
+  if (/BillingNotEnabledMapError/i.test(joined)) {
+    return 'Für dieses Google-Cloud-Projekt ist kein aktives Abrechnungskonto verknüpft.';
+  }
+  if (/RefererNotAllowedMapError/i.test(joined)) {
+    return 'HTTP-Referrer-Beschränkung blockiert diese lokale Adresse (http://127.0.0.1:5173/* freigeben).';
+  }
+  if (/OverQuotaMapError|OverQueryLimit/i.test(joined)) {
+    return 'API-Kontingent überschritten (OverQuotaMapError).';
+  }
+  if (/ExpiredKeyMapError/i.test(joined)) {
+    return 'Dieser API-Schlüssel ist abgelaufen.';
+  }
+  return 'Authentifizierung fehlgeschlagen — bitte „Maps JavaScript API“, Abrechnung & Schlüssel-Beschränkungen prüfen.';
+}
+
+/**
+ * Validates a Google Maps API key for Maps JavaScript API 3D (`maps3d`) inside an isolated
+ * temporary hidden iframe so repeated checks with different keys never pollute `window.google`.
+ */
+export async function validateGoogleMaps3dApiKey(
+  apiKey: string,
+): Promise<GoogleMapsKeyValidationResult> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) {
+    return {
+      valid: false,
+      message: 'Kein API-Schlüssel eingetragen.',
+    };
+  }
+  if (!/^AIza[0-9A-Za-z_-]{25,}$/.test(cleanKey)) {
+    return {
+      valid: false,
+      message: 'Ungültiges Schlüsselformat (Google-API-Schlüssel beginnen mit „AIza...“).',
+    };
+  }
+
+  return await new Promise<GoogleMapsKeyValidationResult>((resolve) => {
+    const requestId = `gmaps_val_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.setAttribute('aria-hidden', 'true');
+
+    let settled = false;
+    let timeoutId = 0;
+
+    const cleanup = (): void => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('message', onMessage);
+      iframe.remove();
+    };
+
+    const finish = (result: GoogleMapsKeyValidationResult): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const onMessage = (event: MessageEvent): void => {
+      if (event.source !== iframe.contentWindow) return;
+      const data = event.data as
+        | { id?: string; ok?: boolean; errors?: string[]; detail?: string }
+        | undefined;
+      if (!data || data.id !== requestId) return;
+
+      if (data.ok) {
+        finish({
+          valid: true,
+          message: 'API-Schlüssel gültig — Maps JavaScript API 3D (maps3d) ist bereit!',
+        });
+      } else {
+        const errors = Array.isArray(data.errors) ? data.errors : [];
+        const detail = data.detail || classifyGoogleMapsJsError(errors);
+        finish({
+          valid: false,
+          message: `Prüfung fehlgeschlagen: ${detail}`,
+          detail,
+        });
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    timeoutId = window.setTimeout(() => {
+      finish({
+        valid: false,
+        message: 'Zeitüberschreitung beim Prüfen des API-Schlüssels (Netzwerk oder Blocker prüfen).',
+      });
+    }, 10000);
+
+    const scriptSrc =
+      `https://maps.googleapis.com/maps/api/js` +
+      `?key=${encodeURIComponent(cleanKey)}` +
+      `&v=beta&libraries=maps3d&loading=async&language=de&region=DE`;
+
+    iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><script>
+      (function () {
+        var id = ${JSON.stringify(requestId)};
+        var errors = [];
+        var authFailed = false;
+        var origErr = console.error;
+        console.error = function () {
+          try {
+            var parts = [];
+            for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]));
+            errors.push(parts.join(' '));
+          } catch (e) {}
+          if (origErr) origErr.apply(console, arguments);
+        };
+        window.gm_authFailure = function () {
+          authFailed = true;
+          parent.postMessage({ id: id, ok: false, errors: errors }, '*');
+        };
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = ${JSON.stringify(scriptSrc)};
+        s.onerror = function () {
+          parent.postMessage({
+            id: id,
+            ok: false,
+            errors: errors,
+            detail: 'Google Maps Script konnte nicht geladen werden (Netzwerk prüfen).'
+          }, '*');
+        };
+        s.onload = function () {
+          if (!window.google || !window.google.maps || !window.google.maps.importLibrary) {
+            parent.postMessage({ id: id, ok: false, errors: errors }, '*');
+            return;
+          }
+          window.google.maps.importLibrary('maps3d').then(function (lib) {
+            if (!lib || !lib.Map3DElement) {
+              parent.postMessage({
+                id: id,
+                ok: false,
+                errors: errors,
+                detail: 'Bibliothek „maps3d“ nicht verfügbar.'
+              }, '*');
+              return;
+            }
+            setTimeout(function () {
+              if (authFailed) return;
+              var hasAuthErr = errors.some(function (m) {
+                return /ApiNotActivatedMapError|InvalidKeyMapError|BillingNotEnabledMapError|RefererNotAllowedMapError|OverQuotaMapError|ExpiredKeyMapError/i.test(m);
+              });
+              if (hasAuthErr) {
+                parent.postMessage({ id: id, ok: false, errors: errors }, '*');
+              } else {
+                parent.postMessage({ id: id, ok: true }, '*');
+              }
+            }, 900);
+          }).catch(function (err) {
+            errors.push(String(err));
+            parent.postMessage({ id: id, ok: false, errors: errors }, '*');
+          });
+        };
+        document.head.appendChild(s);
+      })();
+    <\/script></head><body></body></html>`;
+
+    document.body.appendChild(iframe);
+  });
 }
 
 /**

@@ -112,6 +112,7 @@ export interface M1HudCallbacks {
   readonly onLoadGame: () => void;
   readonly onDeleteSave: () => void;
   readonly onChangeSettings: (next: Partial<UserSettingsV1>) => void;
+  readonly onValidateGoogleMapsKey: () => void;
 }
 
 function formatSignalLabel(signal: TramSignalState): string {
@@ -257,6 +258,7 @@ export class M1Hud {
   private readonly audioCheckboxEl: HTMLInputElement | null;
   private readonly autoDayNightCheckboxEl: HTMLInputElement | null;
   private readonly gmapsKeyInputEl: HTMLInputElement | null;
+  private readonly gmapsValidateBtn: HTMLButtonElement | null;
   private readonly gmapsStatusEl: HTMLElement | null;
   private baseAttributionText = '';
   private google3dErrorResetTimer: number | null = null;
@@ -360,6 +362,7 @@ export class M1Hud {
     this.audioCheckboxEl = document.getElementById('chk-audio-enabled') as HTMLInputElement | null;
     this.autoDayNightCheckboxEl = document.getElementById('chk-auto-daynight') as HTMLInputElement | null;
     this.gmapsKeyInputEl = document.getElementById('inp-gmaps-key') as HTMLInputElement | null;
+    this.gmapsValidateBtn = document.getElementById('btn-validate-gmaps-key') as HTMLButtonElement | null;
     this.gmapsStatusEl = document.getElementById('gmaps-status-text');
 
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
@@ -548,6 +551,7 @@ export class M1Hud {
         toggleKeyVisBtn.textContent = showing ? 'Anzeigen' : 'Verbergen';
       });
     }
+    this.bindClick(this.gmapsValidateBtn, callbacks.onValidateGoogleMapsKey);
 
     const calEntries: Array<[ServiceDayType, string]> = [
       ['weekday', 'btn-cal-weekday'],
@@ -656,8 +660,27 @@ export class M1Hud {
     return this.gmapsKeyInputEl?.value.trim() ?? '';
   }
 
+  public setGoogleMapsKeyValidationState(
+    state: 'idle' | 'checking' | 'valid' | 'error',
+    message?: string,
+  ): void {
+    if (this.gmapsValidateBtn) {
+      this.gmapsValidateBtn.disabled = state === 'checking';
+      this.gmapsValidateBtn.textContent = state === 'checking' ? 'Prüfe...' : 'Prüfen';
+    }
+    if (this.gmapsStatusEl) {
+      this.gmapsStatusEl.classList.toggle('is-valid', state === 'valid');
+      this.gmapsStatusEl.classList.toggle('is-error', state === 'error');
+      if (message) {
+        const prefix = state === 'valid' ? '✓ ' : state === 'error' ? '✕ ' : '';
+        this.gmapsStatusEl.textContent = `${prefix}${message}`;
+      }
+    }
+  }
+
   public setGroundLayerStatus(message: string, attributionSuffix: string): void {
     if (this.gmapsStatusEl) {
+      this.gmapsStatusEl.classList.remove('is-valid', 'is-error');
       this.gmapsStatusEl.textContent = `Bodenebene: ${message}`;
     }
     if (this.attributionEl && this.baseAttributionText) {
