@@ -37,6 +37,30 @@ body,
   cursor: grab;
 }
 
+.google-maps-3d-host {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  background: #14171d;
+}
+
+.google-maps-3d-host[hidden] {
+  display: none;
+}
+
+.gmaps-key-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gmaps-key-row .hud-select {
+  flex: 1 1 auto;
+  min-width: 180px;
+}
+
 .hud-panel {
   position: fixed;
   background: var(--panel-bg);

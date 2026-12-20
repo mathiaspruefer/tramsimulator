@@ -3,7 +3,7 @@ import type { RenderBackend } from '../core/engineConfig';
 import type { ActiveGameMode } from '../gameModes/gameModeController';
 import type { GeraDistrictPin } from '../geoImport/tileManifestSchema';
 import type { TileStreamingStats } from '../rendering/cityTileStreamer';
-import type { Google3dPatchStatus } from '../rendering/googlePhotorealistic3dTiles';
+import type { GoogleMaps3dOverlayStatus } from '../rendering/googleMaps3dOverlay';
 import type { LightingMode } from '../rendering/lightingState';
 import type { RenderTelemetrySnapshot } from '../rendering/renderMetrics';
 import type { LineHighlightFilter } from '../rendering/trackRenderer';
@@ -539,6 +539,15 @@ export class M1Hud {
         this.gmapsKeyInputEl?.removeEventListener('input', onInput);
       });
     }
+    const toggleKeyVisBtn = document.getElementById('btn-toggle-gmaps-key-vis') as HTMLButtonElement | null;
+    if (toggleKeyVisBtn && this.gmapsKeyInputEl) {
+      this.bindClick(toggleKeyVisBtn, () => {
+        if (!this.gmapsKeyInputEl) return;
+        const showing = this.gmapsKeyInputEl.type === 'text';
+        this.gmapsKeyInputEl.type = showing ? 'password' : 'text';
+        toggleKeyVisBtn.textContent = showing ? 'Anzeigen' : 'Verbergen';
+      });
+    }
 
     const calEntries: Array<[ServiceDayType, string]> = [
       ['weekday', 'btn-cal-weekday'],
@@ -1027,7 +1036,7 @@ export class M1Hud {
     });
   }
 
-  public updateGoogle3dStatus(status: Google3dPatchStatus): void {
+  public updateGoogle3dStatus(status: GoogleMaps3dOverlayStatus): void {
     if (this.google3dErrorResetTimer !== null) {
       window.clearTimeout(this.google3dErrorResetTimer);
       this.google3dErrorResetTimer = null;
@@ -1039,7 +1048,7 @@ export class M1Hud {
       this.google3dBtn.setAttribute('aria-pressed', String(status.active));
       this.google3dBtn.title = status.error
         ? `Google 3D Fehler: ${status.error}`
-        : 'Google Photorealistic 3D Tiles ein-/ausschalten — nutzt API-Schlüssel aus Einstellungen (P)';
+        : 'Google 3D Live-Ansicht im Netzmodus (Maps JavaScript API • EWR-kompatibel) ein-/ausschalten (P)';
       if (hasError) {
         this.google3dBtn.textContent = 'Google 3D: Fehler';
         this.google3dErrorResetTimer = window.setTimeout(() => {
@@ -1051,9 +1060,7 @@ export class M1Hud {
         }, 4500);
       } else {
         this.google3dBtn.textContent = status.loading
-          ? status.loadedTileCount > 0
-            ? `Google 3D (${status.loadedTileCount})...`
-            : 'Google 3D lädt...'
+          ? 'Google 3D lädt...'
           : status.active
             ? 'Google 3D: AN (P)'
             : 'Google 3D (P)';
@@ -1061,13 +1068,13 @@ export class M1Hud {
     }
     if (this.attributionEl && this.baseAttributionText) {
       this.attributionEl.textContent = status.active
-        ? `${this.baseAttributionText} • Google 3D Tiles (${status.attribution})`
+        ? `${this.baseAttributionText} • ${status.attribution}`
         : this.baseAttributionText;
     }
     if (this.gmapsStatusEl && (status.active || status.error)) {
       this.gmapsStatusEl.textContent = status.error
-        ? `Google 3D Tiles Fehler: ${status.error}`
-        : `Google 3D Tiles: ${status.message}`;
+        ? `Google 3D Fehler: ${status.error}`
+        : status.message;
     }
   }
 

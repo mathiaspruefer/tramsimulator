@@ -27,8 +27,8 @@ import {
   validateGeraTreesDataset,
   validateGeraWaterDataset,
 } from './rendering/geraEnvironmentRenderer';
+import { GoogleMaps3dOverlay } from './rendering/googleMaps3dOverlay';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
-import { GooglePhotorealistic3dPatch } from './rendering/googlePhotorealistic3dTiles';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
 import { createLusan3dRegionController } from './rendering/lusan3dRegionRenderer';
@@ -69,6 +69,10 @@ async function bootstrapApp(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Missing #render-canvas element in index.html.');
+  }
+  const google3dHost = document.getElementById('google-maps-3d-host');
+  if (!(google3dHost instanceof HTMLElement)) {
+    throw new Error('Missing #google-maps-3d-host element in index.html.');
   }
 
   const saveStore = new IndexedDbSaveStore();
@@ -239,8 +243,8 @@ async function bootstrapApp(): Promise<void> {
   const lusan3dRegion = createLusan3dRegionController(scene, (enabled, state, meta) => {
     hud?.updateLusan3dState(enabled, state);
     if (enabled && state === 'loaded' && meta) {
-      if (google3dPatch.isActive()) {
-        google3dPatch.setActive(false, '', 0, 0, firstPersonActive);
+      if (google3dOverlay.isActive()) {
+        void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
       }
       tileStreamer?.setSuppressedBuildingTileKeys(meta.coveredTileKeys);
       environmentRig.setExcludedTreeBounds(meta.bounds);
@@ -251,44 +255,27 @@ async function bootstrapApp(): Promise<void> {
       hud?.showToast('Lusan 3D-Ansicht aktiv (Google-Photogrammetrie via Blosm, lokal ohne API-Kosten)');
     } else if (!enabled) {
       tileStreamer?.setSuppressedBuildingTileKeys([]);
-      if (!google3dPatch.isActive()) {
-        environmentRig.setExcludedTreeBounds(null);
-      }
+      environmentRig.setExcludedTreeBounds(null);
       if (state === 'loaded') {
         hud?.showToast('Lusan 3D-Ansicht deaktiviert — Standard-LoD2-Stadtmodell aktiv');
       }
     }
   });
-  const google3dPatch = new GooglePhotorealistic3dPatch(
-    scene,
-    elevationGrid,
-    trackGraph,
-    (status) => {
-      hud?.updateGoogle3dStatus(status);
-      heroLandmarksRig.setVisible(!status.active);
-      if (status.active) {
-        tileStreamer?.setSuppressedTileKeys(status.coveredTileKeys);
-        environmentRig.setExcludedTreeBounds(status.coveredBounds);
-        if (!status.loading && status.loadedTileCount > 0) {
-          hud?.showToast(status.message);
-        }
-      } else {
-        tileStreamer?.setSuppressedTileKeys([]);
-        const lusanMeta = lusan3dRegion.isEnabled() ? lusan3dRegion.getMeta() : null;
-        environmentRig.setExcludedTreeBounds(lusanMeta?.bounds ?? null);
-        if (status.error) {
-          console.warn('[Google3D]', status.error);
-          hud?.showToast(status.message);
-        }
-      }
-    },
-  );
+  const google3dOverlay = new GoogleMaps3dOverlay(google3dHost, trackGraph, (status) => {
+    hud?.updateGoogle3dStatus(status);
+    cameraController.setInputActive(!firstPersonActive && !status.active);
+    if (status.active && !status.loading) {
+      hud?.showToast(status.message);
+    } else if (!status.active && status.error) {
+      console.warn('[Google3D Maps JS]', status.error);
+      hud?.showToast(status.message);
+    }
+  });
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
   lusan3dRegion.setNightBlend(lightingController.getNightBlend());
-  google3dPatch.setNightBlend(lightingController.getNightBlend());
   firstPersonCab.setNightBlend(lightingController.getNightBlend());
   passengerRenderer.setNightBlend(lightingController.getNightBlend());
 
@@ -463,19 +450,16 @@ async function bootstrapApp(): Promise<void> {
       vis.setLeadingCabHidden(next && tid === sel.id);
     }
     if (next) {
+      if (google3dOverlay.isActive()) {
+        void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
+      }
       const lead = sel.articulatedPose.modulePoses[0] ?? sel.lastPose;
       tileStreamer?.updateAroundCamera(lead.x, lead.z, true, lead.headingRad);
-      if (google3dPatch.isActive()) {
-        google3dPatch.updateFocus(lead.x, lead.z, true, true);
-      }
       hud?.showToast('Führerstand aktiv — Maus ziehen zum Umschauen, Doppelklick/R zum Zentrieren, C für Außenansicht');
     } else {
       followTramEnabled = true;
       cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
       tileStreamer?.updateAroundCamera(sel.lastPose.x, sel.lastPose.z, true, null);
-      if (google3dPatch.isActive()) {
-        google3dPatch.updateFocus(sel.lastPose.x, sel.lastPose.z, false, true);
-      }
       hud?.showToast('Außenansicht aktiv');
     }
     pushTramHud();
@@ -494,27 +478,36 @@ async function bootstrapApp(): Promise<void> {
   };
 
   const toggleGoogle3d = (): void => {
-    if (google3dPatch.isActive()) {
-      google3dPatch.setActive(false, '', 0, 0, firstPersonActive);
-      hud?.showToast('Google 3D-Kacheln deaktiviert — lokales Gera-Stadtmodell aktiv');
+    if (google3dOverlay.isActive()) {
+      void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
+      hud?.showToast('Google 3D Live-Ansicht deaktiviert — lokales Gera-LoD2-Stadtmodell aktiv');
       return;
     }
     const apiKey = getEffectiveGoogleMapsKey();
-    const envKey = getEnvGoogleMapsKey();
     if (!apiKey) {
       hud?.openSettingsModal();
       hud?.showToast('Bitte zuerst den Google-Maps-API-Schlüssel in den Einstellungen eintragen.');
       return;
     }
+    const sel = fleet.getSelectedUnit();
+    if (modeState.activeMode === 'driver') {
+      setFirstPersonCabMode(false);
+      setActiveGameMode(modeState, 'network', sel.tram, sel.trip);
+      pushTramHud();
+    }
     if (lusan3dRegion.isEnabled()) {
       void lusan3dRegion.setEnabled(false);
     }
-    const sel = fleet.getSelectedUnit();
     const camSnap = cameraController.getSnapshot();
-    const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
-    const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
-    hud?.showToast('Aktiviere Google 3D-Kacheln...');
-    google3dPatch.setActive(true, apiKey, fx, fz, firstPersonActive, envKey);
+    hud?.showToast('Aktiviere Google 3D Live-Ansicht (Maps JavaScript API)...');
+    void google3dOverlay.setActive(
+      true,
+      apiKey,
+      camSnap.targetX,
+      camSnap.targetZ,
+      camSnap.zoomIndex,
+      camSnap.orientationDeg,
+    );
   };
 
   const toggleDriverLights = (): void => {
@@ -541,6 +534,9 @@ async function bootstrapApp(): Promise<void> {
       followTramEnabled = true;
       cameraController.jumpAndFollowTarget({ x: prev.lastPose.x, z: prev.lastPose.z });
       tileStreamer?.updateAroundCamera(prev.lastPose.x, prev.lastPose.z, true);
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.focusLocalPosition(prev.lastPose.x, prev.lastPose.z);
+      }
       pushTramHud();
       return;
     }
@@ -554,6 +550,9 @@ async function bootstrapApp(): Promise<void> {
       lastSelectedDoorState = next.tram.doorState;
       cameraController.jumpAndFollowTarget({ x: next.lastPose.x, z: next.lastPose.z });
       tileStreamer?.updateAroundCamera(next.lastPose.x, next.lastPose.z, true);
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.focusLocalPosition(next.lastPose.x, next.lastPose.z);
+      }
     }
     pushTramHud();
   };
@@ -642,9 +641,24 @@ async function bootstrapApp(): Promise<void> {
   };
 
   hud = new M1Hud({
-    onRotateCCW: () => cameraController.rotateCounterClockwise(),
-    onRotateCW: () => cameraController.rotateClockwise(),
-    onSelectZoom: (index) => cameraController.setZoomPreset(index),
+    onRotateCCW: () => {
+      cameraController.rotateCounterClockwise();
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.setHeadingOrientation(cameraController.getSnapshot().orientationDeg);
+      }
+    },
+    onRotateCW: () => {
+      cameraController.rotateClockwise();
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.setHeadingOrientation(cameraController.getSnapshot().orientationDeg);
+      }
+    },
+    onSelectZoom: (index) => {
+      cameraController.setZoomPreset(index);
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.setZoomPreset(index);
+      }
+    },
     onToggleLighting: () => {
       lightingController.toggle();
     },
@@ -652,24 +666,35 @@ async function bootstrapApp(): Promise<void> {
     onResetCamera: () => {
       followTramEnabled = false;
       cameraController.reset();
+      if (google3dOverlay.isActive()) {
+        const snap = cameraController.getSnapshot();
+        google3dOverlay.focusLocalPosition(snap.targetX, snap.targetZ, snap.zoomIndex, snap.orientationDeg);
+      }
       pushTramHud();
     },
     onFocusDistrict: (district) => {
       followTramEnabled = false;
       cameraController.focusOnPosition(district.x, district.z);
       tileStreamer?.updateAroundCamera(district.x, district.z, true);
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.focusLocalPosition(district.x, district.z);
+      }
       pushTramHud();
     },
     onFocusStop: (x, z) => {
       followTramEnabled = false;
       cameraController.focusOnPosition(x, z);
       tileStreamer?.updateAroundCamera(x, z, true);
+      if (google3dOverlay.isActive()) {
+        google3dOverlay.focusLocalPosition(x, z);
+      }
       pushTramHud();
     },
     onSelectTram: selectTramById,
     onSelectLineHighlight: (filter) => {
       highlightedLine = filter;
       trackRig.setHighlightedLine(filter);
+      google3dOverlay.setHighlightedLine(filter);
       pushTramHud();
     },
     onToggleLusan3d: () => {
@@ -688,6 +713,9 @@ async function bootstrapApp(): Promise<void> {
       const selected = fleet.getSelectedUnit();
       if (nextMode !== 'driver') {
         setFirstPersonCabMode(false);
+      } else if (google3dOverlay.isActive()) {
+        void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
+        hud?.showToast('Fahrmodus aktiv — nutzt die lokale 3D-Engine (Führerstand, Signale & Türen)');
       }
       setActiveGameMode(modeState, nextMode, selected.tram, selected.trip);
       if (nextMode === 'driver') {
@@ -792,17 +820,14 @@ async function bootstrapApp(): Promise<void> {
         partial.googleMapsApiKeyOverride !== undefined
       ) {
         applyGroundImageryMode();
-        if (partial.googleMapsApiKeyOverride !== undefined && google3dPatch.isActive()) {
-          const sel = fleet.getSelectedUnit();
-          const fx = firstPersonActive ? sel.lastPose.x : camSnap.targetX;
-          const fz = firstPersonActive ? sel.lastPose.z : camSnap.targetZ;
-          google3dPatch.setActive(
+        if (partial.googleMapsApiKeyOverride !== undefined && google3dOverlay.isActive()) {
+          void google3dOverlay.setActive(
             true,
             getEffectiveGoogleMapsKey(),
-            fx,
-            fz,
-            firstPersonActive,
-            getEnvGoogleMapsKey(),
+            camSnap.targetX,
+            camSnap.targetZ,
+            camSnap.zoomIndex,
+            camSnap.orientationDeg,
           );
         }
       }
@@ -879,6 +904,10 @@ async function bootstrapApp(): Promise<void> {
         if (next !== 'driver') {
           setFirstPersonCabMode(false);
         } else {
+          if (google3dOverlay.isActive()) {
+            void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
+            hud?.showToast('Fahrmodus aktiv — nutzt die lokale 3D-Engine (Führerstand, Signale & Türen)');
+          }
           followTramEnabled = true;
           cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
           tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
@@ -1093,7 +1122,10 @@ async function bootstrapApp(): Promise<void> {
 
     trafficRenderer.syncCars(trafficSim.cars);
     environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
-    google3dPatch.updateFocus(viewX, viewZ, firstPersonActive);
+    const google3dActive = google3dOverlay.isActive();
+    if (google3dActive) {
+      google3dOverlay.syncFleet(fleet.units, selected.id, followTramEnabled);
+    }
     passengerRenderer.syncPassengers(
       fleet.stationPassengers.passengers,
       viewX,
@@ -1107,10 +1139,11 @@ async function bootstrapApp(): Promise<void> {
     trafficRenderer.setNightBlend(nightBlend);
     environmentRig.setNightBlend(nightBlend);
     lusan3dRegion.setNightBlend(nightBlend);
-    google3dPatch.setNightBlend(nightBlend);
     firstPersonCab.setNightBlend(nightBlend);
     passengerRenderer.setNightBlend(nightBlend);
-    scene.render();
+    if (!google3dActive) {
+      scene.render();
+    }
 
     telemetryAccumulatorSeconds += realDtSeconds;
     if (telemetryAccumulatorSeconds >= 0.25) {
@@ -1141,7 +1174,7 @@ async function bootstrapApp(): Promise<void> {
     visualPool.dispose();
     environmentRig.dispose();
     lusan3dRegion.dispose();
-    google3dPatch.dispose();
+    google3dOverlay.dispose();
     heroLandmarksRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();

@@ -8,6 +8,7 @@
   <body>
     <div id="app">
       <canvas id="render-canvas" aria-label="Straßenbahn-Simulator Gera 3D-Ansicht"></canvas>
+      <div id="google-maps-3d-host" class="google-maps-3d-host" hidden aria-label="Google 3D Live-Ansicht Gera"></div>
 
       <header id="hud-top" class="hud-panel is-collapsed" role="status" aria-live="polite">
         <div class="hud-header-row">
@@ -267,7 +268,7 @@
         <div class="control-divider" aria-hidden="true"></div>
 
         <div class="control-group">
-          <button id="btn-google-3d" class="hud-btn" type="button" title="Google Photorealistic 3D Tiles ein-/ausschalten — nutzt API-Schlüssel aus Einstellungen (P)">Google 3D (P)</button>
+          <button id="btn-google-3d" class="hud-btn" type="button" title="Google 3D Live-Ansicht im Netzmodus (Maps JavaScript API • EWR-kompatibel) ein-/ausschalten (P)">Google 3D (P)</button>
           <button id="btn-lighting" class="hud-btn" type="button" title="Tag / Nacht umschalten (N)">Tag (N)</button>
           <button id="btn-open-timetable" class="hud-btn" type="button" title="Fahrplan öffnen (L)">Fahrplan (L)</button>
           <button id="btn-open-settings" class="hud-btn" type="button" title="Spielstand, Einstellungen &amp; Quellen">Einstellungen</button>
@@ -361,10 +362,13 @@
                 <option value="google_live">Google Maps Satellit (Eigener API-Schlüssel)</option>
               </select>
             </label>
-            <label class="setting-row">
-              <span>Google-Maps-API-Schlüssel (optional, lokal in IndexedDB)</span>
-              <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optionaler API-Schlüssel" autocomplete="off" />
-            </label>
+            <div class="setting-row">
+              <label for="inp-gmaps-key">Google-Maps-API-Schlüssel (Maps JavaScript API, lokal in IndexedDB)</label>
+              <div class="gmaps-key-row">
+                <input id="inp-gmaps-key" class="hud-select" type="password" placeholder="Optionaler API-Schlüssel" autocomplete="off" />
+                <button id="btn-toggle-gmaps-key-vis" class="hud-btn" type="button" title="API-Schlüssel ein-/ausblenden">Anzeigen</button>
+              </div>
+            </div>
             <div id="gmaps-status-text" class="fleet-card">Bodenebene: Offizielle TLBG-Luftbilder DOP20 aktiv.</div>
           </div>
 
