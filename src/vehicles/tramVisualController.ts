@@ -106,9 +106,30 @@ function registerContainerNightEmissives(
   }
 }
 
+function shortestAngleDeltaRad(current: number, target: number): number {
+  let d = target - current;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 function applySectionPose(node: TransformNode, pose: ArticulatedSectionPose): void {
-  node.position.set(pose.x, pose.localY + RAIL_HEAD_HEIGHT_METERS, pose.z);
-  node.rotation.set(-pose.pitchRad, pose.headingRad, 0);
+  const targetY = pose.localY + RAIL_HEAD_HEIGHT_METERS;
+  const distSq =
+    (pose.x - node.position.x) * (pose.x - node.position.x) +
+    (pose.z - node.position.z) * (pose.z - node.position.z);
+
+  if (distSq > 225 || (node.position.x === 0 && node.position.z === 0 && node.rotation.y === 0)) {
+    node.position.set(pose.x, targetY, pose.z);
+    node.rotation.set(-pose.pitchRad, pose.headingRad, 0);
+    return;
+  }
+
+  // Smooth hydraulic articulated yaw & pitch damping so every car bends fluidly like a chain in curves
+  node.position.set(pose.x, targetY, pose.z);
+  node.rotation.x += (-pose.pitchRad - node.rotation.x) * 0.25;
+  node.rotation.y += shortestAngleDeltaRad(node.rotation.y, pose.headingRad) * 0.24;
+  node.rotation.z = 0;
 }
 
 /**

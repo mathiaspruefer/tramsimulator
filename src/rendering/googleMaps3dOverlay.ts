@@ -1,6 +1,10 @@
 import type { TrackGraph } from '../track/trackGraph';
 import type { FleetTramUnit } from '../transit/fleetManager';
-import type { GeraTramModelId } from '../vehicles/tramCatalog';
+import {
+  type GeraTramModelId,
+  type TramModuleAssetKey,
+  getTramModelDefinition,
+} from '../vehicles/tramCatalog';
 import { localToWgs84 } from '../world/coordinateConverter';
 import type { ElevationGrid } from '../world/elevationGrid';
 import type { LineHighlightFilter } from './trackRenderer';
@@ -93,14 +97,22 @@ interface MountedPolyline {
   readonly el: GmpPolyline3DElement;
 }
 
+interface MountedModule3d {
+  readonly moduleIndex: number;
+  readonly el: GmpModel3DElement;
+  smoothX: number;
+  smoothZ: number;
+  smoothHeadingDeg: number;
+  lastAppliedX: number;
+  lastAppliedZ: number;
+  lastAppliedHeadingDeg: number;
+}
+
 interface MountedTramVisual3d {
   modelId: GeraTramModelId;
-  model: GmpModel3DElement | null;
-  marker: GmpMarker3DElement | null;
+  modules: MountedModule3d[];
   visible: boolean;
-  lastX: number;
-  lastZ: number;
-  lastHeadingDeg: number;
+  lastUpdateMs: number;
 }
 
 const ZOOM_INDEX_TO_CAMERA: readonly { readonly range: number; readonly tilt: number }[] = [
@@ -117,12 +129,23 @@ const LINE_COLORS: Record<string, string> = {
   '3': '#0072CE',
 };
 
-const FULL_ZUP_TRAM_GLB_URLS: Record<GeraTramModelId, string> = {
-  stadler_tina: './assets/trams/gera_tina_full_zup.glb',
-  ngt8g: './assets/trams/gera_ngt8g_full_zup.glb',
-  tatra_ktnf8: './assets/trams/gera_ktnf8_full_zup.glb',
-  tatra_kt4d_double: './assets/trams/gera_kt4d_full_zup.glb',
+const MODULAR_ZUP_GLB_URLS: Record<TramModuleAssetKey, string> = {
+  tina_end: './assets/trams/gera_tina_end_zup.glb',
+  tina_mid: './assets/trams/gera_tina_mid_zup.glb',
+  tina_panto: './assets/trams/gera_tina_panto_zup.glb',
+  ngt8g_end: './assets/trams/gera_ngt8g_end_zup.glb',
+  ngt8g_center: './assets/trams/gera_ngt8g_center_zup.glb',
+  tatra_end: './assets/trams/gera_tatra_end_zup.glb',
+  tatra_rear: './assets/trams/gera_tatra_rear_zup.glb',
+  tatra_lowmid: './assets/trams/gera_tatra_lowmid_zup.glb',
+  bellows: './assets/trams/gera_tram_bellows_zup.glb',
+  coupler: './assets/trams/gera_coupler_zup.glb',
 };
+
+function lerpAngleDeg(currentDeg: number, targetDeg: number, alpha: number): number {
+  const diff = ((targetDeg - currentDeg + 540) % 360) - 180;
+  return (((currentDeg + diff * alpha) % 360) + 360) % 360;
+}
 
 let loadedScriptKey = '';
 let maps3dLibPromise: Promise<GoogleMaps3dLibrary> | null = null;
@@ -624,10 +647,10 @@ export class GoogleMaps3dOverlay {
   }
 
   /**
-   * Smoothly synchronizes simulated Gera trams onto Google Maps 3D without stuttering:
-   * - 1 lightweight Model3DElement + compact Marker3DElement per tram
-   * - Selected tram + camera follow interpolate smoothly every frame (no stepped teleports)
-   * - Background trams update staggered (1 per ~90ms) and skip stationary units completely.
+   * Smoothly synchronizes every tram as a true multi-car articulated chain onto Google Maps 3D:
+   * - Each car body & bellows joint follows its independent rail-locked two-bogie chord pose
+   *   with hydraulic per-section position & yaw smoothing so curves bend fluidly like a chain.
+   * - Selected tram updates every frame (~60 Hz); background trams stagger cleanly to avoid bursts.
    */
   public syncFleet(
     units: readonly FleetTramUnit[],
@@ -638,79 +661,93 @@ export class GoogleMaps3dOverlay {
     if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
 
     const clampMode = this.lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
-    const relMode = this.lib.AltitudeMode?.RELATIVE_TO_GROUND ?? 'RELATIVE_TO_GROUND';
     const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0.004, deltaSeconds));
+    const posAlpha = 1 - Math.exp(-18 * dt);
+    const yawAlpha = 1 - Math.exp(-12 * dt);
 
-    const updateUnitVisual = (unit: FleetTramUnit, force = false): void => {
+    const updateUnitVisual = (unit: FleetTramUnit, force = false, smoothStep = true): void => {
       let vis = this.tramVisuals.get(unit.id);
       if (!vis || vis.modelId !== unit.modelId) {
         if (vis) this.removeTramVisual(unit.id);
-        vis = this.createTramVisual(unit, clampMode, relMode);
+        vis = this.createTramVisual(unit, clampMode);
         this.tramVisuals.set(unit.id, vis);
         force = true;
       }
 
       if (!unit.inService) {
         if (vis.visible) {
-          vis.model?.remove();
-          vis.marker?.remove();
+          for (const m of vis.modules) m.el.remove();
           vis.visible = false;
         }
         return;
       }
 
       if (!vis.visible) {
-        if (vis.model) this.mapEl!.append(vis.model);
-        if (vis.marker) this.mapEl!.append(vis.marker);
+        for (const m of vis.modules) this.mapEl!.append(m.el);
         vis.visible = true;
         force = true;
       }
 
-      const pose = unit.lastPose;
-      const movedMeters = Number.isFinite(vis.lastX)
-        ? Math.hypot(pose.x - vis.lastX, pose.z - vis.lastZ)
-        : Infinity;
-      const geoHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
-      const headingDelta = Number.isFinite(vis.lastHeadingDeg)
-        ? Math.abs(((geoHeading - vis.lastHeadingDeg + 540) % 360) - 180)
-        : Infinity;
+      const modPoses = unit.articulatedPose.modulePoses;
+      for (const mod of vis.modules) {
+        const pose = modPoses[mod.moduleIndex] ?? unit.lastPose;
+        // Note: unit.articulatedPose.modulePoses[i].headingRad ALREADY includes flipOrientation for trailing cabs!
+        const targetHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
 
-      if (!force && movedMeters < 0.22 && headingDelta < 0.8) {
-        return;
-      }
+        const jumpDist = Number.isFinite(mod.smoothX)
+          ? Math.hypot(pose.x - mod.smoothX, pose.z - mod.smoothZ)
+          : Infinity;
 
-      vis.lastX = pose.x;
-      vis.lastZ = pose.z;
-      vis.lastHeadingDeg = geoHeading;
+        if (!smoothStep || force || jumpDist > 25) {
+          mod.smoothX = pose.x;
+          mod.smoothZ = pose.z;
+          mod.smoothHeadingDeg = targetHeading;
+        } else {
+          mod.smoothX += (pose.x - mod.smoothX) * posAlpha;
+          mod.smoothZ += (pose.z - mod.smoothZ) * posAlpha;
+          mod.smoothHeadingDeg = lerpAngleDeg(mod.smoothHeadingDeg, targetHeading, yawAlpha);
+        }
 
-      const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
-      if (vis.model) {
-        vis.model.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
-        vis.model.orientation = {
-          heading: geoHeading,
+        const appliedMove = Number.isFinite(mod.lastAppliedX)
+          ? Math.hypot(mod.smoothX - mod.lastAppliedX, mod.smoothZ - mod.lastAppliedZ)
+          : Infinity;
+        const appliedYawDiff = Number.isFinite(mod.lastAppliedHeadingDeg)
+          ? Math.abs(((mod.smoothHeadingDeg - mod.lastAppliedHeadingDeg + 540) % 360) - 180)
+          : Infinity;
+
+        if (!force && appliedMove < 0.06 && appliedYawDiff < 0.25) {
+          continue;
+        }
+
+        mod.lastAppliedX = mod.smoothX;
+        mod.lastAppliedZ = mod.smoothZ;
+        mod.lastAppliedHeadingDeg = mod.smoothHeadingDeg;
+
+        const wgs = localToWgs84({ x: mod.smoothX, y: 0, z: mod.smoothZ });
+        mod.el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+        mod.el.orientation = {
+          heading: mod.smoothHeadingDeg,
           tilt: 0,
           roll: 0,
         };
       }
-      if (vis.marker) {
-        vis.marker.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 5.5 };
-      }
+      vis.lastUpdateMs = now;
     };
 
     try {
-      // 1. Always update the selected tram smoothly for fluid visual motion
       let selectedUnit: FleetTramUnit | undefined;
       for (const unit of units) {
         if (unit.id === selectedTramId) {
           selectedUnit = unit;
         } else if (!this.tramVisuals.has(unit.id)) {
-          // Mount newly seen trams once immediately
-          updateUnitVisual(unit, true);
+          updateUnitVisual(unit, true, false);
         }
       }
 
+      // 1. Update selected tram EVERY frame with smooth hydraulic per-section chain articulation!
       if (selectedUnit) {
-        updateUnitVisual(selectedUnit);
+        updateUnitVisual(selectedUnit, false, true);
 
         if (followSelected && selectedUnit.inService) {
           const targetX = selectedUnit.lastPose.x;
@@ -722,11 +759,14 @@ export class GoogleMaps3dOverlay {
             this.smoothFollowX = targetX;
             this.smoothFollowZ = targetZ;
           } else {
-            const alpha = 1 - Math.exp(-Math.min(0.1, Math.max(0.005, deltaSeconds)) * 5.5);
+            const alpha = 1 - Math.exp(-dt * 5.5);
             this.smoothFollowX += (targetX - this.smoothFollowX) * alpha;
             this.smoothFollowZ += (targetZ - this.smoothFollowZ) * alpha;
           }
-          if (selectedUnit.tram.speedMps > 0.05 || Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.25) {
+          if (
+            selectedUnit.tram.speedMps > 0.05 ||
+            Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.18
+          ) {
             const camWgs = localToWgs84({ x: this.smoothFollowX, y: 0, z: this.smoothFollowZ });
             this.mapEl.center = {
               lat: camWgs.latDeg,
@@ -740,14 +780,20 @@ export class GoogleMaps3dOverlay {
         }
       }
 
-      // 2. Stagger background trams (1 tram per ~80ms) so Google 3D never stalls on a multi-model burst
-      if (units.length > 1 && now - this.lastBgSyncMs >= 80) {
+      // 2. Stagger background trams (1 per ~55ms; nearby trams smooth, distant trams lean)
+      if (units.length > 1 && now - this.lastBgSyncMs >= 55) {
         this.lastBgSyncMs = now;
+        const refX = selectedUnit?.lastPose.x ?? 0;
+        const refZ = selectedUnit?.lastPose.z ?? 0;
         for (let tries = 0; tries < units.length; tries++) {
           const idx = this.backgroundSyncCursor++ % units.length;
           const unit = units[idx]!;
           if (unit.id === selectedTramId) continue;
-          updateUnitVisual(unit);
+          const vis = this.tramVisuals.get(unit.id);
+          const distToRef = Math.hypot(unit.lastPose.x - refX, unit.lastPose.z - refZ);
+          const minInterval = distToRef < 800 ? 60 : 260;
+          if (vis && now - vis.lastUpdateMs < minInterval) continue;
+          updateUnitVisual(unit, false, distToRef < 800);
           break;
         }
       }
@@ -882,46 +928,54 @@ export class GoogleMaps3dOverlay {
     }
   }
 
-  private createTramVisual(
-    unit: FleetTramUnit,
-    clampMode: string,
-    _relMode: string,
-  ): MountedTramVisual3d {
+  private createTramVisual(unit: FleetTramUnit, clampMode: string): MountedTramVisual3d {
     const lib = this.lib!;
-    const initialWgs = localToWgs84({ x: unit.lastPose.x, y: 0, z: unit.lastPose.z });
+    const def = getTramModelDefinition(unit.modelId);
+    const modules: MountedModule3d[] = [];
 
-    // 1 single complete full-length (27-44 m) Z-up .glb tram per unit: crisp full length, flat on wheels, zero stutter!
-    let model: GmpModel3DElement | null = null;
     if (typeof lib.Model3DElement === 'function') {
-      const absUrl = new URL(FULL_ZUP_TRAM_GLB_URLS[unit.modelId], window.location.href).href;
-      model = new lib.Model3DElement({
-        src: absUrl,
-        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0 },
-        orientation: { heading: 0, tilt: 0, roll: 0 },
-        altitudeMode: clampMode,
-        scale: 1.0,
+      const ModelCtor = lib.Model3DElement;
+      const modPoses = unit.articulatedPose.modulePoses;
+      def.modules.forEach((modSpec, idx) => {
+        const pose = modPoses[idx] ?? unit.lastPose;
+        const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
+        const headingDeg = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
+        const absUrl = new URL(MODULAR_ZUP_GLB_URLS[modSpec.assetKey], window.location.href).href;
+        const el = new ModelCtor({
+          src: absUrl,
+          position: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 },
+          orientation: { heading: headingDeg, tilt: 0, roll: 0 },
+          altitudeMode: clampMode,
+          scale: 1.0,
+        });
+        if (unit.inService && this.mapEl) {
+          this.mapEl.append(el);
+        }
+        modules.push({
+          moduleIndex: idx,
+          el,
+          smoothX: pose.x,
+          smoothZ: pose.z,
+          smoothHeadingDeg: headingDeg,
+          lastAppliedX: pose.x,
+          lastAppliedZ: pose.z,
+          lastAppliedHeadingDeg: headingDeg,
+        });
       });
-      if (unit.inService && this.mapEl) {
-        this.mapEl.append(model);
-      }
     }
 
     return {
       modelId: unit.modelId,
-      model,
-      marker: null,
+      modules,
       visible: unit.inService,
-      lastX: Number.NaN,
-      lastZ: Number.NaN,
-      lastHeadingDeg: Number.NaN,
+      lastUpdateMs: 0,
     };
   }
 
   private removeTramVisual(tramId: string): void {
     const vis = this.tramVisuals.get(tramId);
     if (!vis) return;
-    vis.model?.remove();
-    vis.marker?.remove();
+    for (const m of vis.modules) m.el.remove();
     this.tramVisuals.delete(tramId);
   }
 

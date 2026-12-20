@@ -170,7 +170,7 @@ export function sampleArticulatedTramPose(
   modelDef: GeraTramModelDefinition = GERA_TRAM_MODELS.ngt8g,
 ): ArticulatedTramPose {
   const modulePoses = modelDef.modules.map((mod) => {
-    const chordHalfSpan = Math.max(1.8, mod.wheelbaseHalfMeters);
+    const chordHalfSpan = Math.max(2.4, mod.wheelbaseHalfMeters);
     const trackPose = sampleSmoothedBogieChordPose(tram, graph, mod.offsetMeters, chordHalfSpan);
     return sampleSectionOnTerrain(
       trackPose,
