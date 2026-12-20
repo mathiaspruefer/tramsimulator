@@ -31,6 +31,7 @@ import {
   GoogleMaps3dOverlay,
   validateGoogleMaps3dApiKey,
 } from './rendering/googleMaps3dOverlay';
+import { GoogleNightLightsCompositor } from './rendering/googleNightLightsCompositor';
 import { GoogleMapsTileService } from './rendering/googleMapsTileService';
 import { createHeroLandmarksRenderer } from './rendering/heroLandmarksRenderer';
 import { LightingController } from './rendering/lightingController';
@@ -284,6 +285,12 @@ async function bootstrapApp(): Promise<void> {
         cameraController.setFollowTarget(null);
       }
     },
+  );
+  const googleNightLights = new GoogleNightLightsCompositor(
+    engine,
+    canvas,
+    elevationGrid,
+    tileManifest.tiles,
   );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
@@ -1103,7 +1110,24 @@ async function bootstrapApp(): Promise<void> {
       // Give <gmp-map-3d> 100% of CPU & GPU budget — skip hidden Babylon.js visual updates & WebGL rendering!
       google3dOverlay.setNightBlend(nightBlend);
       google3dOverlay.syncFleet(fleet.units, selected.id, followTramEnabled, realDtSeconds);
+      // At night, composite ONLY our LoD2 lit windows (minimal Babylon scene) onto Google 3D
+      googleNightLights.update({
+        enabled: true,
+        nightBlend,
+        camera: google3dOverlay.getCameraSnapshot(),
+        userInteracting: google3dOverlay.isUserInteracting(),
+        cameraDrivenByApp: google3dOverlay.isCameraDrivenByApp(),
+      });
     } else {
+      if (googleNightLights.isCompositing()) {
+        googleNightLights.update({
+          enabled: false,
+          nightBlend,
+          camera: null,
+          userInteracting: false,
+          cameraDrivenByApp: false,
+        });
+      }
       if (firstPersonActive) {
         const leadPose = selected.articulatedPose.modulePoses[0];
         const cabX = leadPose?.x ?? selected.lastPose.x;
@@ -1228,6 +1252,7 @@ async function bootstrapApp(): Promise<void> {
     environmentRig.dispose();
     lusan3dRegion.dispose();
     google3dOverlay.dispose();
+    googleNightLights.dispose();
     heroLandmarksRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();

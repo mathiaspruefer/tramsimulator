@@ -37,6 +37,18 @@ body,
   cursor: grab;
 }
 
+/* Google 3D night mode: Babylon canvas composites ONLY LoD2 lit windows above <gmp-map-3d>.
+   Black pixels are neutral under `screen`, so only warm window light is added. */
+#render-canvas.is-google-night-composite {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
 .google-maps-3d-host {
   position: fixed;
   inset: 0;

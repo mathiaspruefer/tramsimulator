@@ -40,6 +40,7 @@ interface GmpMap3DElement extends HTMLElement {
   range: number;
   tilt: number;
   heading: number;
+  fov?: number;
   mode: string;
   defaultUIHidden?: boolean;
   flyCameraTo?: (options: {
@@ -461,8 +462,14 @@ export class GoogleMaps3dOverlay {
   private smoothFollowX = Number.NaN;
   private smoothFollowZ = Number.NaN;
   private isDisposed = false;
+  private userPointerDown = false;
+  private lastUserWheelMs = 0;
+  private cameraAnimUntilMs = 0;
+  private lastAppCenter: LatLngAltitudeLiteral | null = null;
   private readonly authFailureHandler: () => void;
   private readonly pointerDownHandler: () => void;
+  private readonly pointerUpHandler: () => void;
+  private readonly wheelHandler: () => void;
 
   public constructor(
     hostEl: HTMLElement,
@@ -478,13 +485,23 @@ export class GoogleMaps3dOverlay {
     this.onUserPan = onUserPan;
 
     this.pointerDownHandler = () => {
+      this.userPointerDown = true;
       if (this.active) {
         this.smoothFollowX = Number.NaN;
         this.smoothFollowZ = Number.NaN;
         this.onUserPan?.();
       }
     };
+    this.pointerUpHandler = () => {
+      this.userPointerDown = false;
+    };
+    this.wheelHandler = () => {
+      this.lastUserWheelMs = performance.now();
+    };
     this.hostEl.addEventListener('pointerdown', this.pointerDownHandler, { passive: true });
+    this.hostEl.addEventListener('wheel', this.wheelHandler, { passive: true, capture: true });
+    window.addEventListener('pointerup', this.pointerUpHandler, { passive: true });
+    window.addEventListener('pointercancel', this.pointerUpHandler, { passive: true });
 
     this.authFailureHandler = () => {
       if (!this.active && !this.loading) return;
@@ -503,6 +520,45 @@ export class GoogleMaps3dOverlay {
 
   public isActive(): boolean {
     return this.active;
+  }
+
+  /** Live Google camera (center altitude = meters above mean sea level), or null if not ready. */
+  public getCameraSnapshot(): {
+    lat: number;
+    lng: number;
+    altitude: number;
+    range: number;
+    tilt: number;
+    heading: number;
+    fov: number;
+  } | null {
+    if (!this.active || !this.mapReady || !this.mapEl) return null;
+    const c = this.mapEl.center;
+    if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return null;
+    const fov = Number(this.mapEl.fov);
+    return {
+      lat: c.lat,
+      lng: c.lng,
+      altitude: Number.isFinite(c.altitude) ? (c.altitude as number) : 0,
+      range: Number(this.mapEl.range) || 600,
+      tilt: Number(this.mapEl.tilt) || 0,
+      heading: Number(this.mapEl.heading) || 0,
+      fov: Number.isFinite(fov) && fov > 1 ? fov : 35,
+    };
+  }
+
+  /** True while the user drags/wheels the map or a Google camera fly animation is running. */
+  public isUserInteracting(): boolean {
+    const now = performance.now();
+    return this.userPointerDown || now - this.lastUserWheelMs < 260 || now < this.cameraAnimUntilMs;
+  }
+
+  /** True if Google's current center equals the center our own code applied last (tram follow). */
+  public isCameraDrivenByApp(): boolean {
+    const c = this.mapEl?.center;
+    const a = this.lastAppCenter;
+    if (!c || !a) return false;
+    return Math.abs(c.lat - a.lat) < 1e-9 && Math.abs(c.lng - a.lng) < 1e-9;
   }
 
   public getStatus(): GoogleMaps3dOverlayStatus {
@@ -721,6 +777,7 @@ export class GoogleMaps3dOverlay {
 
     if (animate && typeof this.mapEl.flyCameraTo === 'function') {
       try {
+        this.cameraAnimUntilMs = performance.now() + 900;
         this.mapEl.flyCameraTo({
           endCamera: {
             center: nextCenter,
@@ -750,6 +807,7 @@ export class GoogleMaps3dOverlay {
       ZOOM_INDEX_TO_CAMERA[Math.max(0, Math.min(ZOOM_INDEX_TO_CAMERA.length - 1, zoomIndex))]!;
     if (typeof this.mapEl.flyCameraTo === 'function') {
       try {
+        this.cameraAnimUntilMs = performance.now() + 600;
         this.mapEl.flyCameraTo({
           endCamera: {
             center: this.mapEl.center,
@@ -773,6 +831,7 @@ export class GoogleMaps3dOverlay {
     const targetHeading = ((orientationDeg + 45) % 360 + 360) % 360;
     if (typeof this.mapEl.flyCameraTo === 'function') {
       try {
+        this.cameraAnimUntilMs = performance.now() + 530;
         this.mapEl.flyCameraTo({
           endCamera: {
             center: this.mapEl.center,
@@ -925,11 +984,14 @@ export class GoogleMaps3dOverlay {
           Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.18
         ) {
           const camWgs = localToWgs84({ x: this.smoothFollowX, y: 0, z: this.smoothFollowZ });
-          this.mapEl.center = {
+          const appCenter: LatLngAltitudeLiteral = {
             lat: camWgs.latDeg,
             lng: camWgs.lonDeg,
             altitude: this.sampleSurfaceAltitudeMeters(this.smoothFollowX, this.smoothFollowZ),
           };
+          this.mapEl.center = appCenter;
+          const readBack = this.mapEl.center;
+          this.lastAppCenter = readBack ? { ...readBack } : appCenter;
         }
       } else {
         this.smoothFollowX = Number.NaN;
@@ -943,6 +1005,9 @@ export class GoogleMaps3dOverlay {
   public dispose(): void {
     this.isDisposed = true;
     this.hostEl.removeEventListener('pointerdown', this.pointerDownHandler);
+    this.hostEl.removeEventListener('wheel', this.wheelHandler, { capture: true });
+    window.removeEventListener('pointerup', this.pointerUpHandler);
+    window.removeEventListener('pointercancel', this.pointerUpHandler);
     authFailureListeners = authFailureListeners.filter((fn) => fn !== this.authFailureHandler);
     for (const id of Array.from(this.tramVisuals.keys())) {
       this.removeTramVisual(id);
@@ -989,6 +1054,12 @@ export class GoogleMaps3dOverlay {
       mode: lib.MapMode?.SATELLITE ?? 'SATELLITE',
       defaultUIHidden: true,
     });
+    // Pin a known vertical FOV so the Babylon night-lights compositor can match Google's camera
+    try {
+      mapEl.fov = 35;
+    } catch {
+      // older channels without fov support keep their default (documented as 35°)
+    }
     mapEl.style.width = '100%';
     mapEl.style.height = '100%';
     mapEl.style.display = 'block';
