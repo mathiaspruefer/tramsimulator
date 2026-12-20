@@ -1060,6 +1060,13 @@ export class M1Hud {
       const active = speed === status.simSpeed;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
+      if (speed === 0) {
+        btn.textContent = status.simSpeed === 0 ? '▶' : '❚❚';
+        btn.title =
+          status.simSpeed === 0
+            ? 'Simulation fortsetzen (Leertaste)'
+            : 'Simulation pausieren (Leertaste)';
+      }
     }
   }
 

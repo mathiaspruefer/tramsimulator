@@ -730,7 +730,11 @@ async function bootstrapApp(): Promise<void> {
     },
     onToggleFollowTram: toggleFollowTram,
     onSetSimSpeed: (speed) => {
-      setSimulationSpeed(simClock, speed);
+      if (speed === 0) {
+        toggleSimulationPaused(simClock);
+      } else {
+        setSimulationSpeed(simClock, speed);
+      }
       pushTramHud();
     },
     onSetGameMode: (nextMode) => {

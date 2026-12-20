@@ -1,10 +1,6 @@
 import type { TrackGraph } from '../track/trackGraph';
 import type { FleetTramUnit } from '../transit/fleetManager';
-import {
-  type GeraTramModelId,
-  TRAM_MODULE_GLB_URLS,
-  getTramModelDefinition,
-} from '../vehicles/tramCatalog';
+import type { GeraTramModelId } from '../vehicles/tramCatalog';
 import { localToWgs84 } from '../world/coordinateConverter';
 import type { ElevationGrid } from '../world/elevationGrid';
 import type { LineHighlightFilter } from './trackRenderer';
@@ -119,6 +115,13 @@ const LINE_COLORS: Record<string, string> = {
   '1': '#E30613',
   '2': '#F39200',
   '3': '#0072CE',
+};
+
+const FULL_ZUP_TRAM_GLB_URLS: Record<GeraTramModelId, string> = {
+  stadler_tina: './assets/trams/gera_tina_full_zup.glb',
+  ngt8g: './assets/trams/gera_ngt8g_full_zup.glb',
+  tatra_ktnf8: './assets/trams/gera_ktnf8_full_zup.glb',
+  tatra_kt4d_double: './assets/trams/gera_kt4d_full_zup.glb',
 };
 
 let loadedScriptKey = '';
@@ -865,28 +868,32 @@ export class GoogleMaps3dOverlay {
   }
 
   private applyPolylineHighlight(): void {
+    const filteringSpecificLine = this.highlightedLine !== 'all';
     for (const item of this.polylines) {
       const highlighted =
-        this.highlightedLine === 'all' || item.lineNumbers.includes(this.highlightedLine);
-      item.el.strokeColor = highlighted ? `${item.baseColor}CC` : '#555E6B55';
-      item.el.strokeWidth = highlighted ? 3.8 : 2.0;
+        !filteringSpecificLine || item.lineNumbers.includes(this.highlightedLine);
+      // Subtle translucent line overlay so Google's real street surface & rails remain clearly visible
+      item.el.strokeColor = highlighted
+        ? filteringSpecificLine
+          ? `${item.baseColor}78`
+          : `${item.baseColor}44`
+        : '#555E6B24';
+      item.el.strokeWidth = highlighted ? (filteringSpecificLine ? 2.8 : 2.1) : 1.4;
     }
   }
 
   private createTramVisual(
     unit: FleetTramUnit,
     clampMode: string,
-    relMode: string,
+    _relMode: string,
   ): MountedTramVisual3d {
     const lib = this.lib!;
-    const def = getTramModelDefinition(unit.modelId);
     const initialWgs = localToWgs84({ x: unit.lastPose.x, y: 0, z: unit.lastPose.z });
 
-    // Use 1 single lightweight Model3DElement per tram (lead car) to prevent multi-model CLAMP_TO_GROUND stutter
+    // 1 single complete full-length (27-44 m) Z-up .glb tram per unit: crisp full length, flat on wheels, zero stutter!
     let model: GmpModel3DElement | null = null;
-    const leadCarSpec = def.modules.find((m) => m.isCarBody) ?? def.modules[0];
-    if (leadCarSpec && typeof lib.Model3DElement === 'function') {
-      const absUrl = new URL(TRAM_MODULE_GLB_URLS[leadCarSpec.assetKey], window.location.href).href;
+    if (typeof lib.Model3DElement === 'function') {
+      const absUrl = new URL(FULL_ZUP_TRAM_GLB_URLS[unit.modelId], window.location.href).href;
       model = new lib.Model3DElement({
         src: absUrl,
         position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0 },
@@ -899,24 +906,10 @@ export class GoogleMaps3dOverlay {
       }
     }
 
-    let marker: GmpMarker3DElement | null = null;
-    if (typeof lib.Marker3DElement === 'function') {
-      const lineTag = unit.isPeakReinforcement ? `L${unit.lineNumber}E` : `L${unit.lineNumber}`;
-      marker = new lib.Marker3DElement({
-        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 5.5 },
-        altitudeMode: relMode,
-        label: `${lineTag} · ${unit.displayName}`,
-        extruded: false,
-      });
-      if (unit.inService && this.mapEl) {
-        this.mapEl.append(marker);
-      }
-    }
-
     return {
       modelId: unit.modelId,
       model,
-      marker,
+      marker: null,
       visible: unit.inService,
       lastX: Number.NaN,
       lastZ: Number.NaN,
