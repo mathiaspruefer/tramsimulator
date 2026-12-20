@@ -404,6 +404,8 @@ export class CityTileStreamer {
   private suppressedBuildingTileKeys = new Set<string>();
 
   private activeConfig: TileStreamingConfig;
+  private qualityPreset: QualityPreset = 'high';
+  private zoomIndex = 3;
   private groundImageryMode: GroundImageryMode = 'ortho';
   private firstPersonMode = false;
   private lastCenterKey = '';
@@ -616,15 +618,24 @@ export class CityTileStreamer {
       flat: makeRoofMat('flat', new Color3(0.95, 0.95, 0.94)),
     };
 
-    this.lod2WallMat = makeSimpleMat('tile_lod2_wall', new Color3(0.76, 0.71, 0.62), 0.04);
-    this.lod2RoofMat = makeSimpleMat('tile_lod2_roof', new Color3(0.54, 0.36, 0.29), 0.04);
+    this.lod2WallMat = makeSimpleMat('tile_lod2_wall', new Color3(0.95, 0.92, 0.88), 0.06);
+    const lod2WallSet = this.archTextures.walls.gruenderzeit_ochre;
+    this.lod2WallMat.diffuseTexture = lod2WallSet.diffuse;
+    if (lod2WallSet.nightEmissive) {
+      this.lod2WallMat.emissiveTexture = lod2WallSet.nightEmissive;
+      this.lod2WallMat.emissiveColor = Color3.Black();
+      this.lod2WallMat.useEmissiveAsIllumination = true;
+    }
+    this.lod2RoofMat = makeSimpleMat('tile_lod2_roof', new Color3(0.58, 0.38, 0.3), 0.05);
 
-    // 4. LOD 1 Distant City Silhouette layer (1 single ThinInstance draw call!)
+    // 4. Legacy LOD 1 giant 96x96 m silhouette boxes disabled — real zoom-adaptive LoD2 + DOP20 tiles
+    //    render cleanly across all zoom levels without ever burying tram tracks under beige monoliths.
     this.lod1ThinBox = CreateBox('gera_lod1_distant_silhouettes', { size: 1 }, scene);
     const lod1Mat = makeSimpleMat('gera_lod1_mat', new Color3(0.64, 0.58, 0.5), 0.03);
     this.lod1ThinBox.material = lod1Mat;
     this.lod1ThinBox.isPickable = false;
-    this.lod1ThinBox.alwaysSelectAsActiveMesh = true;
+    this.lod1ThinBox.isVisible = false;
+    this.lod1ThinBox.setEnabled(false);
     this.staticMeshes.push(this.lod1ThinBox);
 
     // 5. Blender PBR-textured instanced park trees (2 ThinInstance draw calls for all loaded LOD 3 parks!)
@@ -788,8 +799,8 @@ export class CityTileStreamer {
   public setFirstPersonMode(enabled: boolean): void {
     if (this.firstPersonMode === enabled) return;
     this.firstPersonMode = enabled;
-    // Hide distant coarse LOD 1 silhouette boxes in First-Person Mode so nothing pops behind horizon fog
-    this.lod1ThinBox.setEnabled(!enabled);
+    // Keep legacy LOD 1 giant blocks permanently hidden in both Aerial and First-Person modes
+    this.lod1ThinBox.setEnabled(false);
     for (const tile of this.loadedTiles.values()) {
       const visible =
         !this.suppressedTileKeys.has(tile.key) && !this.suppressedBuildingTileKeys.has(tile.key);
@@ -800,11 +811,55 @@ export class CityTileStreamer {
   }
 
   public setQualityPreset(preset: QualityPreset, camX: number, camZ: number): void {
-    this.activeConfig =
-      preset === 'balanced'
-        ? { ...this.config, lod3RadiusTiles: 1, lod2RadiusTiles: 1, unloadRadiusTiles: 2 }
-        : { ...this.config, lod3RadiusTiles: 1, lod2RadiusTiles: 2, unloadRadiusTiles: 3 };
+    this.qualityPreset = preset;
+    this.recomputeActiveStreamingConfig();
     this.updateAroundCamera(camX, camZ, true);
+  }
+
+  /**
+   * Adapts the streamed real LoD2 + DOP20 tile radius to the active zoom preset
+   * so wide city/network views (Zoom 1-3) show authentic 3D LoD2 buildings & aerial tiles
+   * across the whole visible viewport instead of empty margins or coarse boxes.
+   */
+  public setZoomIndex(zoomIndex: number, camX: number, camZ: number): void {
+    const clamped = Math.max(0, Math.min(4, Math.round(zoomIndex)));
+    if (clamped === this.zoomIndex) return;
+    this.zoomIndex = clamped;
+    this.recomputeActiveStreamingConfig();
+    this.updateAroundCamera(camX, camZ, true);
+  }
+
+  private recomputeActiveStreamingConfig(): void {
+    if (this.qualityPreset === 'balanced') {
+      const lod2Radius = this.zoomIndex <= 1 ? 3 : this.zoomIndex === 2 ? 2 : 1;
+      this.activeConfig = {
+        ...this.config,
+        lod3RadiusTiles: this.zoomIndex === 0 ? 0 : 1,
+        lod2RadiusTiles: lod2Radius,
+        unloadRadiusTiles: lod2Radius + 1,
+      };
+      return;
+    }
+
+    // High quality: zoom-adaptive LoD2 + DOP20 coverage up to 11x11 (5.5 km) in Gesamtnetz view
+    let lod3Radius = 1;
+    let lod2Radius = 2;
+    if (this.zoomIndex === 0) {
+      lod3Radius = 0;
+      lod2Radius = 5;
+    } else if (this.zoomIndex === 1) {
+      lod3Radius = 1;
+      lod2Radius = 4;
+    } else if (this.zoomIndex === 2) {
+      lod3Radius = 1;
+      lod2Radius = 3;
+    }
+    this.activeConfig = {
+      ...this.config,
+      lod3RadiusTiles: lod3Radius,
+      lod2RadiusTiles: lod2Radius,
+      unloadRadiusTiles: lod2Radius + 1,
+    };
   }
 
   public setGroundImageryMode(mode: GroundImageryMode): void {
@@ -1018,6 +1073,7 @@ export class CityTileStreamer {
       this.rebuildLod1Silhouettes();
       this.rebuildInstancedEnvironmentProps();
     } catch (err) {
+      this.lastCenterKey = '';
       console.warn(`[TileStreamer] Failed loading tile ${key}:`, err);
     } finally {
       this.inFlightFetches.delete(key);
@@ -1217,31 +1273,9 @@ export class CityTileStreamer {
   }
 
   private rebuildLod1Silhouettes(): void {
-    const matrices: number[] = [];
-    const identityRot = Quaternion.Identity();
-
-    for (const t of this.manifest.tiles) {
-      if (this.loadedTiles.has(t.key)) {
-        continue;
-      }
-      for (const b of t.lod1Blocks) {
-        const groundY = this.elevationGrid.sampleLocalY(b.x, b.z);
-        const mat = Matrix.Compose(
-          new Vector3(b.w, b.h + 2.0, b.d),
-          identityRot,
-          new Vector3(b.x, groundY + b.h * 0.5 - 1.0, b.z),
-        );
-        mat.copyToArray(matrices, matrices.length);
-      }
-    }
-
-    if (matrices.length === 0) {
-      this.lod1ThinBox.isVisible = false;
-      return;
-    }
-
-    this.lod1ThinBox.isVisible = true;
-    this.lod1ThinBox.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16, false);
+    // Giant 96x96 m LOD 1 placeholder blocks are retired in favor of zoom-adaptive real LoD2 + DOP20 tiles.
+    this.lod1ThinBox.isVisible = false;
+    this.lod1ThinBox.setEnabled(false);
   }
 
   /**
@@ -1602,7 +1636,7 @@ export class CityTileStreamer {
         if (mesh) outMeshes.push(mesh);
       }
     } else {
-      // Medium-distance LOD 2 ring: merge all official LoD2 walls (1 draw) & roofs (1 draw)
+      // Medium-distance LOD 2 ring: textured LoD2 walls (1 draw) + authentic roof materials (terracotta/slate/flat)
       const mergeBuckets = (buckets: ReadonlyArray<Lod2FaceBucket | undefined>): Lod2FaceBucket | null => {
         const p: number[] = [];
         const i: number[] = [];
@@ -1628,15 +1662,16 @@ export class CityTileStreamer {
         );
         if (wm) outMeshes.push(wm);
       }
-      const mergedRoofs = mergeBuckets(Object.values(lod2.roofs));
-      if (mergedRoofs) {
+      for (const rs of ['terracotta', 'slate', 'flat'] as const) {
+        const bucket = lod2.roofs[rs];
+        if (!bucket) continue;
         const rm = this.buildMeshFromLod2Bucket(
-          `t_${tileKey}_lod2_far_r`,
-          mergedRoofs,
+          `t_${tileKey}_lod2_far_r_${rs}`,
+          bucket,
           lod2.originX,
           lod2.originZ,
           false,
-          this.lod2RoofMat,
+          this.roofMats[rs],
           false,
         );
         if (rm) outMeshes.push(rm);

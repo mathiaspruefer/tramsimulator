@@ -152,6 +152,7 @@ async function bootstrapApp(): Promise<void> {
     cameraConfig,
     (snapshot) => {
       hud?.updateCamera(snapshot);
+      tileStreamer?.setZoomIndex(snapshot.zoomIndex, snapshot.targetX, snapshot.targetZ);
       if (!snapshot.isFollowing && followTramEnabled) {
         followTramEnabled = false;
       }
@@ -215,8 +216,10 @@ async function bootstrapApp(): Promise<void> {
     googleMapsService,
     trackClearance,
   );
+  const initialCamSnap = cameraController.getSnapshot();
+  tileStreamer.setZoomIndex(initialCamSnap.zoomIndex, initialCamSnap.targetX, initialCamSnap.targetZ);
   if (userSettings.qualityPreset === 'balanced') {
-    tileStreamer.setQualityPreset('balanced', 0, 0);
+    tileStreamer.setQualityPreset('balanced', initialCamSnap.targetX, initialCamSnap.targetZ);
   }
   tileStreamer.setGroundImageryMode(userSettings.groundImageryMode);
   const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
