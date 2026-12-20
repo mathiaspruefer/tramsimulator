@@ -5,7 +5,7 @@ import {
   type TramModuleAssetKey,
   getTramModelDefinition,
 } from '../vehicles/tramCatalog';
-import { localToWgs84 } from '../world/coordinateConverter';
+import { localToWgs84, wgs84ToLocal } from '../world/coordinateConverter';
 import type { ElevationGrid } from '../world/elevationGrid';
 import type { LineHighlightFilter } from './trackRenderer';
 
@@ -407,8 +407,6 @@ export class GoogleMaps3dOverlay {
   private statusMessage = 'Google 3D-Ansicht: AUS';
   private lastError: string | null = null;
   private highlightedLine: LineHighlightFilter = 'all';
-  private backgroundSyncCursor = 0;
-  private lastBgSyncMs = 0;
   private smoothFollowX = Number.NaN;
   private smoothFollowZ = Number.NaN;
   private isDisposed = false;
@@ -736,66 +734,60 @@ export class GoogleMaps3dOverlay {
     };
 
     try {
+      const center = this.mapEl.center;
+      const camLocal =
+        center && Number.isFinite(center.lat) && Number.isFinite(center.lng)
+          ? wgs84ToLocal({ latDeg: center.lat, lonDeg: center.lng })
+          : { x: 0, y: 0, z: 0 };
+      const visibleRadiusMeters = Math.max(1800, (this.mapEl.range || 600) * 2.4);
+
       let selectedUnit: FleetTramUnit | undefined;
+
+      // Update EVERY visible/in-range tram every frame (~60 Hz) with full hydraulic chain smoothing
+      // so oncoming and crossing trams glide just as smoothly as the followed tram!
       for (const unit of units) {
-        if (unit.id === selectedTramId) {
-          selectedUnit = unit;
-        } else if (!this.tramVisuals.has(unit.id)) {
-          updateUnitVisual(unit, true, false);
+        const isSelected = unit.id === selectedTramId;
+        if (isSelected) selectedUnit = unit;
+
+        const vis = this.tramVisuals.get(unit.id);
+        const distToCam = Math.hypot(unit.lastPose.x - camLocal.x, unit.lastPose.z - camLocal.z);
+
+        if (isSelected || !vis || distToCam <= visibleRadiusMeters) {
+          updateUnitVisual(unit, !vis, true);
+        } else if (now - vis.lastUpdateMs >= 350) {
+          // Far off-screen trams stay synced lazily without wasting GPU work
+          updateUnitVisual(unit, false, false);
         }
       }
 
-      // 1. Update selected tram EVERY frame with smooth hydraulic per-section chain articulation!
-      if (selectedUnit) {
-        updateUnitVisual(selectedUnit, false, true);
-
-        if (followSelected && selectedUnit.inService) {
-          const targetX = selectedUnit.lastPose.x;
-          const targetZ = selectedUnit.lastPose.z;
-          if (
-            !Number.isFinite(this.smoothFollowX) ||
-            Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 120
-          ) {
-            this.smoothFollowX = targetX;
-            this.smoothFollowZ = targetZ;
-          } else {
-            const alpha = 1 - Math.exp(-dt * 5.5);
-            this.smoothFollowX += (targetX - this.smoothFollowX) * alpha;
-            this.smoothFollowZ += (targetZ - this.smoothFollowZ) * alpha;
-          }
-          if (
-            selectedUnit.tram.speedMps > 0.05 ||
-            Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.18
-          ) {
-            const camWgs = localToWgs84({ x: this.smoothFollowX, y: 0, z: this.smoothFollowZ });
-            this.mapEl.center = {
-              lat: camWgs.latDeg,
-              lng: camWgs.lonDeg,
-              altitude: this.sampleSurfaceAltitudeMeters(this.smoothFollowX, this.smoothFollowZ),
-            };
-          }
+      if (selectedUnit && followSelected && selectedUnit.inService) {
+        const targetX = selectedUnit.lastPose.x;
+        const targetZ = selectedUnit.lastPose.z;
+        if (
+          !Number.isFinite(this.smoothFollowX) ||
+          Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 120
+        ) {
+          this.smoothFollowX = targetX;
+          this.smoothFollowZ = targetZ;
         } else {
-          this.smoothFollowX = Number.NaN;
-          this.smoothFollowZ = Number.NaN;
+          const alpha = 1 - Math.exp(-dt * 5.5);
+          this.smoothFollowX += (targetX - this.smoothFollowX) * alpha;
+          this.smoothFollowZ += (targetZ - this.smoothFollowZ) * alpha;
         }
-      }
-
-      // 2. Stagger background trams (1 per ~55ms; nearby trams smooth, distant trams lean)
-      if (units.length > 1 && now - this.lastBgSyncMs >= 55) {
-        this.lastBgSyncMs = now;
-        const refX = selectedUnit?.lastPose.x ?? 0;
-        const refZ = selectedUnit?.lastPose.z ?? 0;
-        for (let tries = 0; tries < units.length; tries++) {
-          const idx = this.backgroundSyncCursor++ % units.length;
-          const unit = units[idx]!;
-          if (unit.id === selectedTramId) continue;
-          const vis = this.tramVisuals.get(unit.id);
-          const distToRef = Math.hypot(unit.lastPose.x - refX, unit.lastPose.z - refZ);
-          const minInterval = distToRef < 800 ? 60 : 260;
-          if (vis && now - vis.lastUpdateMs < minInterval) continue;
-          updateUnitVisual(unit, false, distToRef < 800);
-          break;
+        if (
+          selectedUnit.tram.speedMps > 0.05 ||
+          Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.18
+        ) {
+          const camWgs = localToWgs84({ x: this.smoothFollowX, y: 0, z: this.smoothFollowZ });
+          this.mapEl.center = {
+            lat: camWgs.latDeg,
+            lng: camWgs.lonDeg,
+            altitude: this.sampleSurfaceAltitudeMeters(this.smoothFollowX, this.smoothFollowZ),
+          };
         }
+      } else {
+        this.smoothFollowX = Number.NaN;
+        this.smoothFollowZ = Number.NaN;
       }
     } catch (err) {
       console.warn('[Google3D syncFleet]', err);
