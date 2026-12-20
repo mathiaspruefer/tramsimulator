@@ -87,6 +87,7 @@ export interface M1HudCallbacks {
   readonly onRotateCW: () => void;
   readonly onSelectZoom: (zoomIndex: number) => void;
   readonly onToggleLighting: () => void;
+  readonly onToggleAudio: () => void;
   readonly onToggleGoogle3d: () => void;
   readonly onResetCamera: () => void;
   readonly onFocusDistrict: (district: GeraDistrictPin) => void;
@@ -188,6 +189,7 @@ export class M1Hud {
   private readonly coordsEl: HTMLElement | null;
   private readonly toastEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
+  private readonly audioToggleBtn: HTMLButtonElement | null;
   private readonly google3dBtn: HTMLButtonElement | null;
   private readonly followTramBtn: HTMLButtonElement | null;
   private readonly telemetryEl: HTMLElement | null;
@@ -284,6 +286,7 @@ export class M1Hud {
     this.coordsEl = document.getElementById('hud-coords');
     this.toastEl = document.getElementById('hud-toast');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
+    this.audioToggleBtn = document.getElementById('btn-audio-toggle') as HTMLButtonElement | null;
     this.google3dBtn = document.getElementById('btn-google-3d') as HTMLButtonElement | null;
     this.followTramBtn = document.getElementById('btn-follow-tram') as HTMLButtonElement | null;
     this.telemetryEl = document.getElementById('hud-telemetry');
@@ -368,6 +371,7 @@ export class M1Hud {
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
     this.bindClick(this.lightingBtn, callbacks.onToggleLighting);
+    this.bindClick(this.audioToggleBtn, callbacks.onToggleAudio);
     this.bindClick(this.google3dBtn, callbacks.onToggleGoogle3d);
     this.bindClick(document.getElementById('btn-reset'), callbacks.onResetCamera);
     this.bindClick(this.followTramBtn, callbacks.onToggleFollowTram);
@@ -653,6 +657,18 @@ export class M1Hud {
     if (this.autoDayNightCheckboxEl) this.autoDayNightCheckboxEl.checked = settings.autoDayNight;
     if (this.gmapsKeyInputEl) {
       this.gmapsKeyInputEl.value = settings.googleMapsApiKeyOverride;
+    }
+    this.updateAudioEnabled(settings.audioEnabled);
+  }
+
+  public updateAudioEnabled(enabled: boolean): void {
+    if (this.audioToggleBtn) {
+      this.audioToggleBtn.classList.toggle('is-active', enabled);
+      this.audioToggleBtn.setAttribute('aria-pressed', String(enabled));
+      this.audioToggleBtn.textContent = enabled ? '🔊 Ton (U)' : '🔇 Stumm (U)';
+    }
+    if (this.audioCheckboxEl) {
+      this.audioCheckboxEl.checked = enabled;
     }
   }
 

@@ -513,6 +513,15 @@ async function bootstrapApp(): Promise<void> {
     );
   };
 
+  const toggleAudio = (): void => {
+    const next = !userSettings.audioEnabled;
+    userSettings = { ...userSettings, audioEnabled: next };
+    soundEngine.setEnabled(next);
+    hud?.updateAudioEnabled(next);
+    void saveStore.saveSettings(userSettings);
+    hud?.showToast(next ? 'Ton aktiviert (U)' : 'Ton stummgeschaltet (U)');
+  };
+
   const toggleDriverLights = (): void => {
     driverLightsOn = !driverLightsOn;
     const sel = fleet.getSelectedUnit();
@@ -665,6 +674,7 @@ async function bootstrapApp(): Promise<void> {
     onToggleLighting: () => {
       lightingController.toggle();
     },
+    onToggleAudio: toggleAudio,
     onToggleGoogle3d: toggleGoogle3d,
     onResetCamera: () => {
       followTramEnabled = false;
@@ -816,6 +826,7 @@ async function bootstrapApp(): Promise<void> {
     onChangeSettings: (partial) => {
       userSettings = { ...userSettings, ...partial };
       soundEngine.setEnabled(userSettings.audioEnabled);
+      hud?.updateAudioEnabled(userSettings.audioEnabled);
       const camSnap = cameraController.getSnapshot();
       tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
       if (
@@ -902,6 +913,9 @@ async function bootstrapApp(): Promise<void> {
     switch (event.code) {
       case 'KeyN':
         lightingController.toggle();
+        break;
+      case 'KeyU':
+        toggleAudio();
         break;
       case 'KeyP':
         toggleGoogle3d();
