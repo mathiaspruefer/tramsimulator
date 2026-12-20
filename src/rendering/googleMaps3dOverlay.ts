@@ -173,17 +173,20 @@ function loadGoogleMaps3dLibrary(apiKey: string): Promise<GoogleMaps3dLibrary> {
     }
 
     const script = document.createElement('script');
+    const cbName = '__geraGmaps3dReady';
+    (window as unknown as Record<string, unknown>)[cbName] = () => {
+      delete (window as unknown as Record<string, unknown>)[cbName];
+      void finishImport();
+    };
     script.id = 'gera-gmaps-js-api-script';
     script.async = true;
     script.defer = true;
     script.src =
       `https://maps.googleapis.com/maps/api/js` +
       `?key=${encodeURIComponent(cleanKey)}` +
-      `&v=beta&libraries=maps3d&loading=async&language=de&region=DE`;
-    script.onload = () => {
-      void finishImport();
-    };
+      `&v=beta&libraries=maps3d&loading=async&callback=${cbName}&language=de&region=DE`;
     script.onerror = () => {
+      delete (window as unknown as Record<string, unknown>)[cbName];
       maps3dLibPromise = null;
       reject(
         new Error(
@@ -220,12 +223,16 @@ export function classifyGoogleMapsJsError(rawMessages: readonly string[]): strin
   if (/ExpiredKeyMapError/i.test(joined)) {
     return 'Dieser API-Schlüssel ist abgelaufen.';
   }
-  return 'Authentifizierung fehlgeschlagen — bitte „Maps JavaScript API“, Abrechnung & Schlüssel-Beschränkungen prüfen.';
+  const snippet = joined.replace(/\s+/g, ' ').trim().slice(0, 180);
+  return snippet
+    ? `Google Maps Fehler: ${snippet}`
+    : 'Authentifizierung fehlgeschlagen — bitte „Maps JavaScript API“, Abrechnung & Schlüssel-Beschränkungen prüfen.';
 }
 
 /**
- * Validates a Google Maps API key for Maps JavaScript API 3D (`maps3d`) inside an isolated
- * temporary hidden iframe so repeated checks with different keys never pollute `window.google`.
+ * Validates a Google Maps API key for Maps JavaScript API 3D (`maps3d`) inside a real
+ * same-origin hidden iframe (`./gmaps-validate.html`) so Google sees the real `http://` origin
+ * (never `about:srcdoc`) while keeping repeated checks isolated from `window.google`.
  */
 export async function validateGoogleMaps3dApiKey(
   apiKey: string,
@@ -251,6 +258,7 @@ export async function validateGoogleMaps3dApiKey(
     iframe.setAttribute('aria-hidden', 'true');
 
     let settled = false;
+    let posted = false;
     let timeoutId = 0;
 
     const cleanup = (): void => {
@@ -267,11 +275,22 @@ export async function validateGoogleMaps3dApiKey(
     };
 
     const onMessage = (event: MessageEvent): void => {
-      if (event.source !== iframe.contentWindow) return;
+      if (event.source !== iframe.contentWindow || event.origin !== window.location.origin) return;
       const data = event.data as
-        | { id?: string; ok?: boolean; errors?: string[]; detail?: string }
+        | { type?: string; id?: string; ok?: boolean; errors?: string[]; detail?: string }
         | undefined;
-      if (!data || data.id !== requestId) return;
+      if (!data) return;
+
+      if (data.type === 'gmaps-validator-ready' && !posted) {
+        posted = true;
+        iframe.contentWindow?.postMessage(
+          { type: 'validate-gmaps-3d', id: requestId, apiKey: cleanKey },
+          window.location.origin,
+        );
+        return;
+      }
+
+      if (data.id !== requestId) return;
 
       if (data.ok) {
         finish({
@@ -295,77 +314,9 @@ export async function validateGoogleMaps3dApiKey(
         valid: false,
         message: 'Zeitüberschreitung beim Prüfen des API-Schlüssels (Netzwerk oder Blocker prüfen).',
       });
-    }, 10000);
+    }, 12000);
 
-    const scriptSrc =
-      `https://maps.googleapis.com/maps/api/js` +
-      `?key=${encodeURIComponent(cleanKey)}` +
-      `&v=beta&libraries=maps3d&loading=async&language=de&region=DE`;
-
-    iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><script>
-      (function () {
-        var id = ${JSON.stringify(requestId)};
-        var errors = [];
-        var authFailed = false;
-        var origErr = console.error;
-        console.error = function () {
-          try {
-            var parts = [];
-            for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]));
-            errors.push(parts.join(' '));
-          } catch (e) {}
-          if (origErr) origErr.apply(console, arguments);
-        };
-        window.gm_authFailure = function () {
-          authFailed = true;
-          parent.postMessage({ id: id, ok: false, errors: errors }, '*');
-        };
-        var s = document.createElement('script');
-        s.async = true;
-        s.src = ${JSON.stringify(scriptSrc)};
-        s.onerror = function () {
-          parent.postMessage({
-            id: id,
-            ok: false,
-            errors: errors,
-            detail: 'Google Maps Script konnte nicht geladen werden (Netzwerk prüfen).'
-          }, '*');
-        };
-        s.onload = function () {
-          if (!window.google || !window.google.maps || !window.google.maps.importLibrary) {
-            parent.postMessage({ id: id, ok: false, errors: errors }, '*');
-            return;
-          }
-          window.google.maps.importLibrary('maps3d').then(function (lib) {
-            if (!lib || !lib.Map3DElement) {
-              parent.postMessage({
-                id: id,
-                ok: false,
-                errors: errors,
-                detail: 'Bibliothek „maps3d“ nicht verfügbar.'
-              }, '*');
-              return;
-            }
-            setTimeout(function () {
-              if (authFailed) return;
-              var hasAuthErr = errors.some(function (m) {
-                return /ApiNotActivatedMapError|InvalidKeyMapError|BillingNotEnabledMapError|RefererNotAllowedMapError|OverQuotaMapError|ExpiredKeyMapError/i.test(m);
-              });
-              if (hasAuthErr) {
-                parent.postMessage({ id: id, ok: false, errors: errors }, '*');
-              } else {
-                parent.postMessage({ id: id, ok: true }, '*');
-              }
-            }, 900);
-          }).catch(function (err) {
-            errors.push(String(err));
-            parent.postMessage({ id: id, ok: false, errors: errors }, '*');
-          });
-        };
-        document.head.appendChild(s);
-      })();
-    <\/script></head><body></body></html>`;
-
+    iframe.src = new URL('./gmaps-validate.html', window.location.href).href;
     document.body.appendChild(iframe);
   });
 }

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Google Maps API Validator</title>
+  </head>
+  <body>
+    <script>
+      (function () {
+        var errors = [];
+        var authFailed = false;
+        var activeRequestId = null;
+
+        var origErr = console.error;
+        console.error = function () {
+          try {
+            var parts = [];
+            for (var i = 0; i < arguments.length; i++) {
+              parts.push(typeof arguments[i] === 'string' ? arguments[i] : String(arguments[i]));
+            }
+            errors.push(parts.join(' '));
+          } catch (e) {}
+          if (origErr) origErr.apply(console, arguments);
+        };
+
+        window.gm_authFailure = function () {
+          authFailed = true;
+          if (activeRequestId) {
+            window.parent.postMessage(
+              { id: activeRequestId, ok: false, authFailed: true, errors: errors },
+              window.location.origin,
+            );
+          }
+        };
+
+        window.addEventListener('message', function (event) {
+          if (event.origin !== window.location.origin) return;
+          var data = event.data;
+          if (!data || data.type !== 'validate-gmaps-3d' || !data.id || !data.apiKey) return;
+
+          activeRequestId = data.id;
+          var cbName = '__gmapsValReady';
+          window[cbName] = function () {
+            if (authFailed) return;
+            if (!window.google || !window.google.maps || !window.google.maps.importLibrary) {
+              window.parent.postMessage(
+                {
+                  id: activeRequestId,
+                  ok: false,
+                  errors: errors,
+                  detail: 'google.maps.importLibrary wurde nicht initialisiert.',
+                },
+                window.location.origin,
+              );
+              return;
+            }
+            window.google.maps
+              .importLibrary('maps3d')
+              .then(function (lib) {
+                if (!lib || !lib.Map3DElement) {
+                  window.parent.postMessage(
+                    {
+                      id: activeRequestId,
+                      ok: false,
+                      errors: errors,
+                      detail: 'Bibliothek „maps3d“ nicht verfügbar.',
+                    },
+                    window.location.origin,
+                  );
+                  return;
+                }
+                setTimeout(function () {
+                  if (authFailed) return;
+                  var hasAuthErr = errors.some(function (m) {
+                    return /ApiNotActivatedMapError|InvalidKeyMapError|BillingNotEnabledMapError|RefererNotAllowedMapError|OverQuotaMapError|ExpiredKeyMapError|MapError/i.test(
+                      m,
+                    );
+                  });
+                  if (hasAuthErr) {
+                    window.parent.postMessage(
+                      { id: activeRequestId, ok: false, errors: errors },
+                      window.location.origin,
+                    );
+                  } else {
+                    window.parent.postMessage({ id: activeRequestId, ok: true }, window.location.origin);
+                  }
+                }, 1100);
+              })
+              .catch(function (err) {
+                errors.push(String(err));
+                window.parent.postMessage(
+                  { id: activeRequestId, ok: false, errors: errors },
+                  window.location.origin,
+                );
+              });
+          };
+
+          var s = document.createElement('script');
+          s.async = true;
+          s.src =
+            'https://maps.googleapis.com/maps/api/js?key=' +
+            encodeURIComponent(data.apiKey) +
+            '&v=beta&libraries=maps3d&loading=async&callback=' +
+            cbName +
+            '&language=de&region=DE';
+          s.onerror = function () {
+            window.parent.postMessage(
+              {
+                id: activeRequestId,
+                ok: false,
+                errors: errors,
+                detail: 'Google Maps Script konnte nicht geladen werden (Netzwerk prüfen).',
+              },
+              window.location.origin,
+            );
+          };
+          document.head.appendChild(s);
+        });
+
+        window.parent.postMessage({ type: 'gmaps-validator-ready' }, window.location.origin);
+      })();
+    </script>
+  </body>
+</html>
