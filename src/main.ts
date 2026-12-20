@@ -269,15 +269,22 @@ async function bootstrapApp(): Promise<void> {
     trackGraph,
     elevationGrid,
     (status) => {
-    hud?.updateGoogle3dStatus(status);
-    cameraController.setInputActive(!firstPersonActive && !status.active);
-    if (status.active && !status.loading) {
-      hud?.showToast(status.message);
-    } else if (!status.active && status.error) {
-      console.warn('[Google3D Maps JS]', status.error);
-      hud?.showToast(status.message);
-    }
-  });
+      hud?.updateGoogle3dStatus(status);
+      cameraController.setInputActive(!firstPersonActive && !status.active);
+      if (status.active && !status.loading) {
+        hud?.showToast(status.message);
+      } else if (!status.active && status.error) {
+        console.warn('[Google3D Maps JS]', status.error);
+        hud?.showToast(status.message);
+      }
+    },
+    () => {
+      if (followTramEnabled) {
+        followTramEnabled = false;
+        cameraController.setFollowTarget(null);
+      }
+    },
+  );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
@@ -1083,104 +1090,107 @@ async function bootstrapApp(): Promise<void> {
       distanceDeltaMeters: selected.tram.speedMps * simDtSeconds,
     });
 
-    if (firstPersonActive) {
-      const leadPose = selected.articulatedPose.modulePoses[0];
-      const cabX = leadPose?.x ?? selected.lastPose.x;
-      const cabZ = leadPose?.z ?? selected.lastPose.z;
-      const cabLocalY = leadPose?.localY ?? selected.currentLocalY;
-      const cabHeading = leadPose?.headingRad ?? selected.lastPose.headingRad;
-      const cabPitch = leadPose?.pitchRad ?? selected.currentPitchRad;
+    const google3dActive = google3dOverlay.isActive();
 
-      const tripSnap = fleet.getTripSnapshot(selected);
-      firstPersonCab.update({
-        cabX,
-        cabLocalY,
-        cabZ,
-        cabHeadingRad: cabHeading,
-        cabPitchRad: cabPitch,
-        speedMps: selected.tram.speedMps,
-        leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
-        emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
-        doorsOpen: selected.tram.doorState !== 'closed',
-        doorOpenProgress: selected.doorOpenProgress,
-        activeDoorSide: selected.tram.activeDoorSide,
-        lightsOn: driverLightsOn,
-        passengerCount: selected.tram.passengerCount,
-        lineNumber: selected.lineNumber,
-        nextStopName: tripSnap.nextStopName,
-        deltaSeconds: realDtSeconds,
-      });
-
-      // Keep immediate 3x3 LOD 3 neighborhood rock-solid + stream outer horizon along tram heading
-      // (decoupled from head free-look so turning 360° inside the booth never pops tiles!)
-      tileStreamer?.updateAroundCamera(cabX, cabZ, false, cabHeading);
-      lightingController.setShadowFocus(cabX, cabZ, cabLocalY);
+    if (google3dActive) {
+      // Give <gmp-map-3d> 100% of CPU & GPU budget — skip hidden Babylon.js visual updates & WebGL rendering!
+      google3dOverlay.syncFleet(fleet.units, selected.id, followTramEnabled, realDtSeconds);
     } else {
-      if (followTramEnabled) {
-        cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+      if (firstPersonActive) {
+        const leadPose = selected.articulatedPose.modulePoses[0];
+        const cabX = leadPose?.x ?? selected.lastPose.x;
+        const cabZ = leadPose?.z ?? selected.lastPose.z;
+        const cabLocalY = leadPose?.localY ?? selected.currentLocalY;
+        const cabHeading = leadPose?.headingRad ?? selected.lastPose.headingRad;
+        const cabPitch = leadPose?.pitchRad ?? selected.currentPitchRad;
+
+        const tripSnap = fleet.getTripSnapshot(selected);
+        firstPersonCab.update({
+          cabX,
+          cabLocalY,
+          cabZ,
+          cabHeadingRad: cabHeading,
+          cabPitchRad: cabPitch,
+          speedMps: selected.tram.speedMps,
+          leverValue: modeState.manualThrottle - modeState.manualServiceBrake,
+          emergencyBrakeActive: selected.tram.emergencyBrakeActive || modeState.manualEmergencyBrake,
+          doorsOpen: selected.tram.doorState !== 'closed',
+          doorOpenProgress: selected.doorOpenProgress,
+          activeDoorSide: selected.tram.activeDoorSide,
+          lightsOn: driverLightsOn,
+          passengerCount: selected.tram.passengerCount,
+          lineNumber: selected.lineNumber,
+          nextStopName: tripSnap.nextStopName,
+          deltaSeconds: realDtSeconds,
+        });
+
+        // Keep immediate 3x3 LOD 3 neighborhood rock-solid + stream outer horizon along tram heading
+        // (decoupled from head free-look so turning 360° inside the booth never pops tiles!)
+        tileStreamer?.updateAroundCamera(cabX, cabZ, false, cabHeading);
+        lightingController.setShadowFocus(cabX, cabZ, cabLocalY);
+      } else {
+        if (followTramEnabled) {
+          cameraController.setFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
+        }
+        cameraController.update(realDtSeconds);
+        const camSnap = cameraController.getSnapshot();
+        tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ, false, null);
+        const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
+        lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
       }
-      cameraController.update(realDtSeconds);
-      const camSnap = cameraController.getSnapshot();
-      tileStreamer?.updateAroundCamera(camSnap.targetX, camSnap.targetZ, false, null);
-      const camGroundY = elevationGrid.sampleLocalY(camSnap.targetX, camSnap.targetZ);
-      lightingController.setShadowFocus(camSnap.targetX, camSnap.targetZ, camGroundY);
+
+      const camSnapInner = cameraController.getSnapshot();
+      const viewX = firstPersonActive ? selected.lastPose.x : camSnapInner.targetX;
+      const viewZ = firstPersonActive ? selected.lastPose.z : camSnapInner.targetZ;
+
+      const tramCullMeters = firstPersonActive
+        ? 920
+        : Math.max(1650, camSnapInner.zoomPreset.halfHeightMeters * 3.0);
+      for (const unit of fleet.units) {
+        const vis = tramVisuals.get(unit.id);
+        if (!vis) continue;
+        const inRange =
+          unit.inService &&
+          isWithinVisualRange(
+            unit.lastPose.x,
+            unit.lastPose.z,
+            viewX,
+            viewZ,
+            tramCullMeters,
+          );
+        vis.setVisible(inRange);
+        vis.setLeadingCabHidden(firstPersonActive && unit.id === selected.id);
+        if (inRange) {
+          vis.setArticulatedPose(
+            unit.articulatedPose,
+            unit.doorOpenProgress,
+            unit.tram.activeDoorSide,
+            unit.tram.direction,
+          );
+        }
+      }
+
+      trafficRenderer.syncCars(trafficSim.cars);
+      environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
+      passengerRenderer.syncPassengers(
+        fleet.stationPassengers.passengers,
+        viewX,
+        viewZ,
+      );
+      lightingController.update(realDtSeconds);
+      const nightBlend = lightingController.getNightBlend();
+      tileStreamer?.setNightBlend(nightBlend);
+      streetLampRig.setNightBlend(nightBlend);
+      visualPool.setNightBlend(nightBlend);
+      trafficRenderer.setNightBlend(nightBlend);
+      environmentRig.setNightBlend(nightBlend);
+      lusan3dRegion.setNightBlend(nightBlend);
+      firstPersonCab.setNightBlend(nightBlend);
+      passengerRenderer.setNightBlend(nightBlend);
+      scene.render();
     }
 
     const camSnap = cameraController.getSnapshot();
-    const viewX = firstPersonActive ? selected.lastPose.x : camSnap.targetX;
-    const viewZ = firstPersonActive ? selected.lastPose.z : camSnap.targetZ;
-
-    const tramCullMeters = firstPersonActive
-      ? 920
-      : Math.max(1650, camSnap.zoomPreset.halfHeightMeters * 3.0);
-    for (const unit of fleet.units) {
-      const vis = tramVisuals.get(unit.id);
-      if (!vis) continue;
-      const inRange =
-        unit.inService &&
-        isWithinVisualRange(
-          unit.lastPose.x,
-          unit.lastPose.z,
-          viewX,
-          viewZ,
-          tramCullMeters,
-        );
-      vis.setVisible(inRange);
-      vis.setLeadingCabHidden(firstPersonActive && unit.id === selected.id);
-      if (inRange) {
-        vis.setArticulatedPose(
-          unit.articulatedPose,
-          unit.doorOpenProgress,
-          unit.tram.activeDoorSide,
-          unit.tram.direction,
-        );
-      }
-    }
-
-    trafficRenderer.syncCars(trafficSim.cars);
-    environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
-    const google3dActive = google3dOverlay.isActive();
-    if (google3dActive) {
-      google3dOverlay.syncFleet(fleet.units, selected.id, followTramEnabled);
-    }
-    passengerRenderer.syncPassengers(
-      fleet.stationPassengers.passengers,
-      viewX,
-      viewZ,
-    );
-    lightingController.update(realDtSeconds);
-    const nightBlend = lightingController.getNightBlend();
-    tileStreamer?.setNightBlend(nightBlend);
-    streetLampRig.setNightBlend(nightBlend);
-    visualPool.setNightBlend(nightBlend);
-    trafficRenderer.setNightBlend(nightBlend);
-    environmentRig.setNightBlend(nightBlend);
-    lusan3dRegion.setNightBlend(nightBlend);
-    firstPersonCab.setNightBlend(nightBlend);
-    passengerRenderer.setNightBlend(nightBlend);
-    if (!google3dActive) {
-      scene.render();
-    }
 
     telemetryAccumulatorSeconds += realDtSeconds;
     if (telemetryAccumulatorSeconds >= 0.25) {

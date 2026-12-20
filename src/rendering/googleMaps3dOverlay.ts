@@ -99,11 +99,12 @@ interface MountedPolyline {
 
 interface MountedTramVisual3d {
   modelId: GeraTramModelId;
-  carModels: GmpModel3DElement[];
-  carModuleIndices: number[];
-  carFlips: boolean[];
+  model: GmpModel3DElement | null;
   marker: GmpMarker3DElement | null;
   visible: boolean;
+  lastX: number;
+  lastZ: number;
+  lastHeadingDeg: number;
 }
 
 const ZOOM_INDEX_TO_CAMERA: readonly { readonly range: number; readonly tilt: number }[] = [
@@ -366,6 +367,7 @@ export class GoogleMaps3dOverlay {
   private readonly trackGraph: TrackGraph;
   private readonly elevationGrid: ElevationGrid;
   private readonly onStatusChange: (status: GoogleMaps3dOverlayStatus) => void;
+  private readonly onUserPan?: () => void;
 
   private lib: GoogleMaps3dLibrary | null = null;
   private mapEl: GmpMap3DElement | null = null;
@@ -379,21 +381,35 @@ export class GoogleMaps3dOverlay {
   private statusMessage = 'Google 3D-Ansicht: AUS';
   private lastError: string | null = null;
   private highlightedLine: LineHighlightFilter = 'all';
-  private lastSyncTimeMs = 0;
-  private lastFollowTimeMs = 0;
+  private backgroundSyncCursor = 0;
+  private lastBgSyncMs = 0;
+  private smoothFollowX = Number.NaN;
+  private smoothFollowZ = Number.NaN;
   private isDisposed = false;
   private readonly authFailureHandler: () => void;
+  private readonly pointerDownHandler: () => void;
 
   public constructor(
     hostEl: HTMLElement,
     trackGraph: TrackGraph,
     elevationGrid: ElevationGrid,
     onStatusChange: (status: GoogleMaps3dOverlayStatus) => void,
+    onUserPan?: () => void,
   ) {
     this.hostEl = hostEl;
     this.trackGraph = trackGraph;
     this.elevationGrid = elevationGrid;
     this.onStatusChange = onStatusChange;
+    this.onUserPan = onUserPan;
+
+    this.pointerDownHandler = () => {
+      if (this.active) {
+        this.smoothFollowX = Number.NaN;
+        this.smoothFollowZ = Number.NaN;
+        this.onUserPan?.();
+      }
+    };
+    this.hostEl.addEventListener('pointerdown', this.pointerDownHandler, { passive: true });
 
     this.authFailureHandler = () => {
       if (!this.active && !this.loading) return;
@@ -605,78 +621,131 @@ export class GoogleMaps3dOverlay {
   }
 
   /**
-   * Synchronizes all live simulated Gera trams onto Google Maps 3D (`Model3DElement` + `Marker3DElement`),
-   * throttled to ~18 Hz to keep DOM custom-element updates silky smooth alongside the 60 FPS sim loop.
+   * Smoothly synchronizes simulated Gera trams onto Google Maps 3D without stuttering:
+   * - 1 lightweight Model3DElement + compact Marker3DElement per tram
+   * - Selected tram + camera follow interpolate smoothly every frame (no stepped teleports)
+   * - Background trams update staggered (1 per ~90ms) and skip stationary units completely.
    */
   public syncFleet(
     units: readonly FleetTramUnit[],
     selectedTramId: string,
     followSelected: boolean,
+    deltaSeconds = 1 / 60,
   ): void {
     if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
 
-    const now = performance.now();
-    if (now - this.lastSyncTimeMs < 140) return;
-    this.lastSyncTimeMs = now;
-
     const clampMode = this.lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
     const relMode = this.lib.AltitudeMode?.RELATIVE_TO_GROUND ?? 'RELATIVE_TO_GROUND';
+    const now = performance.now();
+
+    const updateUnitVisual = (unit: FleetTramUnit, force = false): void => {
+      let vis = this.tramVisuals.get(unit.id);
+      if (!vis || vis.modelId !== unit.modelId) {
+        if (vis) this.removeTramVisual(unit.id);
+        vis = this.createTramVisual(unit, clampMode, relMode);
+        this.tramVisuals.set(unit.id, vis);
+        force = true;
+      }
+
+      if (!unit.inService) {
+        if (vis.visible) {
+          vis.model?.remove();
+          vis.marker?.remove();
+          vis.visible = false;
+        }
+        return;
+      }
+
+      if (!vis.visible) {
+        if (vis.model) this.mapEl!.append(vis.model);
+        if (vis.marker) this.mapEl!.append(vis.marker);
+        vis.visible = true;
+        force = true;
+      }
+
+      const pose = unit.lastPose;
+      const movedMeters = Number.isFinite(vis.lastX)
+        ? Math.hypot(pose.x - vis.lastX, pose.z - vis.lastZ)
+        : Infinity;
+      const geoHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
+      const headingDelta = Number.isFinite(vis.lastHeadingDeg)
+        ? Math.abs(((geoHeading - vis.lastHeadingDeg + 540) % 360) - 180)
+        : Infinity;
+
+      if (!force && movedMeters < 0.22 && headingDelta < 0.8) {
+        return;
+      }
+
+      vis.lastX = pose.x;
+      vis.lastZ = pose.z;
+      vis.lastHeadingDeg = geoHeading;
+
+      const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
+      if (vis.model) {
+        vis.model.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+        vis.model.orientation = {
+          heading: geoHeading,
+          tilt: 0,
+          roll: 0,
+        };
+      }
+      if (vis.marker) {
+        vis.marker.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 5.5 };
+      }
+    };
 
     try {
+      // 1. Always update the selected tram smoothly for fluid visual motion
+      let selectedUnit: FleetTramUnit | undefined;
       for (const unit of units) {
-        let vis = this.tramVisuals.get(unit.id);
-        if (!vis || vis.modelId !== unit.modelId) {
-          if (vis) this.removeTramVisual(unit.id);
-          vis = this.createTramVisual(unit, clampMode, relMode);
-          this.tramVisuals.set(unit.id, vis);
+        if (unit.id === selectedTramId) {
+          selectedUnit = unit;
+        } else if (!this.tramVisuals.has(unit.id)) {
+          // Mount newly seen trams once immediately
+          updateUnitVisual(unit, true);
         }
+      }
 
-        if (!unit.inService) {
-          if (vis.visible) {
-            for (const m of vis.carModels) m.remove();
-            vis.marker?.remove();
-            vis.visible = false;
+      if (selectedUnit) {
+        updateUnitVisual(selectedUnit);
+
+        if (followSelected && selectedUnit.inService) {
+          const targetX = selectedUnit.lastPose.x;
+          const targetZ = selectedUnit.lastPose.z;
+          if (
+            !Number.isFinite(this.smoothFollowX) ||
+            Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 120
+          ) {
+            this.smoothFollowX = targetX;
+            this.smoothFollowZ = targetZ;
+          } else {
+            const alpha = 1 - Math.exp(-Math.min(0.1, Math.max(0.005, deltaSeconds)) * 5.5);
+            this.smoothFollowX += (targetX - this.smoothFollowX) * alpha;
+            this.smoothFollowZ += (targetZ - this.smoothFollowZ) * alpha;
           }
-          continue;
+          if (selectedUnit.tram.speedMps > 0.05 || Math.hypot(targetX - this.smoothFollowX, targetZ - this.smoothFollowZ) > 0.25) {
+            const camWgs = localToWgs84({ x: this.smoothFollowX, y: 0, z: this.smoothFollowZ });
+            this.mapEl.center = {
+              lat: camWgs.latDeg,
+              lng: camWgs.lonDeg,
+              altitude: this.sampleSurfaceAltitudeMeters(this.smoothFollowX, this.smoothFollowZ),
+            };
+          }
+        } else {
+          this.smoothFollowX = Number.NaN;
+          this.smoothFollowZ = Number.NaN;
         }
+      }
 
-        if (!vis.visible) {
-          for (const m of vis.carModels) this.mapEl.append(m);
-          if (vis.marker) this.mapEl.append(vis.marker);
-          vis.visible = true;
-        }
-
-        const modPoses = unit.articulatedPose.modulePoses;
-        for (let i = 0; i < vis.carModels.length; i++) {
-          const modIdx = vis.carModuleIndices[i]!;
-          const pose = modPoses[modIdx] ?? unit.lastPose;
-          const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
-          const geoHeading = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
-          const finalHeading = vis.carFlips[i] ? (geoHeading + 180) % 360 : geoHeading;
-
-          const el = vis.carModels[i]!;
-          el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
-          // Standard glTF 2.0 Y-up models stand upright at tilt: 0 in Google Maps 3D
-          el.orientation = {
-            heading: finalHeading,
-            tilt: 0,
-            roll: 0,
-          };
-        }
-
-        const lead = modPoses[0] ?? unit.lastPose;
-        const leadWgs = localToWgs84({ x: lead.x, y: 0, z: lead.z });
-        if (vis.marker) {
-          vis.marker.position = { lat: leadWgs.latDeg, lng: leadWgs.lonDeg, altitude: 6.0 };
-        }
-
-        if (followSelected && unit.id === selectedTramId && now - this.lastFollowTimeMs >= 220) {
-          this.lastFollowTimeMs = now;
-          this.mapEl.center = {
-            lat: leadWgs.latDeg,
-            lng: leadWgs.lonDeg,
-            altitude: this.sampleSurfaceAltitudeMeters(lead.x, lead.z),
-          };
+      // 2. Stagger background trams (1 tram per ~80ms) so Google 3D never stalls on a multi-model burst
+      if (units.length > 1 && now - this.lastBgSyncMs >= 80) {
+        this.lastBgSyncMs = now;
+        for (let tries = 0; tries < units.length; tries++) {
+          const idx = this.backgroundSyncCursor++ % units.length;
+          const unit = units[idx]!;
+          if (unit.id === selectedTramId) continue;
+          updateUnitVisual(unit);
+          break;
         }
       }
     } catch (err) {
@@ -686,6 +755,7 @@ export class GoogleMaps3dOverlay {
 
   public dispose(): void {
     this.isDisposed = true;
+    this.hostEl.removeEventListener('pointerdown', this.pointerDownHandler);
     authFailureListeners = authFailureListeners.filter((fn) => fn !== this.authFailureHandler);
     for (const id of Array.from(this.tramVisuals.keys())) {
       this.removeTramVisual(id);
@@ -722,7 +792,8 @@ export class GoogleMaps3dOverlay {
       range: preset.range,
       tilt: preset.tilt,
       heading,
-      mode: lib.MapMode?.HYBRID ?? 'HYBRID',
+      // SATELLITE mode renders pure photorealistic 3D Gera with ZERO Google POIs or business labels!
+      mode: lib.MapMode?.SATELLITE ?? 'SATELLITE',
       defaultUIHidden: true,
     });
     mapEl.style.width = '100%';
@@ -809,41 +880,33 @@ export class GoogleMaps3dOverlay {
   ): MountedTramVisual3d {
     const lib = this.lib!;
     const def = getTramModelDefinition(unit.modelId);
-    const carModels: GmpModel3DElement[] = [];
-    const carModuleIndices: number[] = [];
-    const carFlips: boolean[] = [];
-
     const initialWgs = localToWgs84({ x: unit.lastPose.x, y: 0, z: unit.lastPose.z });
 
-    if (typeof lib.Model3DElement === 'function') {
-      const ModelCtor = lib.Model3DElement;
-      def.modules.forEach((modSpec, idx) => {
-        if (!modSpec.isCarBody) return;
-        const absUrl = new URL(TRAM_MODULE_GLB_URLS[modSpec.assetKey], window.location.href).href;
-        const modelEl = new ModelCtor({
-          src: absUrl,
-          position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0 },
-          orientation: { heading: 0, tilt: 0, roll: 0 },
-          altitudeMode: clampMode,
-          scale: 1.0,
-        });
-        carModels.push(modelEl);
-        carModuleIndices.push(idx);
-        carFlips.push(modSpec.flipOrientation);
-        if (unit.inService && this.mapEl) {
-          this.mapEl.append(modelEl);
-        }
+    // Use 1 single lightweight Model3DElement per tram (lead car) to prevent multi-model CLAMP_TO_GROUND stutter
+    let model: GmpModel3DElement | null = null;
+    const leadCarSpec = def.modules.find((m) => m.isCarBody) ?? def.modules[0];
+    if (leadCarSpec && typeof lib.Model3DElement === 'function') {
+      const absUrl = new URL(TRAM_MODULE_GLB_URLS[leadCarSpec.assetKey], window.location.href).href;
+      model = new lib.Model3DElement({
+        src: absUrl,
+        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 0 },
+        orientation: { heading: 0, tilt: 0, roll: 0 },
+        altitudeMode: clampMode,
+        scale: 1.0,
       });
+      if (unit.inService && this.mapEl) {
+        this.mapEl.append(model);
+      }
     }
 
     let marker: GmpMarker3DElement | null = null;
     if (typeof lib.Marker3DElement === 'function') {
       const lineTag = unit.isPeakReinforcement ? `L${unit.lineNumber}E` : `L${unit.lineNumber}`;
       marker = new lib.Marker3DElement({
-        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 6.0 },
+        position: { lat: initialWgs.latDeg, lng: initialWgs.lonDeg, altitude: 5.5 },
         altitudeMode: relMode,
         label: `${lineTag} · ${unit.displayName}`,
-        extruded: true,
+        extruded: false,
       });
       if (unit.inService && this.mapEl) {
         this.mapEl.append(marker);
@@ -852,18 +915,19 @@ export class GoogleMaps3dOverlay {
 
     return {
       modelId: unit.modelId,
-      carModels,
-      carModuleIndices,
-      carFlips,
+      model,
       marker,
       visible: unit.inService,
+      lastX: Number.NaN,
+      lastZ: Number.NaN,
+      lastHeadingDeg: Number.NaN,
     };
   }
 
   private removeTramVisual(tramId: string): void {
     const vis = this.tramVisuals.get(tramId);
     if (!vis) return;
-    for (const m of vis.carModels) m.remove();
+    vis.model?.remove();
     vis.marker?.remove();
     this.tramVisuals.delete(tramId);
   }
