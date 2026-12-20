@@ -184,7 +184,7 @@ function loadGoogleMaps3dLibrary(apiKey: string): Promise<GoogleMaps3dLibrary> {
     script.src =
       `https://maps.googleapis.com/maps/api/js` +
       `?key=${encodeURIComponent(cleanKey)}` +
-      `&v=alpha&libraries=maps3d&loading=async&callback=${cbName}&language=de&region=DE`;
+      `&v=beta&libraries=maps3d&loading=async&callback=${cbName}&language=de&region=DE`;
     script.onerror = () => {
       delete (window as unknown as Record<string, unknown>)[cbName];
       maps3dLibPromise = null;
