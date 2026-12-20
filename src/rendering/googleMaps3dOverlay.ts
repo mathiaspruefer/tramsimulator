@@ -221,9 +221,12 @@ export function classifyGoogleMapsJsError(rawMessages: readonly string[]): strin
     return 'API-Kontingent überschritten (OverQuotaMapError).';
   }
   if (/ExpiredKeyMapError/i.test(joined)) {
-    return 'Dieser API-Schlüssel ist abgelaufen.';
+    return 'Dieser API-Schlüssel ist abgelaufen (ExpiredKeyMapError).';
   }
-  const snippet = joined.replace(/\s+/g, ' ').trim().slice(0, 180);
+  if (/ApiProjectMapError/i.test(joined)) {
+    return 'Google-Cloud-Projekt-Konfigurationsfehler (ApiProjectMapError) — Maps JavaScript API & Abrechnung prüfen.';
+  }
+  const snippet = joined.replace(/\s+/g, ' ').trim().slice(0, 240);
   return snippet
     ? `Google Maps Fehler: ${snippet}`
     : 'Authentifizierung fehlgeschlagen — bitte „Maps JavaScript API“, Abrechnung & Schlüssel-Beschränkungen prüfen.';
@@ -254,7 +257,13 @@ export async function validateGoogleMaps3dApiKey(
   return await new Promise<GoogleMapsKeyValidationResult>((resolve) => {
     const requestId = `gmaps_val_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const iframe = document.createElement('iframe');
-    iframe.style.display = 'none';
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '-9999px';
+    iframe.style.width = '128px';
+    iframe.style.height = '128px';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     iframe.setAttribute('aria-hidden', 'true');
 
     let settled = false;
