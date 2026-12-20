@@ -119,6 +119,7 @@ export class GoogleNightLightsCompositor {
   private visible = false;
   private lastCam: GoogleCameraSnapshot | null = null;
   private lastCamChangeMs = 0;
+  private lastAppDrivenMs = -1e9;
   private lastEmissiveLevel = -1;
   private disposed = false;
 
@@ -159,7 +160,12 @@ export class GoogleNightLightsCompositor {
     const now = performance.now();
     const changed = this.cameraChanged(cam);
     this.lastCam = cam;
-    if (changed && !input.cameraDrivenByApp) {
+    if (input.cameraDrivenByApp) {
+      this.lastAppDrivenMs = now;
+    }
+    // Google may report an app-applied center one frame late, so attribute changes shortly after
+    // our own camera writes (tram follow) to the app instead of hiding the window layer.
+    if (changed && now - this.lastAppDrivenMs > 120) {
       this.lastCamChangeMs = now;
     }
     if (input.userInteracting) {

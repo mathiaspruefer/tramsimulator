@@ -465,7 +465,7 @@ export class GoogleMaps3dOverlay {
   private userPointerDown = false;
   private lastUserWheelMs = 0;
   private cameraAnimUntilMs = 0;
-  private lastAppCenter: LatLngAltitudeLiteral | null = null;
+  private appCameraWrittenThisFrame = false;
   private readonly authFailureHandler: () => void;
   private readonly pointerDownHandler: () => void;
   private readonly pointerUpHandler: () => void;
@@ -553,12 +553,9 @@ export class GoogleMaps3dOverlay {
     return this.userPointerDown || now - this.lastUserWheelMs < 260 || now < this.cameraAnimUntilMs;
   }
 
-  /** True if Google's current center equals the center our own code applied last (tram follow). */
+  /** True if our own code (tram follow) moved Google's camera during the current frame. */
   public isCameraDrivenByApp(): boolean {
-    const c = this.mapEl?.center;
-    const a = this.lastAppCenter;
-    if (!c || !a) return false;
-    return Math.abs(c.lat - a.lat) < 1e-9 && Math.abs(c.lng - a.lng) < 1e-9;
+    return this.appCameraWrittenThisFrame;
   }
 
   public getStatus(): GoogleMaps3dOverlayStatus {
@@ -862,6 +859,7 @@ export class GoogleMaps3dOverlay {
     deltaSeconds = 1 / 60,
   ): void {
     if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
+    this.appCameraWrittenThisFrame = false;
 
     const clampMode = this.lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
     const now = performance.now();
@@ -990,8 +988,7 @@ export class GoogleMaps3dOverlay {
             altitude: this.sampleSurfaceAltitudeMeters(this.smoothFollowX, this.smoothFollowZ),
           };
           this.mapEl.center = appCenter;
-          const readBack = this.mapEl.center;
-          this.lastAppCenter = readBack ? { ...readBack } : appCenter;
+          this.appCameraWrittenThisFrame = true;
         }
       } else {
         this.smoothFollowX = Number.NaN;
