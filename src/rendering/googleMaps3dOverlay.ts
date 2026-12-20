@@ -126,22 +126,6 @@ interface MountedTramVisual3d {
   lastUpdateMs: number;
 }
 
-interface NightWindowChunkMeta {
-  readonly key: string;
-  readonly url: string;
-  readonly centerX: number;
-  readonly centerZ: number;
-  readonly latDeg: number;
-  readonly lonDeg: number;
-  readonly altitudeMeters: number;
-  readonly windowCount: number;
-  readonly bytes: number;
-}
-
-interface NightWindowManifest {
-  readonly chunks: readonly NightWindowChunkMeta[];
-}
-
 const ZOOM_INDEX_TO_CAMERA: readonly { readonly range: number; readonly tilt: number }[] = [
   { range: 2400, tilt: 46 }, // Zoom 1: Gesamtnetz
   { range: 1050, tilt: 52 }, // Zoom 2: Stadtgebiet
@@ -463,12 +447,6 @@ export class GoogleMaps3dOverlay {
   private readonly polylines: MountedPolyline[] = [];
   private readonly stopGlowPolygons: GmpPolygon3DElement[] = [];
   private readonly tramVisuals = new Map<string, MountedTramVisual3d>();
-  private nightWindowManifest: readonly NightWindowChunkMeta[] | null = null;
-  private nightWindowManifestLoading = false;
-  private readonly mountedNightWindowChunks = new Map<string, GmpModel3DElement>();
-  private lastNightWindowSyncMs = 0;
-  private lastNightWindowCamX = Number.NaN;
-  private lastNightWindowCamZ = Number.NaN;
 
   private active = false;
   private loading = false;
@@ -550,7 +528,6 @@ export class GoogleMaps3dOverlay {
       this.loading = false;
       this.mapReady = false;
       this.lastError = null;
-      this.unmountAllNightWindowChunks();
       this.hostEl.hidden = true;
       this.statusMessage = 'Google 3D-Ansicht: AUS';
       this.emitStatus();
@@ -637,10 +614,10 @@ export class GoogleMaps3dOverlay {
       if (t <= 0.01) {
         this.mapEl.style.filter = 'none';
       } else {
-        const brightness = (1.0 - t * 0.54).toFixed(3);
-        const contrast = (1.0 + t * 0.3).toFixed(3);
-        const saturate = (1.0 - t * 0.12).toFixed(3);
-        const hue = (-10 * t).toFixed(1);
+        const brightness = (1.0 - t * 0.56).toFixed(3);
+        const contrast = (1.0 + t * 0.24).toFixed(3);
+        const saturate = (1.0 - t * 0.24).toFixed(3);
+        const hue = (-14 * t).toFixed(1);
         this.mapEl.style.filter =
           `brightness(${brightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hue}deg)`;
       }
@@ -680,126 +657,6 @@ export class GoogleMaps3dOverlay {
         }
       }
       this.applyPolylineHighlight();
-    }
-
-    // 3. Stream glowing 3D building windows (derived from official TLBG LoD2 walls) ONLY at night
-    if (t >= 0.25) {
-      if (!this.nightWindowManifest && !this.nightWindowManifestLoading) {
-        void this.loadNightWindowManifest();
-      } else if (this.nightWindowManifest) {
-        this.syncNightWindowChunks(true);
-      }
-    } else if (t < 0.15 || force) {
-      this.unmountAllNightWindowChunks();
-    }
-  }
-
-  private async loadNightWindowManifest(): Promise<void> {
-    if (this.nightWindowManifestLoading || this.nightWindowManifest) return;
-    this.nightWindowManifestLoading = true;
-    try {
-      const url = new URL('./assets/night_windows/manifest.json', window.location.href).href;
-      const resp = await fetch(url);
-      if (!resp.ok) return;
-      const data = (await resp.json()) as NightWindowManifest;
-      if (this.isDisposed || !Array.isArray(data?.chunks)) return;
-      this.nightWindowManifest = data.chunks;
-      if (this.active && this.mapReady && this.nightBlend >= 0.25) {
-        this.syncNightWindowChunks(true);
-      }
-    } catch (err) {
-      console.warn('[Google3D night_windows manifest]', err);
-    } finally {
-      this.nightWindowManifestLoading = false;
-    }
-  }
-
-  private unmountAllNightWindowChunks(): void {
-    for (const el of this.mountedNightWindowChunks.values()) {
-      el.remove();
-    }
-    this.mountedNightWindowChunks.clear();
-    this.lastNightWindowCamX = Number.NaN;
-    this.lastNightWindowCamZ = Number.NaN;
-  }
-
-  private syncNightWindowChunks(force = false): void {
-    if (
-      !this.active ||
-      !this.mapReady ||
-      !this.mapEl ||
-      !this.lib ||
-      this.isDisposed ||
-      this.nightBlend < 0.25 ||
-      !this.nightWindowManifest ||
-      typeof this.lib.Model3DElement !== 'function'
-    ) {
-      return;
-    }
-
-    const center = this.mapEl.center;
-    if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) return;
-
-    const camLocal = wgs84ToLocal({ latDeg: center.lat, lonDeg: center.lng });
-    const now = performance.now();
-    const moved = Number.isFinite(this.lastNightWindowCamX)
-      ? Math.hypot(camLocal.x - this.lastNightWindowCamX, camLocal.z - this.lastNightWindowCamZ)
-      : Infinity;
-
-    if (!force && now - this.lastNightWindowSyncMs < 650 && moved < 220) {
-      return;
-    }
-    this.lastNightWindowSyncMs = now;
-    this.lastNightWindowCamX = camLocal.x;
-    this.lastNightWindowCamZ = camLocal.z;
-
-    const range = this.mapEl.range || 600;
-    const loadRadius = Math.max(1900, range * 2.0);
-    const keepRadius = Math.max(2600, range * 2.6);
-
-    const ranked = this.nightWindowManifest
-      .map((chunk) => ({
-        chunk,
-        dist: Math.hypot(chunk.centerX - camLocal.x, chunk.centerZ - camLocal.z),
-      }))
-      .sort((a, b) => a.dist - b.dist);
-
-    const desiredKeys = new Set<string>();
-    const toMount: NightWindowChunkMeta[] = [];
-    for (const item of ranked) {
-      if (item.dist > loadRadius || desiredKeys.size >= 9) break;
-      desiredKeys.add(item.chunk.key);
-      if (!this.mountedNightWindowChunks.has(item.chunk.key)) {
-        toMount.push(item.chunk);
-      }
-    }
-
-    // Unmount far chunks outside keepRadius so memory stays lean when panning across Gera
-    const chunkDistByKey = new Map(ranked.map((r) => [r.chunk.key, r.dist]));
-    for (const [key, el] of Array.from(this.mountedNightWindowChunks.entries())) {
-      const dist = chunkDistByKey.get(key) ?? Infinity;
-      if (!desiredKeys.has(key) && dist > keepRadius) {
-        el.remove();
-        this.mountedNightWindowChunks.delete(key);
-      }
-    }
-
-    const ModelCtor = this.lib.Model3DElement;
-    const absMode = this.lib.AltitudeMode?.ABSOLUTE ?? 'ABSOLUTE';
-    for (const chunk of toMount) {
-      const el = new ModelCtor({
-        src: new URL(chunk.url, window.location.href).href,
-        position: {
-          lat: chunk.latDeg,
-          lng: chunk.lonDeg,
-          altitude: chunk.altitudeMeters,
-        },
-        orientation: { heading: 0, tilt: 0, roll: 0 },
-        altitudeMode: absMode,
-        scale: 1.0,
-      });
-      this.mapEl.append(el);
-      this.mountedNightWindowChunks.set(chunk.key, el);
     }
   }
 
@@ -1078,10 +935,6 @@ export class GoogleMaps3dOverlay {
         this.smoothFollowX = Number.NaN;
         this.smoothFollowZ = Number.NaN;
       }
-
-      if (this.nightBlend >= 0.25) {
-        this.syncNightWindowChunks(false);
-      }
     } catch (err) {
       console.warn('[Google3D syncFleet]', err);
     }
@@ -1102,7 +955,6 @@ export class GoogleMaps3dOverlay {
       g.remove();
     }
     this.stopGlowPolygons.length = 0;
-    this.unmountAllNightWindowChunks();
     this.nightSkyEl?.remove();
     this.nightSkyEl = null;
     this.mapEl?.remove();
