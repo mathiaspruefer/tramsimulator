@@ -6,7 +6,6 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
@@ -191,14 +190,15 @@ function makeConeGradientTexture(name: string, scene: Scene): DynamicTexture {
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
   ctx.clearRect(0, 0, 8, 128);
   const grad = ctx.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(255, 232, 170, 0.52)');
-  grad.addColorStop(0.22, 'rgba(255, 216, 146, 0.26)');
-  grad.addColorStop(0.55, 'rgba(255, 204, 126, 0.08)');
-  grad.addColorStop(0.85, 'rgba(255, 198, 118, 0.015)');
+  grad.addColorStop(0, 'rgba(255, 232, 170, 0.48)');
+  grad.addColorStop(0.2, 'rgba(255, 216, 146, 0.24)');
+  grad.addColorStop(0.5, 'rgba(255, 204, 126, 0.08)');
+  grad.addColorStop(0.82, 'rgba(255, 198, 118, 0.015)');
   grad.addColorStop(1, 'rgba(255, 196, 112, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 8, 128);
-  tex.update(false);
+  // invertY = true maps canvas top (y=0, bright) to v=1 (luminaire) and bottom (y=128, 0 alpha) to v=0 (ground)!
+  tex.update(true);
   return tex;
 }
 
@@ -228,7 +228,7 @@ function makeHeadlightBeamTexture(scene: Scene): DynamicTexture {
       ctx.fill();
     }
   }
-  tex.update(false);
+  tex.update(true);
   return tex;
 }
 
@@ -256,25 +256,7 @@ function makeTailGlowTexture(scene: Scene): DynamicTexture {
       ctx.fill();
     }
   }
-  tex.update(false);
-  return tex;
-}
-
-function makeWindowStripTexture(scene: Scene): DynamicTexture {
-  const tex = new DynamicTexture('gnf_tram_window_strip_tex', { width: 256, height: 32 }, scene, false);
-  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-  ctx.fillStyle = '#050403';
-  ctx.fillRect(0, 0, 256, 32);
-  const panes = 6;
-  const paneW = 256 / panes;
-  for (let i = 0; i < panes; i++) {
-    const g = ctx.createLinearGradient(0, 3, 0, 29);
-    g.addColorStop(0, '#fff2cf');
-    g.addColorStop(1, '#ffc772');
-    ctx.fillStyle = g;
-    ctx.fillRect(i * paneW + 4, 3, paneW - 8, 26);
-  }
-  tex.update(false);
+  tex.update(true);
   return tex;
 }
 
@@ -333,8 +315,6 @@ export class GoogleNightFixtures {
   private lampPoolMat: StandardMaterial | null = null;
   public readonly lampCount: number;
 
-  private readonly windowTex: DynamicTexture;
-  private readonly windowMat: StandardMaterial;
   private readonly frontLensMat: StandardMaterial;
   private readonly rearLensMat: StandardMaterial;
   private readonly beamMat: StandardMaterial;
@@ -353,16 +333,6 @@ export class GoogleNightFixtures {
     if (placements.length > 0) this.buildLamps(placements);
 
     // ---- Tram illumination materials ----------------------------------------------------
-    this.windowTex = makeWindowStripTexture(scene);
-    this.sharedTextures.push(this.windowTex);
-    this.windowMat = new StandardMaterial('gnf_tram_window_mat', scene);
-    this.windowMat.disableLighting = true;
-    this.windowMat.diffuseColor = Color3.Black();
-    this.windowMat.specularColor = Color3.Black();
-    this.windowMat.emissiveColor = Color3.Black();
-    this.windowMat.emissiveTexture = this.windowTex;
-    this.windowMat.backFaceCulling = false;
-
     this.frontLensMat = flatEmissiveMat('gnf_front_lens', scene, Color3.Black());
     this.rearLensMat = flatEmissiveMat('gnf_rear_lens', scene, Color3.Black());
 
@@ -404,11 +374,11 @@ export class GoogleNightFixtures {
     const headMesh = CreateBox('gnf_lamp_heads', { width: 0.34, height: 0.18, depth: 0.62 }, scene);
     headMesh.material = headMat;
     // Narrow at the luminaire, widening softly toward the ground (two nested cones = smooth feathered edge)
-    const coneInner = createConeMesh('gnf_lamp_cone_inner', scene, CONE_H, 0.14, 3.9, 24);
+    const coneInner = createConeMesh('gnf_lamp_cone_inner', scene, CONE_H, 0.14, 4.2, 24);
     coneInner.material = this.lampConeInnerMat;
-    const coneOuter = createConeMesh('gnf_lamp_cone_outer', scene, CONE_H, 0.24, 6.6, 24);
+    const coneOuter = createConeMesh('gnf_lamp_cone_outer', scene, CONE_H, 0.24, 7.0, 24);
     coneOuter.material = this.lampConeOuterMat;
-    const poolMesh = CreateGround('gnf_lamp_pools', { width: 16.5, height: 16.5, subdivisions: 1 }, scene);
+    const poolMesh = CreateGround('gnf_lamp_pools', { width: 17.5, height: 17.5, subdivisions: 1 }, scene);
     poolMesh.material = this.lampPoolMat;
 
     const meshes = [poleMesh, armMesh, headMesh, coneInner, coneOuter, poolMesh];
@@ -464,11 +434,10 @@ export class GoogleNightFixtures {
 
     this.lampPoleMat?.emissiveColor.set(0.17 * l, 0.155 * l, 0.125 * l);
     this.lampHeadMat?.emissiveColor.set(1.0 * l, 0.88 * l, 0.58 * l);
-    if (this.lampConeInnerMat) this.lampConeInnerMat.alpha = 0.24 * l;
-    if (this.lampConeOuterMat) this.lampConeOuterMat.alpha = 0.11 * l;
-    if (this.lampPoolMat) this.lampPoolMat.alpha = 0.34 * l;
+    if (this.lampConeInnerMat) this.lampConeInnerMat.alpha = 0.22 * l;
+    if (this.lampConeOuterMat) this.lampConeOuterMat.alpha = 0.1 * l;
+    if (this.lampPoolMat) this.lampPoolMat.alpha = 0.28 * l;
 
-    this.windowTex.level = 1.05 * l;
     this.frontLensMat.emissiveColor.set(1.0 * l, 0.96 * l, 0.8 * l);
     this.rearLensMat.emissiveColor.set(1.0 * l, 0.12 * l, 0.08 * l);
     this.beamMat.alpha = 0.34 * l;
@@ -546,21 +515,8 @@ export class GoogleNightFixtures {
       const tailMeshes: Mesh[] = [];
 
       const metrics = MODULE_LIGHT_METRICS[spec.assetKey];
-      if (spec.isCarBody && metrics) {
-        for (const side of [-1, 1]) {
-          const strip = CreatePlane(
-            `gnf_tram_${unit.id}_m${idx}_win${side}`,
-            { width: metrics.winLength, height: metrics.winHeight },
-            scene,
-          );
-          strip.position.set(side * metrics.halfWidth, metrics.winCenterY, metrics.winCenterZ);
-          strip.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-          strip.material = this.windowMat;
-          strip.isPickable = false;
-          strip.parent = node;
-        }
-      }
-
+      // Note: Do NOT draw unoccluded flat billboard window planes over Google's real 3D tram body —
+      // the real Z-up night GLBs (*_zup_night.glb) already have exact window & door geometry.
       if (endKind && metrics?.frontZ !== undefined) {
         const frontZ = metrics.frontZ;
         const hlX = metrics.hlX ?? 0.74;
@@ -616,7 +572,6 @@ export class GoogleNightFixtures {
       this.lampConeInnerMat,
       this.lampConeOuterMat,
       this.lampPoolMat,
-      this.windowMat,
       this.frontLensMat,
       this.rearLensMat,
       this.beamMat,
