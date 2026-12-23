@@ -548,16 +548,20 @@ export class GoogleMaps3dOverlay {
   }
 
   /**
-   * Smoothed pose (local meters + true-north compass heading) of one tram module exactly as
-   * currently shown by its Google `Model3DElement`, so overlay lights track the model 1:1.
+   * Pose (local meters + true-north compass heading) of one tram module matching the exact last
+   * transform written to its Google `Model3DElement`, so overlay lights stay locked 1:1.
    */
   public getModuleSmoothPose(
     tramId: string,
     moduleIndex: number,
   ): { x: number; z: number; headingGeoDeg: number } | null {
     const mod = this.tramVisuals.get(tramId)?.modules[moduleIndex];
-    if (!mod || !Number.isFinite(mod.smoothX)) return null;
-    return { x: mod.smoothX, z: mod.smoothZ, headingGeoDeg: mod.smoothHeadingDeg };
+    if (!mod || !Number.isFinite(mod.lastAppliedX)) return null;
+    return {
+      x: mod.lastAppliedX,
+      z: mod.lastAppliedZ,
+      headingGeoDeg: mod.lastAppliedHeadingDeg,
+    };
   }
 
   /** True while the user drags/wheels the map or a Google camera fly animation is running. */

@@ -43,7 +43,101 @@ interface TramNightRig {
   lastDirection: string;
 }
 
-const RAIL_HEAD_HEIGHT_METERS = 0.3;
+/** Ground-level offset (0 m) because Google 3D clamps tram models directly to the ground. */
+const TRAM_GROUND_Y_OFFSET_METERS = 0;
+
+interface ModuleLightMetrics {
+  readonly halfWidth: number;
+  readonly winCenterZ: number;
+  readonly winLength: number;
+  readonly winCenterY: number;
+  readonly winHeight: number;
+  readonly frontZ?: number;
+  readonly hlX?: number;
+  readonly hlY?: number;
+  readonly tlX?: number;
+  readonly tlY?: number;
+}
+
+/** Exact per-module bounds extracted directly from `public/assets/trams/*_zup.glb` materials. */
+const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
+  tina_end: {
+    halfWidth: 1.32,
+    winCenterZ: 0.62,
+    winLength: 7.45,
+    winCenterY: 2.02,
+    winHeight: 1.48,
+    frontZ: 4.64,
+    hlX: 0.78,
+    hlY: 0.86,
+    tlX: 0.88,
+    tlY: 1.08,
+  },
+  tina_mid: {
+    halfWidth: 1.32,
+    winCenterZ: 0,
+    winLength: 6.75,
+    winCenterY: 2.0,
+    winHeight: 1.45,
+  },
+  tina_panto: {
+    halfWidth: 1.32,
+    winCenterZ: 0,
+    winLength: 6.75,
+    winCenterY: 2.0,
+    winHeight: 1.45,
+  },
+  ngt8g_end: {
+    halfWidth: 1.32,
+    winCenterZ: 0.57,
+    winLength: 7.6,
+    winCenterY: 2.02,
+    winHeight: 1.48,
+    frontZ: 4.82,
+    hlX: 0.72,
+    hlY: 0.86,
+    tlX: 0.84,
+    tlY: 1.08,
+  },
+  ngt8g_center: {
+    halfWidth: 1.32,
+    winCenterZ: 0,
+    winLength: 6.65,
+    winCenterY: 1.96,
+    winHeight: 1.4,
+  },
+  tatra_end: {
+    halfWidth: 1.22,
+    winCenterZ: 0.44,
+    winLength: 7.45,
+    winCenterY: 2.01,
+    winHeight: 1.46,
+    frontZ: 4.34,
+    hlX: 0.64,
+    hlY: 0.96,
+    tlX: 0.8,
+    tlY: 1.16,
+  },
+  tatra_rear: {
+    halfWidth: 1.22,
+    winCenterZ: 0.44,
+    winLength: 7.45,
+    winCenterY: 2.01,
+    winHeight: 1.46,
+    frontZ: 4.34,
+    hlX: 0.64,
+    hlY: 0.96,
+    tlX: 0.8,
+    tlY: 1.16,
+  },
+  tatra_lowmid: {
+    halfWidth: 1.22,
+    winCenterZ: 0,
+    winLength: 5.8,
+    winCenterY: 1.97,
+    winHeight: 1.36,
+  },
+};
 
 function flatEmissiveMat(name: string, scene: Scene, color: Color3): StandardMaterial {
   const m = new StandardMaterial(name, scene);
@@ -90,16 +184,18 @@ function makeRadialGlowTexture(name: string, scene: Scene): DynamicTexture {
   return tex;
 }
 
-/** Vertical alpha ramp: strongest at the lamp (canvas top = v 1), fading toward the ground. */
+/** Vertical alpha ramp: soft glow at the luminaire (canvas top = v 1), fading cleanly out to 0 before the ground. */
 function makeConeGradientTexture(name: string, scene: Scene): DynamicTexture {
   const tex = new DynamicTexture(name, { width: 8, height: 128 }, scene, false);
   tex.hasAlpha = true;
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
   ctx.clearRect(0, 0, 8, 128);
   const grad = ctx.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(255, 232, 170, 0.62)');
-  grad.addColorStop(0.35, 'rgba(255, 214, 140, 0.3)');
-  grad.addColorStop(1, 'rgba(255, 200, 120, 0.07)');
+  grad.addColorStop(0, 'rgba(255, 232, 170, 0.52)');
+  grad.addColorStop(0.22, 'rgba(255, 216, 146, 0.26)');
+  grad.addColorStop(0.55, 'rgba(255, 204, 126, 0.08)');
+  grad.addColorStop(0.85, 'rgba(255, 198, 118, 0.015)');
+  grad.addColorStop(1, 'rgba(255, 196, 112, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 8, 128);
   tex.update(false);
@@ -307,12 +403,12 @@ export class GoogleNightFixtures {
     armMesh.material = poleMat;
     const headMesh = CreateBox('gnf_lamp_heads', { width: 0.34, height: 0.18, depth: 0.62 }, scene);
     headMesh.material = headMat;
-    // Narrow at the luminaire, widening toward the ground (two nested cones = soft edge)
-    const coneInner = createConeMesh('gnf_lamp_cone_inner', scene, CONE_H, 0.12, 2.9, 20);
+    // Narrow at the luminaire, widening softly toward the ground (two nested cones = smooth feathered edge)
+    const coneInner = createConeMesh('gnf_lamp_cone_inner', scene, CONE_H, 0.14, 3.9, 24);
     coneInner.material = this.lampConeInnerMat;
-    const coneOuter = createConeMesh('gnf_lamp_cone_outer', scene, CONE_H, 0.2, 4.9, 20);
+    const coneOuter = createConeMesh('gnf_lamp_cone_outer', scene, CONE_H, 0.24, 6.6, 24);
     coneOuter.material = this.lampConeOuterMat;
-    const poolMesh = CreateGround('gnf_lamp_pools', { width: 13, height: 13, subdivisions: 1 }, scene);
+    const poolMesh = CreateGround('gnf_lamp_pools', { width: 16.5, height: 16.5, subdivisions: 1 }, scene);
     poolMesh.material = this.lampPoolMat;
 
     const meshes = [poleMesh, armMesh, headMesh, coneInner, coneOuter, poolMesh];
@@ -368,9 +464,9 @@ export class GoogleNightFixtures {
 
     this.lampPoleMat?.emissiveColor.set(0.17 * l, 0.155 * l, 0.125 * l);
     this.lampHeadMat?.emissiveColor.set(1.0 * l, 0.88 * l, 0.58 * l);
-    if (this.lampConeInnerMat) this.lampConeInnerMat.alpha = 0.42 * l;
-    if (this.lampConeOuterMat) this.lampConeOuterMat.alpha = 0.2 * l;
-    if (this.lampPoolMat) this.lampPoolMat.alpha = 0.5 * l;
+    if (this.lampConeInnerMat) this.lampConeInnerMat.alpha = 0.24 * l;
+    if (this.lampConeOuterMat) this.lampConeOuterMat.alpha = 0.11 * l;
+    if (this.lampPoolMat) this.lampPoolMat.alpha = 0.34 * l;
 
     this.windowTex.level = 1.05 * l;
     this.frontLensMat.emissiveColor.set(1.0 * l, 0.96 * l, 0.8 * l);
@@ -429,7 +525,7 @@ export class GoogleNightFixtures {
           : sim.headingRad;
         const localY = section?.localY ?? unit.currentLocalY;
         const pitch = section?.pitchRad ?? unit.currentPitchRad;
-        mod.node.position.set(x, localY + RAIL_HEAD_HEIGHT_METERS, z);
+        mod.node.position.set(x, localY + TRAM_GROUND_Y_OFFSET_METERS, z);
         mod.node.rotation.set(-pitch, yaw, 0);
       });
     }
@@ -449,15 +545,15 @@ export class GoogleNightFixtures {
       const headMeshes: Mesh[] = [];
       const tailMeshes: Mesh[] = [];
 
-      if (spec.isCarBody && spec.shadowLengthMeters) {
-        const len = spec.shadowLengthMeters * 0.84;
+      const metrics = MODULE_LIGHT_METRICS[spec.assetKey];
+      if (spec.isCarBody && metrics) {
         for (const side of [-1, 1]) {
           const strip = CreatePlane(
             `gnf_tram_${unit.id}_m${idx}_win${side}`,
-            { width: len, height: 0.95 },
+            { width: metrics.winLength, height: metrics.winHeight },
             scene,
           );
-          strip.position.set(side * 1.33, 1.55, 0.15);
+          strip.position.set(side * metrics.halfWidth, metrics.winCenterY, metrics.winCenterZ);
           strip.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
           strip.material = this.windowMat;
           strip.isPickable = false;
@@ -465,33 +561,37 @@ export class GoogleNightFixtures {
         }
       }
 
-      if (endKind) {
-        const halfLen = (spec.shadowLengthMeters ?? 8.8) * 0.5 + 0.12;
+      if (endKind && metrics?.frontZ !== undefined) {
+        const frontZ = metrics.frontZ;
+        const hlX = metrics.hlX ?? 0.74;
+        const hlY = metrics.hlY ?? 0.88;
+        const tlX = metrics.tlX ?? 0.84;
+        const tlY = metrics.tlY ?? 1.08;
         // Local +Z of an end module always points outward (trailing cab is flipped via its heading).
         const beam = CreateGround(`gnf_tram_${unit.id}_m${idx}_beam`, { width: 4.6, height: 17.5, subdivisions: 1 }, scene);
-        beam.position.set(0, 0.24, halfLen + 8.6);
+        beam.position.set(0, 0.22, frontZ + 8.7);
         beam.material = this.beamMat;
         beam.isPickable = false;
         beam.parent = node;
         headMeshes.push(beam);
 
         const tail = CreateGround(`gnf_tram_${unit.id}_m${idx}_tail`, { width: 4.4, height: 7.4, subdivisions: 1 }, scene);
-        tail.position.set(0, 0.24, halfLen + 3.4);
+        tail.position.set(0, 0.22, frontZ + 3.6);
         tail.material = this.tailMat;
         tail.isPickable = false;
         tail.parent = node;
         tailMeshes.push(tail);
 
-        for (const lx of [-0.74, 0.74]) {
-          const hl = CreateBox(`gnf_tram_${unit.id}_m${idx}_hl${lx}`, { width: 0.4, height: 0.24, depth: 0.2 }, scene);
-          hl.position.set(lx, 0.94, halfLen + 0.05);
+        for (const sx of [-1, 1]) {
+          const hl = CreateBox(`gnf_tram_${unit.id}_m${idx}_hl${sx}`, { width: 0.34, height: 0.2, depth: 0.14 }, scene);
+          hl.position.set(sx * hlX, hlY, frontZ + 0.04);
           hl.material = this.frontLensMat;
           hl.isPickable = false;
           hl.parent = node;
           headMeshes.push(hl);
 
-          const tl = CreateBox(`gnf_tram_${unit.id}_m${idx}_tl${lx}`, { width: 0.4, height: 0.24, depth: 0.2 }, scene);
-          tl.position.set(lx, 0.94, halfLen + 0.05);
+          const tl = CreateBox(`gnf_tram_${unit.id}_m${idx}_tl${sx}`, { width: 0.3, height: 0.16, depth: 0.14 }, scene);
+          tl.position.set(sx * tlX, tlY, frontZ + 0.03);
           tl.material = this.rearLensMat;
           tl.isPickable = false;
           tl.parent = node;
