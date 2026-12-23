@@ -259,6 +259,8 @@ export class M1Hud {
   private readonly groundModeSelectEl: HTMLSelectElement | null;
   private readonly audioCheckboxEl: HTMLInputElement | null;
   private readonly autoDayNightCheckboxEl: HTMLInputElement | null;
+  private readonly nightIntensityRangeEl: HTMLInputElement | null;
+  private readonly nightIntensityLabelEl: HTMLElement | null;
   private readonly gmapsKeyInputEl: HTMLInputElement | null;
   private readonly gmapsValidateBtn: HTMLButtonElement | null;
   private readonly gmapsStatusEl: HTMLElement | null;
@@ -364,6 +366,8 @@ export class M1Hud {
     this.groundModeSelectEl = document.getElementById('sel-ground-mode') as HTMLSelectElement | null;
     this.audioCheckboxEl = document.getElementById('chk-audio-enabled') as HTMLInputElement | null;
     this.autoDayNightCheckboxEl = document.getElementById('chk-auto-daynight') as HTMLInputElement | null;
+    this.nightIntensityRangeEl = document.getElementById('rng-night-intensity') as HTMLInputElement | null;
+    this.nightIntensityLabelEl = document.getElementById('lbl-night-intensity');
     this.gmapsKeyInputEl = document.getElementById('inp-gmaps-key') as HTMLInputElement | null;
     this.gmapsValidateBtn = document.getElementById('btn-validate-gmaps-key') as HTMLButtonElement | null;
     this.gmapsStatusEl = document.getElementById('gmaps-status-text');
@@ -514,6 +518,15 @@ export class M1Hud {
       this.autoDayNightCheckboxEl.addEventListener('change', h);
       this.cleanupFns.push(() => this.autoDayNightCheckboxEl?.removeEventListener('change', h));
     }
+    if (this.nightIntensityRangeEl) {
+      const h = (): void => {
+        const pct = Math.max(15, Math.min(180, Number(this.nightIntensityRangeEl!.value) || 100));
+        if (this.nightIntensityLabelEl) this.nightIntensityLabelEl.textContent = `${Math.round(pct)} %`;
+        callbacks.onChangeSettings({ nightLightIntensity: pct / 100 });
+      };
+      this.nightIntensityRangeEl.addEventListener('input', h);
+      this.cleanupFns.push(() => this.nightIntensityRangeEl?.removeEventListener('input', h));
+    }
     if (this.groundModeSelectEl) {
       const h = (): void => {
         callbacks.onChangeSettings({
@@ -655,6 +668,11 @@ export class M1Hud {
     if (this.groundModeSelectEl) this.groundModeSelectEl.value = settings.groundImageryMode;
     if (this.audioCheckboxEl) this.audioCheckboxEl.checked = settings.audioEnabled;
     if (this.autoDayNightCheckboxEl) this.autoDayNightCheckboxEl.checked = settings.autoDayNight;
+    if (this.nightIntensityRangeEl) {
+      const pct = Math.round(Math.max(0.15, Math.min(1.8, settings.nightLightIntensity)) * 100);
+      this.nightIntensityRangeEl.value = String(pct);
+      if (this.nightIntensityLabelEl) this.nightIntensityLabelEl.textContent = `${pct} %`;
+    }
     if (this.gmapsKeyInputEl) {
       this.gmapsKeyInputEl.value = settings.googleMapsApiKeyOverride;
     }

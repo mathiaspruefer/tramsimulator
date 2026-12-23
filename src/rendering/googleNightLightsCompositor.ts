@@ -53,6 +53,8 @@ export interface GoogleNightLightsFrameInput {
   readonly units?: readonly FleetTramUnit[];
   /** Smoothed per-module pose as shown by the Google tram models. */
   readonly getModulePose?: ModulePoseProvider;
+  /** User-configurable night-light intensity multiplier (0.15 .. 1.8, default 1.0). */
+  readonly intensityMultiplier?: number;
 }
 
 interface LoadedNightTile {
@@ -192,7 +194,7 @@ export class GoogleNightLightsCompositor {
     this.setVisible(stable);
     if (!stable) return false;
 
-    this.applyEmissiveLevel(input.nightBlend);
+    this.applyEmissiveLevel(input.nightBlend, input.intensityMultiplier ?? 1.0);
     this.fixtures?.setLevel(Math.max(0, Math.min(1, (input.nightBlend - 0.2) / 0.8)));
     if (this.fixtures && input.units && input.getModulePose) {
       this.fixtures.syncTrams(
@@ -333,8 +335,10 @@ export class GoogleNightLightsCompositor {
     mesh.freezeWorldMatrix();
   }
 
-  private applyEmissiveLevel(nightBlend: number): void {
-    const level = Math.max(0, Math.min(1, (nightBlend - 0.2) / 0.8)) * 1.15;
+  private applyEmissiveLevel(nightBlend: number, intensityMultiplier: number): void {
+    const mult = Math.max(0.15, Math.min(1.8, intensityMultiplier));
+    // Calibrated default (0.62 * 1.0) so building windows match the tram's warm interior window glow!
+    const level = Math.max(0, Math.min(1, (nightBlend - 0.2) / 0.8)) * 0.62 * mult;
     if (Math.abs(level - this.lastEmissiveLevel) < 0.005 || !this.textures) return;
     this.lastEmissiveLevel = level;
     for (const set of Object.values(this.textures.walls)) {

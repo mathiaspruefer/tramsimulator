@@ -74,6 +74,12 @@ body,
   transition: opacity 120ms linear;
 }
 
+.setting-row input[type='range'] {
+  width: 190px;
+  accent-color: var(--brass);
+  cursor: pointer;
+}
+
 .gmaps-key-row {
   display: flex;
   align-items: center;

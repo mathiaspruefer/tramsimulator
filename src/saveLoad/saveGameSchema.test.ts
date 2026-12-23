@@ -58,6 +58,9 @@ describe('saveGameSchema (IndexedDB Local Save & Settings Validation)', () => {
       preferWebGpu: false,
       googleMapsOverlayEnabled: false,
       googleMapsApiKeyOverride: '',
+      nightLightIntensity: 1,
     });
+    expect(validateUserSettings({ nightLightIntensity: 5 }).nightLightIntensity).toBe(1.8);
+    expect(validateUserSettings({ nightLightIntensity: 0.01 }).nightLightIntensity).toBe(0.15);
   });
 });

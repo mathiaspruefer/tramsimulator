@@ -56,15 +56,15 @@ def boost_night_materials():
             if base_inp:
                 for lnk in list(base_inp.links):
                     mat.node_tree.links.remove(lnk)
-                base_inp.default_value = (1.0, 0.84, 0.48, 1.0)
+                base_inp.default_value = (1.0, 0.86, 0.50, 1.0)
             em_col = bsdf.inputs.get("Emission Color")
             em_str = bsdf.inputs.get("Emission Strength")
             if em_col:
                 for lnk in list(em_col.links):
                     mat.node_tree.links.remove(lnk)
-                em_col.default_value = (1.0, 0.78, 0.36, 1.0)
+                em_col.default_value = (1.0, 0.80, 0.38, 1.0)
             if em_str:
-                em_str.default_value = 2.8
+                em_str.default_value = 5.2
         elif "tram_headlights_night" in mname:
             em_col = bsdf.inputs.get("Emission Color")
             em_str = bsdf.inputs.get("Emission Strength")

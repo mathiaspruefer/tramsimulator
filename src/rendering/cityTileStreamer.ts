@@ -734,8 +734,14 @@ export class CityTileStreamer {
     this.streetlampPoolMesh.isVisible = isNight && this.streetlampPoolMesh.thinInstanceCount > 0;
   }
 
+  private nightLightIntensity = 1.0;
+
+  public setNightLightIntensity(multiplier: number): void {
+    this.nightLightIntensity = Math.max(0.15, Math.min(1.8, multiplier));
+  }
+
   public setNightBlend(nightBlend: number): void {
-    const level = Math.max(0, Math.min(1, nightBlend)) * 0.82;
+    const level = Math.max(0, Math.min(1, nightBlend)) * 0.62 * this.nightLightIntensity;
     for (const pair of Object.values(this.archTextures.walls)) {
       if (pair.nightEmissive) {
         pair.nightEmissive.level = level;

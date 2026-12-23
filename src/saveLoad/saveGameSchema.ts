@@ -17,6 +17,8 @@ export interface UserSettingsV1 {
   readonly preferWebGpu: boolean;
   readonly googleMapsOverlayEnabled: boolean;
   readonly googleMapsApiKeyOverride: string;
+  /** Multiplier for night building & tram interior window illumination (0.15 .. 1.8, default 1.0). */
+  readonly nightLightIntensity: number;
 }
 
 export interface SavedTramStateV1 {
@@ -59,6 +61,7 @@ export const DEFAULT_USER_SETTINGS: UserSettingsV1 = {
   preferWebGpu: false,
   googleMapsOverlayEnabled: false,
   googleMapsApiKeyOverride: '',
+  nightLightIntensity: 1.0,
 };
 
 export function validateUserSettings(raw: unknown): UserSettingsV1 {
@@ -81,6 +84,10 @@ export function validateUserSettings(raw: unknown): UserSettingsV1 {
       typeof obj.googleMapsOverlayEnabled === 'boolean' ? obj.googleMapsOverlayEnabled : false,
     googleMapsApiKeyOverride:
       typeof obj.googleMapsApiKeyOverride === 'string' ? obj.googleMapsApiKeyOverride : '',
+    nightLightIntensity:
+      typeof obj.nightLightIntensity === 'number' && Number.isFinite(obj.nightLightIntensity)
+        ? Math.max(0.15, Math.min(1.8, obj.nightLightIntensity))
+        : 1.0,
   };
 }
 

@@ -230,6 +230,7 @@ async function bootstrapApp(): Promise<void> {
     tileStreamer.setQualityPreset('balanced', initialCamSnap.targetX, initialCamSnap.targetZ);
   }
   tileStreamer.setGroundImageryMode(userSettings.groundImageryMode);
+  tileStreamer.setNightLightIntensity(userSettings.nightLightIntensity);
   const trafficRenderer = new RoadTrafficRenderer(scene, lightingController, elevationGrid, 48);
   const trackRig = createTrackNetworkRenderer(scene, lightingController, trackGraph, elevationGrid);
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
@@ -853,6 +854,7 @@ async function bootstrapApp(): Promise<void> {
       hud?.updateAudioEnabled(userSettings.audioEnabled);
       const camSnap = cameraController.getSnapshot();
       tileStreamer?.setQualityPreset(userSettings.qualityPreset, camSnap.targetX, camSnap.targetZ);
+      tileStreamer?.setNightLightIntensity(userSettings.nightLightIntensity);
       if (
         partial.groundImageryMode !== undefined ||
         partial.googleMapsApiKeyOverride !== undefined
@@ -1120,6 +1122,7 @@ async function bootstrapApp(): Promise<void> {
         cameraDrivenByApp: google3dOverlay.isCameraDrivenByApp(),
         units: fleet.units,
         getModulePose: (id, idx) => google3dOverlay.getModuleSmoothPose(id, idx),
+        intensityMultiplier: userSettings.nightLightIntensity,
       });
     } else {
       if (googleNightLights.isCompositing()) {
