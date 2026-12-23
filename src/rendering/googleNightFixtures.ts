@@ -42,8 +42,11 @@ interface TramNightRig {
   lastDirection: string;
 }
 
-/** Ground-level offset (0 m) because Google 3D clamps tram models directly to the ground. */
-const TRAM_GROUND_Y_OFFSET_METERS = 0;
+/**
+ * Empirical vertical alignment offset (meters) matching Google 3D's CLAMP_TO_GROUND tram
+ * surface against Gera's local DEM so headlights, taillights & rail beams sit flush on the bumpers.
+ */
+const TRAM_GROUND_Y_OFFSET_METERS = -2.4;
 
 interface ModuleLightMetrics {
   readonly halfWidth: number;
