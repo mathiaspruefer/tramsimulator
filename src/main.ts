@@ -291,6 +291,7 @@ async function bootstrapApp(): Promise<void> {
     canvas,
     elevationGrid,
     tileManifest.tiles,
+    trackGraph,
   );
   const passengerRenderer = new PassengerRenderer(scene, elevationGrid);
   streetLampRig.setNightBlend(lightingController.getNightBlend());
@@ -1117,6 +1118,8 @@ async function bootstrapApp(): Promise<void> {
         camera: google3dOverlay.getCameraSnapshot(),
         userInteracting: google3dOverlay.isUserInteracting(),
         cameraDrivenByApp: google3dOverlay.isCameraDrivenByApp(),
+        units: fleet.units,
+        getModulePose: (id, idx) => google3dOverlay.getModuleSmoothPose(id, idx),
       });
     } else {
       if (googleNightLights.isCompositing()) {

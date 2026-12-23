@@ -18,7 +18,7 @@ export interface StreetLampRig {
   readonly dispose: () => void;
 }
 
-interface StreetLampPlacement {
+export interface StreetLampPlacement {
   readonly poleX: number;
   readonly poleY: number;
   readonly poleZ: number;
@@ -43,7 +43,7 @@ function createSoftLampGlowTexture(name: string, scene: Scene, warmCore: string,
   return tex;
 }
 
-function computeStreetLampPlacements(
+export function computeStreetLampPlacements(
   trackGraph: TrackGraph,
   elevationGrid: ElevationGrid,
 ): StreetLampPlacement[] {

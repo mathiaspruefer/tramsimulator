@@ -14,6 +14,8 @@ import {
   expandLod2WallsByGeraStyle,
 } from '../geoImport/lod2TileSchema';
 import type { TileManifestEntry } from '../geoImport/tileManifestSchema';
+import type { TrackGraph } from '../track/trackGraph';
+import type { FleetTramUnit } from '../transit/fleetManager';
 import { wgs84ToLocal } from '../world/coordinateConverter';
 import type { ElevationGrid } from '../world/elevationGrid';
 import {
@@ -22,6 +24,7 @@ import {
   createArchitecturalTexturePack,
 } from './facadeTextureAtlas';
 import { localHeadingToGeographicDeg } from './googleMaps3dOverlay';
+import { GoogleNightFixtures, type ModulePoseProvider } from './googleNightFixtures';
 
 /** Live camera state read from `<gmp-map-3d>` (Google's own camera model). */
 export interface GoogleCameraSnapshot {
@@ -46,6 +49,10 @@ export interface GoogleNightLightsFrameInput {
   readonly userInteracting: boolean;
   /** True when the current camera change was applied by our own code (e.g. tram follow). */
   readonly cameraDrivenByApp: boolean;
+  /** Fleet to illuminate (windows, headlights, tail lights). */
+  readonly units?: readonly FleetTramUnit[];
+  /** Smoothed per-module pose as shown by the Google tram models. */
+  readonly getModulePose?: ModulePoseProvider;
 }
 
 interface LoadedNightTile {
@@ -108,6 +115,8 @@ export class GoogleNightLightsCompositor {
   private textures: ArchitecturalTexturePack | null = null;
   private wallMats: Partial<Record<GeraFacadeStyle, StandardMaterial>> = {};
   private occluderMat: StandardMaterial | null = null;
+  private fixtures: GoogleNightFixtures | null = null;
+  private readonly trackGraph: TrackGraph;
 
   private readonly loadedTiles = new Map<string, LoadedNightTile>();
   private readonly inFlight = new Set<string>();
@@ -128,10 +137,12 @@ export class GoogleNightLightsCompositor {
     canvas: HTMLCanvasElement,
     elevationGrid: ElevationGrid,
     manifestTiles: readonly TileManifestEntry[],
+    trackGraph: TrackGraph,
   ) {
     this.engine = engine;
     this.canvas = canvas;
     this.elevationGrid = elevationGrid;
+    this.trackGraph = trackGraph;
     this.refNhn = elevationGrid.dataset.referenceElevationMetersNhn;
     for (const t of manifestTiles) {
       if (t.lod2Url) this.manifestByKey.set(t.key, t);
@@ -182,6 +193,16 @@ export class GoogleNightLightsCompositor {
     if (!stable) return false;
 
     this.applyEmissiveLevel(input.nightBlend);
+    this.fixtures?.setLevel(Math.max(0, Math.min(1, (input.nightBlend - 0.2) / 0.8)));
+    if (this.fixtures && input.units && input.getModulePose) {
+      this.fixtures.syncTrams(
+        input.units,
+        input.getModulePose,
+        target.x,
+        target.z,
+        Math.max(1800, cam.range * 2.4),
+      );
+    }
     this.applyCamera(cam, target.x, target.z);
     this.scene!.render();
     return true;
@@ -191,6 +212,8 @@ export class GoogleNightLightsCompositor {
     this.disposed = true;
     this.setCompositing(false);
     for (const key of Array.from(this.loadedTiles.keys())) this.unloadTile(key);
+    this.fixtures?.dispose();
+    this.fixtures = null;
     this.textures?.dispose();
     this.scene?.dispose();
     this.scene = null;
@@ -275,6 +298,7 @@ export class GoogleNightLightsCompositor {
     this.camera = cam;
     this.occluderMat = occ;
     this.buildTerrainOccluder();
+    this.fixtures = new GoogleNightFixtures(scene, this.trackGraph, this.elevationGrid);
   }
 
   private buildTerrainOccluder(): void {
