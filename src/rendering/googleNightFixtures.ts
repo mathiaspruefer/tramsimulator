@@ -42,11 +42,8 @@ interface TramNightRig {
   lastDirection: string;
 }
 
-/**
- * Empirical vertical alignment offset (meters) matching Google 3D's CLAMP_TO_GROUND tram
- * surface against Gera's local DEM so headlights, taillights & rail beams sit flush on the bumpers.
- */
-const TRAM_GROUND_Y_OFFSET_METERS = -2.4;
+/** Ground-level offset (0 m) matching Google 3D's terrain & building window alignment. */
+const TRAM_GROUND_Y_OFFSET_METERS = 0;
 
 interface ModuleLightMetrics {
   readonly halfWidth: number;
@@ -522,11 +519,9 @@ export class GoogleNightFixtures {
       // the real Z-up night GLBs (*_zup_night.glb) already have exact window & door geometry.
       if (endKind && metrics?.frontZ !== undefined) {
         const frontZ = metrics.frontZ;
-        const hlX = metrics.hlX ?? 0.74;
-        const hlY = metrics.hlY ?? 0.88;
-        const tlX = metrics.tlX ?? 0.84;
-        const tlY = metrics.tlY ?? 1.08;
         // Local +Z of an end module always points outward (trailing cab is flipped via its heading).
+        // Real headlight & taillight lenses are rendered directly on the Google 3D tram GLB
+        // (*_zup_night.glb) so they can never detach vertically on slopes or DEM seams.
         const beam = CreateGround(`gnf_tram_${unit.id}_m${idx}_beam`, { width: 4.6, height: 17.5, subdivisions: 1 }, scene);
         beam.position.set(0, 0.22, frontZ + 8.7);
         beam.material = this.beamMat;
@@ -540,22 +535,6 @@ export class GoogleNightFixtures {
         tail.isPickable = false;
         tail.parent = node;
         tailMeshes.push(tail);
-
-        for (const sx of [-1, 1]) {
-          const hl = CreateBox(`gnf_tram_${unit.id}_m${idx}_hl${sx}`, { width: 0.34, height: 0.2, depth: 0.14 }, scene);
-          hl.position.set(sx * hlX, hlY, frontZ + 0.04);
-          hl.material = this.frontLensMat;
-          hl.isPickable = false;
-          hl.parent = node;
-          headMeshes.push(hl);
-
-          const tl = CreateBox(`gnf_tram_${unit.id}_m${idx}_tl${sx}`, { width: 0.3, height: 0.16, depth: 0.14 }, scene);
-          tl.position.set(sx * tlX, tlY, frontZ + 0.03);
-          tl.material = this.rearLensMat;
-          tl.isPickable = false;
-          tl.parent = node;
-          tailMeshes.push(tl);
-        }
       }
 
       modules.push({ node, endKind, headMeshes, tailMeshes });
