@@ -3,6 +3,7 @@ import {
   buildOrientedRectCoords,
   classifyGoogleMapsJsError,
   localHeadingToGeographicDeg,
+  resolveGoogle3dTramAltitudeMode,
   resolveGoogle3dTramLightsOn,
 } from './googleMaps3dOverlay';
 
@@ -57,5 +58,18 @@ describe('GoogleMaps3dOverlay coordinate heading conversion & error classificati
       expect(Number.isFinite(pt.lat)).toBe(true);
       expect(Number.isFinite(pt.lng)).toBe(true);
     }
+  });
+
+  it('uses ABSOLUTE elevation on streets and RELATIVE_TO_MESH only on Weiße Elster bridges', () => {
+    // Street / tree-lined avenue in Central Gera & Lusan -> bare-earth ABSOLUTE elevation
+    expect(resolveGoogle3dTramAltitudeMode(0, 0)).toBe('ABSOLUTE');
+    expect(resolveGoogle3dTramAltitudeMode(-200, -2500)).toBe('ABSOLUTE');
+
+    // Debschwitz & Zwötzen Weiße Elster bridge decks -> mesh clamping
+    expect(resolveGoogle3dTramAltitudeMode(-353.7, -998.8)).toBe('RELATIVE_TO_MESH');
+    expect(resolveGoogle3dTramAltitudeMode(305.1, -3387.3)).toBe('RELATIVE_TO_MESH');
+
+    // Just outside the bridge span -> back to ABSOLUTE
+    expect(resolveGoogle3dTramAltitudeMode(-353.7, -940.0)).toBe('ABSOLUTE');
   });
 });

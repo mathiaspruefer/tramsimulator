@@ -256,6 +256,68 @@ function lerpAngleDeg(currentDeg: number, targetDeg: number, alpha: number): num
   return (((currentDeg + diff * alpha) % 360) + 360) % 360;
 }
 
+interface ElsterBridgeZone {
+  readonly cx: number;
+  readonly cz: number;
+  readonly fx: number;
+  readonly fz: number;
+  readonly rx: number;
+  readonly rz: number;
+  readonly halfSpanMeters: number;
+  readonly halfWidthMeters: number;
+}
+
+const ELSTER_BRIDGE_ZONES: readonly ElsterBridgeZone[] = [
+  {
+    id: 'debschwitz_elster',
+    cx: -353.7,
+    cz: -998.8,
+    headingRad: (-116.5 * Math.PI) / 180,
+    spanMeters: 44.0,
+    widthMeters: 12.2,
+  },
+  {
+    id: 'zwoetzen_elster',
+    cx: 305.1,
+    cz: -3387.3,
+    headingRad: (25.7 * Math.PI) / 180,
+    spanMeters: 52.0,
+    widthMeters: 12.8,
+  },
+].map((b) => ({
+  cx: b.cx,
+  cz: b.cz,
+  fx: Math.sin(b.headingRad),
+  fz: Math.cos(b.headingRad),
+  rx: Math.cos(b.headingRad),
+  rz: -Math.sin(b.headingRad),
+  halfSpanMeters: b.spanMeters * 0.5 + 1.0,
+  halfWidthMeters: b.widthMeters * 0.5 + 2.0,
+}));
+
+/**
+ * Uses ABSOLUTE elevation from the bare-earth ElevationGrid across streets so overhanging trees,
+ * canopies, and Google 3D mesh/terrain bumps never lift or wobble trams into the air,
+ * switching to RELATIVE_TO_MESH only on the Weiße Elster river bridges so trams stay on the bridge deck.
+ */
+export function resolveGoogle3dTramAltitudeMode(
+  worldX: number,
+  worldZ: number,
+  absoluteMode = 'ABSOLUTE',
+  meshMode = 'RELATIVE_TO_MESH',
+): string {
+  for (const br of ELSTER_BRIDGE_ZONES) {
+    const dx = worldX - br.cx;
+    const dz = worldZ - br.cz;
+    const along = dx * br.fx + dz * br.fz;
+    const across = dx * br.rx + dz * br.rz;
+    if (Math.abs(along) <= br.halfSpanMeters && Math.abs(across) <= br.halfWidthMeters) {
+      return meshMode;
+    }
+  }
+  return absoluteMode;
+}
+
 let loadedScriptKey = '';
 let maps3dLibPromise: Promise<GoogleMaps3dLibrary> | null = null;
 let authFailureListeners: Array<() => void> = [];
@@ -1009,9 +1071,11 @@ export class GoogleMaps3dOverlay {
     if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
     this.appCameraWrittenThisFrame = false;
 
-    // RELATIVE_TO_MESH clamps trams & light cones onto Google's 3D Photorealistic bridge decks
-    // (Zwötzen & Debschwitz Weiße Elster bridges) instead of dropping them into the riverbed!
-    const clampMode = this.lib.AltitudeMode?.RELATIVE_TO_MESH ?? 'RELATIVE_TO_MESH';
+    // Use ABSOLUTE elevation from our bare-earth ElevationGrid on streets so Google 3D's
+    // Photorealistic mesh/terrain tree bumps (e.g. Breitscheidstraße) never wobble trams,
+    // switching to RELATIVE_TO_MESH only on the Zwötzen & Debschwitz Weiße Elster bridge decks.
+    const absoluteMode = this.lib.AltitudeMode?.ABSOLUTE ?? 'ABSOLUTE';
+    const meshMode = this.lib.AltitudeMode?.RELATIVE_TO_MESH ?? 'RELATIVE_TO_MESH';
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0.004, deltaSeconds));
     const posAlpha = 1 - Math.exp(-24 * dt);
@@ -1021,7 +1085,7 @@ export class GoogleMaps3dOverlay {
       let vis = this.tramVisuals.get(unit.id);
       if (!vis || vis.modelId !== unit.modelId) {
         if (vis) this.removeTramVisual(unit.id);
-        vis = this.createTramVisual(unit, clampMode);
+        vis = this.createTramVisual(unit, absoluteMode, meshMode);
         this.tramVisuals.set(unit.id, vis);
         force = true;
       }
@@ -1079,15 +1143,31 @@ export class GoogleMaps3dOverlay {
         mod.lastAppliedHeadingDeg = mod.smoothHeadingDeg;
 
         const wgs = localToWgs84({ x: mod.smoothX, y: 0, z: mod.smoothZ });
-        mod.el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+        const modAltMode = resolveGoogle3dTramAltitudeMode(
+          mod.smoothX,
+          mod.smoothZ,
+          absoluteMode,
+          meshMode,
+        );
+        const modAltMeters =
+          modAltMode === meshMode
+            ? 0
+            : this.elevationGrid.sampleElevationMetersNhn(mod.smoothX, mod.smoothZ);
+        if (mod.el.altitudeMode !== modAltMode) {
+          mod.el.altitudeMode = modAltMode;
+        }
+        mod.el.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: modAltMeters };
         mod.el.orientation = {
           heading: mod.smoothHeadingDeg,
           tilt: 0,
           roll: 0,
         };
-        // Keep zero-offset CLAMP_TO_GROUND cone GLBs locked 1:1 to their end cab!
+        // Keep zero-offset cone GLBs locked 1:1 to their end cab!
         if (mod.moduleIndex === 0 && vis.frontConeEl) {
-          vis.frontConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+          if (vis.frontConeEl.altitudeMode !== modAltMode) {
+            vis.frontConeEl.altitudeMode = modAltMode;
+          }
+          vis.frontConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: modAltMeters };
           vis.frontConeEl.orientation = { heading: mod.smoothHeadingDeg, tilt: 0, roll: 0 };
         }
         if (mod.moduleIndex === vis.modules.length - 1 && vis.rearConeEl) {
@@ -1095,7 +1175,10 @@ export class GoogleMaps3dOverlay {
             vis.modules.length === 1 || !getTramModelDefinition(vis.modelId).modules[mod.moduleIndex]?.flipOrientation
               ? (mod.smoothHeadingDeg + 180) % 360
               : mod.smoothHeadingDeg;
-          vis.rearConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+          if (vis.rearConeEl.altitudeMode !== modAltMode) {
+            vis.rearConeEl.altitudeMode = modAltMode;
+          }
+          vis.rearConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: modAltMeters };
           vis.rearConeEl.orientation = { heading: rearHeading, tilt: 0, roll: 0 };
         }
       }
@@ -1424,7 +1507,11 @@ export class GoogleMaps3dOverlay {
     }
   }
 
-  private createTramVisual(unit: FleetTramUnit, clampMode: string): MountedTramVisual3d {
+  private createTramVisual(
+    unit: FleetTramUnit,
+    absoluteMode: string,
+    meshMode: string,
+  ): MountedTramVisual3d {
     const lib = this.lib!;
     const def = getTramModelDefinition(unit.modelId);
     const modules: MountedModule3d[] = [];
@@ -1438,11 +1525,16 @@ export class GoogleMaps3dOverlay {
         const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
         const headingDeg = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
         const absUrl = getModuleGlbUrl(modSpec.assetKey, tramLit);
+        const modAltMode = resolveGoogle3dTramAltitudeMode(pose.x, pose.z, absoluteMode, meshMode);
+        const modAltMeters =
+          modAltMode === meshMode
+            ? 0
+            : this.elevationGrid.sampleElevationMetersNhn(pose.x, pose.z);
         const el = new ModelCtor({
           src: absUrl,
-          position: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 },
+          position: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: modAltMeters },
           orientation: { heading: headingDeg, tilt: 0, roll: 0 },
-          altitudeMode: clampMode,
+          altitudeMode: modAltMode,
           scale: 1.0,
         });
         if (unit.inService && this.mapEl) {
@@ -1471,11 +1563,21 @@ export class GoogleMaps3dOverlay {
       const hlUrl = getConeGlbUrl(leadMod.assetKey, 'hl');
       if (hlUrl) {
         const lw = localToWgs84({ x: leadMod.smoothX, y: 0, z: leadMod.smoothZ });
+        const leadAltMode = resolveGoogle3dTramAltitudeMode(
+          leadMod.smoothX,
+          leadMod.smoothZ,
+          absoluteMode,
+          meshMode,
+        );
+        const leadAltMeters =
+          leadAltMode === meshMode
+            ? 0
+            : this.elevationGrid.sampleElevationMetersNhn(leadMod.smoothX, leadMod.smoothZ);
         frontConeEl = new ModelCtor({
           src: hlUrl,
-          position: { lat: lw.latDeg, lng: lw.lonDeg, altitude: 0 },
+          position: { lat: lw.latDeg, lng: lw.lonDeg, altitude: leadAltMeters },
           orientation: { heading: leadMod.smoothHeadingDeg, tilt: 0, roll: 0 },
-          altitudeMode: clampMode,
+          altitudeMode: leadAltMode,
           scale: 1.0,
         });
         if (unit.inService && tramLit && this.mapEl) {
@@ -1489,11 +1591,21 @@ export class GoogleMaps3dOverlay {
           modules.length === 1 || !def.modules[trailMod.moduleIndex]?.flipOrientation
             ? (trailMod.smoothHeadingDeg + 180) % 360
             : trailMod.smoothHeadingDeg;
+        const trailAltMode = resolveGoogle3dTramAltitudeMode(
+          trailMod.smoothX,
+          trailMod.smoothZ,
+          absoluteMode,
+          meshMode,
+        );
+        const trailAltMeters =
+          trailAltMode === meshMode
+            ? 0
+            : this.elevationGrid.sampleElevationMetersNhn(trailMod.smoothX, trailMod.smoothZ);
         rearConeEl = new ModelCtor({
           src: tlUrl,
-          position: { lat: tw.latDeg, lng: tw.lonDeg, altitude: 0 },
+          position: { lat: tw.latDeg, lng: tw.lonDeg, altitude: trailAltMeters },
           orientation: { heading: rearHeading, tilt: 0, roll: 0 },
-          altitudeMode: clampMode,
+          altitudeMode: trailAltMode,
           scale: 1.0,
         });
         if (unit.inService && tramLit && this.mapEl) {
