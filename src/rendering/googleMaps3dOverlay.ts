@@ -1,4 +1,8 @@
-import type { TrackGraph } from '../track/trackGraph';
+import {
+  type TrackGraph,
+  collectPhysicalStopPlatforms,
+  smoothTrackPolyline,
+} from '../track/trackGraph';
 import type { FleetTramUnit } from '../transit/fleetManager';
 import {
   type GeraTramModelId,
@@ -83,6 +87,7 @@ interface GmpPolygon3DElement extends HTMLElement {
   strokeColor: string;
   strokeWidth: number;
   altitudeMode: string;
+  extruded?: boolean;
   drawsOccludedSegments?: boolean;
 }
 
@@ -123,6 +128,8 @@ interface MountedModule3d {
 interface MountedTramVisual3d {
   modelId: GeraTramModelId;
   modules: MountedModule3d[];
+  frontConeEl: GmpModel3DElement | null;
+  rearConeEl: GmpModel3DElement | null;
   visible: boolean;
   lastUpdateMs: number;
 }
@@ -150,6 +157,10 @@ const MODULAR_ZUP_GLB_URLS: Record<TramModuleAssetKey, string> = {
   tatra_end: './assets/trams/gera_tatra_end_zup.glb',
   tatra_rear: './assets/trams/gera_tatra_rear_zup.glb',
   tatra_lowmid: './assets/trams/gera_tatra_lowmid_zup.glb',
+  gotha_tw16: './assets/trams/gera_gotha_tw16_zup.glb',
+  gotha_bw: './assets/trams/gera_gotha_bw_zup.glb',
+  tw12: './assets/trams/gera_tw12_zup.glb',
+  tw29: './assets/trams/gera_tw29_zup.glb',
   bellows: './assets/trams/gera_tram_bellows_zup.glb',
   coupler: './assets/trams/gera_coupler_zup.glb',
 };
@@ -163,11 +174,62 @@ const MODULAR_ZUP_NIGHT_GLB_URLS: Partial<Record<TramModuleAssetKey, string>> = 
   tatra_end: './assets/trams/gera_tatra_end_zup_night.glb',
   tatra_rear: './assets/trams/gera_tatra_rear_zup_night.glb',
   tatra_lowmid: './assets/trams/gera_tatra_lowmid_zup_night.glb',
+  gotha_tw16: './assets/trams/gera_gotha_tw16_zup_night.glb',
+  gotha_bw: './assets/trams/gera_gotha_bw_zup_night.glb',
+  tw12: './assets/trams/gera_tw12_zup_night.glb',
+  tw29: './assets/trams/gera_tw29_zup_night.glb',
 };
+
+const END_CAR_CONE_FAMILY: Partial<Record<TramModuleAssetKey, string>> = {
+  tina_end: 'tina',
+  ngt8g_end: 'ngt8g',
+  tatra_end: 'tatra',
+  tatra_rear: 'tatra',
+  gotha_tw16: 'gotha',
+  gotha_bw: 'gotha',
+  tw12: 'tw12',
+  tw29: 'tw29',
+};
+
+function getConeGlbUrl(assetKey: TramModuleAssetKey, kind: 'hl' | 'tl'): string | null {
+  const family = END_CAR_CONE_FAMILY[assetKey];
+  if (!family) return null;
+  return new URL(`./assets/trams/gera_${family}_${kind}_cones_zup.glb`, window.location.href).href;
+}
 
 function getModuleGlbUrl(assetKey: TramModuleAssetKey, isNight: boolean): string {
   const rel = (isNight && MODULAR_ZUP_NIGHT_GLB_URLS[assetKey]) || MODULAR_ZUP_GLB_URLS[assetKey];
   return new URL(rel, window.location.href).href;
+}
+
+export function buildOrientedRectCoords(
+  centerX: number,
+  centerZ: number,
+  fx: number,
+  fz: number,
+  rx: number,
+  rz: number,
+  widthMeters: number,
+  lengthMeters: number,
+  altitudeMeters: number,
+): LatLngAltitudeLiteral[] {
+  const hw = widthMeters * 0.5;
+  const hl = lengthMeters * 0.5;
+  const corners: readonly [number, number][] = [
+    [-hw, -hl],
+    [hw, -hl],
+    [hw, hl],
+    [-hw, hl],
+    [-hw, -hl],
+  ];
+  return corners.map(([w, l]) => {
+    const wgs = localToWgs84({
+      x: centerX + rx * w + fx * l,
+      y: 0,
+      z: centerZ + rz * w + fz * l,
+    });
+    return { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: altitudeMeters };
+  });
 }
 
 function buildGroundCircleCoords(
@@ -405,6 +467,13 @@ export async function validateGoogleMaps3dApiKey(
   });
 }
 
+export function resolveGoogle3dTramLightsOn(
+  nightTramsActive: boolean,
+  override: boolean | undefined,
+): boolean {
+  return override !== undefined ? override : nightTramsActive;
+}
+
 /**
  * Computes true geographic compass heading (degrees clockwise from True North)
  * directly from local EPSG:25832 position & local heading, accurately accounting
@@ -446,8 +515,10 @@ export class GoogleMaps3dOverlay {
   private mapEl: GmpMap3DElement | null = null;
   private nightSkyEl: HTMLDivElement | null = null;
   private readonly polylines: MountedPolyline[] = [];
+  private readonly platformPolygons: GmpPolygon3DElement[] = [];
   private readonly stopGlowPolygons: GmpPolygon3DElement[] = [];
   private readonly tramVisuals = new Map<string, MountedTramVisual3d>();
+  private readonly tramLightsOverrides = new Map<string, boolean>();
 
   private active = false;
   private loading = false;
@@ -461,6 +532,7 @@ export class GoogleMaps3dOverlay {
   private nightStopGlowsVisible = false;
   private smoothFollowX = Number.NaN;
   private smoothFollowZ = Number.NaN;
+  private lastSelectedTramId = '';
   private isDisposed = false;
   private userPointerDown = false;
   private lastUserWheelMs = 0;
@@ -668,6 +740,68 @@ export class GoogleMaps3dOverlay {
   }
 
   /**
+   * Explicitly turns interior car lights plus front & rear lights (lenses + cones) ON or OFF
+   * for a specific tram in Google 3D mode. Pass `null` to restore automatic day/night behavior.
+   */
+  public setTramLightsOverride(tramId: string, enabled: boolean | null): void {
+    if (enabled === null) {
+      this.tramLightsOverrides.delete(tramId);
+    } else {
+      this.tramLightsOverrides.set(tramId, enabled);
+    }
+    const vis = this.tramVisuals.get(tramId);
+    if (vis) {
+      this.applyTramLighting(tramId, vis);
+    }
+  }
+
+  private isTramLit(tramId: string): boolean {
+    return resolveGoogle3dTramLightsOn(this.nightTramsActive, this.tramLightsOverrides.get(tramId));
+  }
+
+  private syncConeTransforms(vis: MountedTramVisual3d): void {
+    if (vis.modules.length === 0) return;
+    const leadMod = vis.modules[0]!;
+    const trailMod = vis.modules[vis.modules.length - 1]!;
+    if (vis.frontConeEl && Number.isFinite(leadMod.lastAppliedX)) {
+      const lw = localToWgs84({ x: leadMod.lastAppliedX, y: 0, z: leadMod.lastAppliedZ });
+      vis.frontConeEl.position = { lat: lw.latDeg, lng: lw.lonDeg, altitude: 0 };
+      vis.frontConeEl.orientation = { heading: leadMod.lastAppliedHeadingDeg, tilt: 0, roll: 0 };
+    }
+    if (vis.rearConeEl && Number.isFinite(trailMod.lastAppliedX)) {
+      const tw = localToWgs84({ x: trailMod.lastAppliedX, y: 0, z: trailMod.lastAppliedZ });
+      const def = getTramModelDefinition(vis.modelId);
+      const rearHeading =
+        vis.modules.length === 1 || !def.modules[trailMod.moduleIndex]?.flipOrientation
+          ? (trailMod.lastAppliedHeadingDeg + 180) % 360
+          : trailMod.lastAppliedHeadingDeg;
+      vis.rearConeEl.position = { lat: tw.latDeg, lng: tw.lonDeg, altitude: 0 };
+      vis.rearConeEl.orientation = { heading: rearHeading, tilt: 0, roll: 0 };
+    }
+  }
+
+  private applyTramLighting(tramId: string, vis: MountedTramVisual3d): void {
+    const wantLit = this.isTramLit(tramId);
+    for (const mod of vis.modules) {
+      if (!MODULAR_ZUP_NIGHT_GLB_URLS[mod.assetKey]) continue;
+      const nextSrc = getModuleGlbUrl(mod.assetKey, wantLit);
+      if (mod.el.src !== nextSrc) {
+        mod.el.src = nextSrc;
+      }
+    }
+    if (vis.visible && this.mapEl) {
+      if (wantLit) {
+        this.syncConeTransforms(vis);
+        if (vis.frontConeEl && !vis.frontConeEl.isConnected) this.mapEl.append(vis.frontConeEl);
+        if (vis.rearConeEl && !vis.rearConeEl.isConnected) this.mapEl.append(vis.rearConeEl);
+      } else {
+        vis.frontConeEl?.remove();
+        vis.rearConeEl?.remove();
+      }
+    }
+  }
+
+  /**
    * Smoothly grades Google Photorealistic 3D Maps between sunlit Day (0) and moonlight
    * indigo Night (1), toggling warm station streetlamp pools and illuminated night tram GLBs.
    */
@@ -713,18 +847,12 @@ export class GoogleMaps3dOverlay {
       }
     }
 
-    // 2. Hot-swap car bodies between daytime & night-illuminated Z-up tram GLBs
+    // 2. Hot-swap car bodies between daytime & night-illuminated Z-up tram GLBs + toggle zero-offset cone GLBs
     const wantNightTrams = t >= 0.35 ? true : t < 0.2 ? false : this.nightTramsActive;
     if (force || wantNightTrams !== this.nightTramsActive) {
       this.nightTramsActive = wantNightTrams;
-      for (const vis of this.tramVisuals.values()) {
-        for (const mod of vis.modules) {
-          if (!MODULAR_ZUP_NIGHT_GLB_URLS[mod.assetKey]) continue;
-          const nextSrc = getModuleGlbUrl(mod.assetKey, wantNightTrams);
-          if (mod.el.src !== nextSrc) {
-            mod.el.src = nextSrc;
-          }
-        }
+      for (const [tramId, vis] of this.tramVisuals.entries()) {
+        this.applyTramLighting(tramId, vis);
       }
       this.applyPolylineHighlight();
     }
@@ -775,6 +903,9 @@ export class GoogleMaps3dOverlay {
     animate = true,
   ): void {
     if (!this.mapEl) return;
+    // Snap follow target immediately so switching trains never drags behind or fights flyCameraTo
+    this.smoothFollowX = worldX;
+    this.smoothFollowZ = worldZ;
     const wgs = localToWgs84({ x: worldX, y: 0, z: worldZ });
     const groundAlt = this.sampleSurfaceAltitudeMeters(worldX, worldZ);
     const camPreset =
@@ -878,11 +1009,13 @@ export class GoogleMaps3dOverlay {
     if (!this.active || !this.mapReady || !this.mapEl || !this.lib || this.isDisposed) return;
     this.appCameraWrittenThisFrame = false;
 
-    const clampMode = this.lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
+    // RELATIVE_TO_MESH clamps trams & light cones onto Google's 3D Photorealistic bridge decks
+    // (Zwötzen & Debschwitz Weiße Elster bridges) instead of dropping them into the riverbed!
+    const clampMode = this.lib.AltitudeMode?.RELATIVE_TO_MESH ?? 'RELATIVE_TO_MESH';
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0.004, deltaSeconds));
-    const posAlpha = 1 - Math.exp(-18 * dt);
-    const yawAlpha = 1 - Math.exp(-12 * dt);
+    const posAlpha = 1 - Math.exp(-24 * dt);
+    const yawAlpha = 1 - Math.exp(-18 * dt);
 
     const updateUnitVisual = (unit: FleetTramUnit, force = false, smoothStep = true): void => {
       let vis = this.tramVisuals.get(unit.id);
@@ -896,6 +1029,8 @@ export class GoogleMaps3dOverlay {
       if (!unit.inService) {
         if (vis.visible) {
           for (const m of vis.modules) m.el.remove();
+          vis.frontConeEl?.remove();
+          vis.rearConeEl?.remove();
           vis.visible = false;
         }
         return;
@@ -904,6 +1039,7 @@ export class GoogleMaps3dOverlay {
       if (!vis.visible) {
         for (const m of vis.modules) this.mapEl!.append(m.el);
         vis.visible = true;
+        this.applyTramLighting(unit.id, vis);
         force = true;
       }
 
@@ -934,7 +1070,7 @@ export class GoogleMaps3dOverlay {
           ? Math.abs(((mod.smoothHeadingDeg - mod.lastAppliedHeadingDeg + 540) % 360) - 180)
           : Infinity;
 
-        if (!force && appliedMove < 0.06 && appliedYawDiff < 0.25) {
+        if (!force && appliedMove < 0.008 && appliedYawDiff < 0.04) {
           continue;
         }
 
@@ -949,6 +1085,19 @@ export class GoogleMaps3dOverlay {
           tilt: 0,
           roll: 0,
         };
+        // Keep zero-offset CLAMP_TO_GROUND cone GLBs locked 1:1 to their end cab!
+        if (mod.moduleIndex === 0 && vis.frontConeEl) {
+          vis.frontConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+          vis.frontConeEl.orientation = { heading: mod.smoothHeadingDeg, tilt: 0, roll: 0 };
+        }
+        if (mod.moduleIndex === vis.modules.length - 1 && vis.rearConeEl) {
+          const rearHeading =
+            vis.modules.length === 1 || !getTramModelDefinition(vis.modelId).modules[mod.moduleIndex]?.flipOrientation
+              ? (mod.smoothHeadingDeg + 180) % 360
+              : mod.smoothHeadingDeg;
+          vis.rearConeEl.position = { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 };
+          vis.rearConeEl.orientation = { heading: rearHeading, tilt: 0, roll: 0 };
+        }
       }
       vis.lastUpdateMs = now;
     };
@@ -962,6 +1111,8 @@ export class GoogleMaps3dOverlay {
       const visibleRadiusMeters = Math.max(1800, (this.mapEl.range || 600) * 2.4);
 
       let selectedUnit: FleetTramUnit | undefined;
+      const selectionChanged = selectedTramId !== this.lastSelectedTramId;
+      this.lastSelectedTramId = selectedTramId;
 
       // Update EVERY visible/in-range tram every frame (~60 Hz) with full hydraulic chain smoothing
       // so oncoming and crossing trams glide just as smoothly as the followed tram!
@@ -973,7 +1124,8 @@ export class GoogleMaps3dOverlay {
         const distToCam = Math.hypot(unit.lastPose.x - camLocal.x, unit.lastPose.z - camLocal.z);
 
         if (isSelected || !vis || distToCam <= visibleRadiusMeters) {
-          updateUnitVisual(unit, !vis, true);
+          // Force-snap pose when switching to a tram that may have been lazily updated off-screen
+          updateUnitVisual(unit, !vis || (isSelected && selectionChanged), true);
         } else if (now - vis.lastUpdateMs >= 350) {
           // Far off-screen trams stay synced lazily without wasting GPU work
           updateUnitVisual(unit, false, false);
@@ -990,7 +1142,7 @@ export class GoogleMaps3dOverlay {
           this.smoothFollowX = targetX;
           this.smoothFollowZ = targetZ;
         } else {
-          const alpha = 1 - Math.exp(-dt * 5.5);
+          const alpha = 1 - Math.exp(-dt * 10.0);
           this.smoothFollowX += (targetX - this.smoothFollowX) * alpha;
           this.smoothFollowZ += (targetZ - this.smoothFollowZ) * alpha;
         }
@@ -1030,6 +1182,10 @@ export class GoogleMaps3dOverlay {
       p.el.remove();
     }
     this.polylines.length = 0;
+    for (const plat of this.platformPolygons) {
+      plat.remove();
+    }
+    this.platformPolygons.length = 0;
     for (const g of this.stopGlowPolygons) {
       g.remove();
     }
@@ -1100,7 +1256,7 @@ export class GoogleMaps3dOverlay {
 
   private mountTrackNetwork(lib: GoogleMaps3dLibrary): void {
     if (!this.mapEl || typeof lib.Polyline3DElement !== 'function') return;
-    const clampMode = lib.AltitudeMode?.CLAMP_TO_GROUND ?? 'CLAMP_TO_GROUND';
+    const clampMode = lib.AltitudeMode?.RELATIVE_TO_MESH ?? 'RELATIVE_TO_MESH';
 
     const segmentToLines = new Map<string, string[]>();
     for (const route of this.trackGraph.dataset.prototypeRoutes) {
@@ -1118,7 +1274,7 @@ export class GoogleMaps3dOverlay {
     }
 
     for (const seg of this.trackGraph.getAllSegments()) {
-      const pts = seg.points;
+      const pts = smoothTrackPolyline(seg.points);
       if (pts.length < 4) continue;
       const coords: LatLngAltitudeLiteral[] = [];
       for (let i = 0; i < pts.length; i += 2) {
@@ -1131,8 +1287,8 @@ export class GoogleMaps3dOverlay {
 
       const poly = new lib.Polyline3DElement({
         coordinates: coords,
-        strokeColor: `${baseColor}CC`,
-        strokeWidth: 4.5,
+        strokeColor: `${baseColor}1A`,
+        strokeWidth: 4.0,
         altitudeMode: clampMode,
         drawsOccludedSegments: false,
       });
@@ -1144,20 +1300,126 @@ export class GoogleMaps3dOverlay {
       });
     }
     this.applyPolylineHighlight();
+    this.mountStopPlatforms(lib);
+  }
+
+  /**
+   * Integrates the Babylon stop platforms (raised concrete slabs, tactile boarding curb strips,
+   * GVB amber Haltestellen-Stelen, and waiting shelter canopies) directly onto Google Maps 3D
+   * using the exact same deduplication, coordinates, headings, and lengths as `trackRenderer.ts`.
+   */
+  private mountStopPlatforms(lib: GoogleMaps3dLibrary): void {
+    if (!this.mapEl || typeof lib.Polygon3DElement !== 'function' || this.platformPolygons.length > 0) {
+      return;
+    }
+    const PolyCtor = lib.Polygon3DElement;
+    const relMeshMode = lib.AltitudeMode?.RELATIVE_TO_MESH ?? 'RELATIVE_TO_MESH';
+    const hubKeywords = [
+      'heinrichstraße',
+      'heinrichstrasse',
+      'hauptbahnhof',
+      'arcaden',
+      'puschkinplatz',
+      'lusan',
+      'bieblach',
+      'zwötzen',
+      'zwoetzen',
+    ];
+    for (const physical of collectPhysicalStopPlatforms(this.trackGraph)) {
+      const { stop, pose, fx, fz, rx, rz } = physical;
+
+      const lowerName = stop.name.toLowerCase();
+      const isHub = hubKeywords.some((kw) => lowerName.includes(kw));
+      const isHeinrichCanopy =
+        lowerName.includes('heinrichstraße') || lowerName.includes('heinrichstrasse');
+      const platformLength = stop.platformLengthMeters ?? (isHub ? 44.0 : 36.0);
+      const platformWidth = 2.4;
+
+      // 1. Raised 3D concrete platform slab (0.44 m extruded above street mesh)
+      const px = pose.x + rx * 2.62;
+      const pz = pose.z + rz * 2.62;
+      const slab = new PolyCtor({
+        outerCoordinates: buildOrientedRectCoords(px, pz, fx, fz, rx, rz, platformWidth, platformLength, 0.44),
+        fillColor: '#BDB8ABE8',
+        strokeColor: '#7D786DF0',
+        strokeWidth: 1.2,
+        altitudeMode: relMeshMode,
+        extruded: true,
+        drawsOccludedSegments: false,
+      });
+      this.mapEl.append(slab);
+      this.platformPolygons.push(slab);
+
+      // 2. Tactile white-yellow safety curb strip along the rail-facing edge
+      const cx = pose.x + rx * 1.56;
+      const cz = pose.z + rz * 1.56;
+      const curb = new PolyCtor({
+        outerCoordinates: buildOrientedRectCoords(
+          cx,
+          cz,
+          fx,
+          fz,
+          rx,
+          rz,
+          0.24,
+          Math.max(4, platformLength - 0.6),
+          0.48,
+        ),
+        fillColor: '#F5F0DCFA',
+        strokeColor: '#00000000',
+        strokeWidth: 0,
+        altitudeMode: relMeshMode,
+        extruded: true,
+        drawsOccludedSegments: false,
+      });
+      this.mapEl.append(curb);
+      this.platformPolygons.push(curb);
+
+      // 3. GVB Haltestellen-Stele (3.15 m amber stop totem pole near leading third of platform)
+      const signOffsetAlong = platformLength * 0.32;
+      const sx = pose.x + fx * signOffsetAlong + rx * 3.35;
+      const sz = pose.z + fz * signOffsetAlong + rz * 3.35;
+      const totem = new PolyCtor({
+        outerCoordinates: buildOrientedRectCoords(sx, sz, fx, fz, rx, rz, 0.46, 0.46, 3.15),
+        fillColor: '#F2B829FA',
+        strokeColor: '#2B261EF0',
+        strokeWidth: 1.0,
+        altitudeMode: relMeshMode,
+        extruded: true,
+        drawsOccludedSegments: false,
+      });
+      this.mapEl.append(totem);
+      this.platformPolygons.push(totem);
+
+      // 4. Waiting shelter roof canopy (skipped directly under Heinrichstraße's canopies)
+      if (!isHeinrichCanopy) {
+        const shAlong = -platformLength * 0.08;
+        const shx = pose.x + fx * shAlong + rx * 2.9;
+        const shz = pose.z + fz * shAlong + rz * 2.9;
+        const shelterRoof = new PolyCtor({
+          outerCoordinates: buildOrientedRectCoords(shx, shz, fx, fz, rx, rz, 1.55, 5.4, 2.95),
+          fillColor: '#3A4754EB',
+          strokeColor: '#78A6C7EB',
+          strokeWidth: 1.5,
+          altitudeMode: relMeshMode,
+          extruded: false,
+          drawsOccludedSegments: false,
+        });
+        this.mapEl.append(shelterRoof);
+        this.platformPolygons.push(shelterRoof);
+      }
+    }
   }
 
   private applyPolylineHighlight(): void {
     const filteringSpecificLine = this.highlightedLine !== 'all';
-    const isNight = this.nightTramsActive;
     for (const item of this.polylines) {
       const highlighted =
         !filteringSpecificLine || item.lineNumbers.includes(this.highlightedLine);
-      // Subtle translucent line overlay (slightly brighter at night so tracks stay readable in moonlight)
+      // 0.1 opacity ('1A') map route overlay across all modes
       item.el.strokeColor = highlighted
-        ? filteringSpecificLine
-          ? `${item.baseColor}${isNight ? '96' : '78'}`
-          : `${item.baseColor}${isNight ? '66' : '44'}`
-        : '#555E6B24';
+        ? `${item.baseColor}1A`
+        : '#555E6B14';
       item.el.strokeWidth = highlighted ? (filteringSpecificLine ? 2.8 : 2.1) : 1.4;
     }
   }
@@ -1166,6 +1428,7 @@ export class GoogleMaps3dOverlay {
     const lib = this.lib!;
     const def = getTramModelDefinition(unit.modelId);
     const modules: MountedModule3d[] = [];
+    const tramLit = this.isTramLit(unit.id);
 
     if (typeof lib.Model3DElement === 'function') {
       const ModelCtor = lib.Model3DElement;
@@ -1174,7 +1437,7 @@ export class GoogleMaps3dOverlay {
         const pose = modPoses[idx] ?? unit.lastPose;
         const wgs = localToWgs84({ x: pose.x, y: 0, z: pose.z });
         const headingDeg = localHeadingToGeographicDeg(pose.x, pose.z, pose.headingRad);
-        const absUrl = getModuleGlbUrl(modSpec.assetKey, this.nightTramsActive);
+        const absUrl = getModuleGlbUrl(modSpec.assetKey, tramLit);
         const el = new ModelCtor({
           src: absUrl,
           position: { lat: wgs.latDeg, lng: wgs.lonDeg, altitude: 0 },
@@ -1199,9 +1462,51 @@ export class GoogleMaps3dOverlay {
       });
     }
 
+    let frontConeEl: GmpModel3DElement | null = null;
+    let rearConeEl: GmpModel3DElement | null = null;
+    if (typeof lib.Model3DElement === 'function' && modules.length > 0) {
+      const ModelCtor = lib.Model3DElement;
+      const leadMod = modules[0]!;
+      const trailMod = modules[modules.length - 1]!;
+      const hlUrl = getConeGlbUrl(leadMod.assetKey, 'hl');
+      if (hlUrl) {
+        const lw = localToWgs84({ x: leadMod.smoothX, y: 0, z: leadMod.smoothZ });
+        frontConeEl = new ModelCtor({
+          src: hlUrl,
+          position: { lat: lw.latDeg, lng: lw.lonDeg, altitude: 0 },
+          orientation: { heading: leadMod.smoothHeadingDeg, tilt: 0, roll: 0 },
+          altitudeMode: clampMode,
+          scale: 1.0,
+        });
+        if (unit.inService && tramLit && this.mapEl) {
+          this.mapEl.append(frontConeEl);
+        }
+      }
+      const tlUrl = getConeGlbUrl(trailMod.assetKey, 'tl');
+      if (tlUrl) {
+        const tw = localToWgs84({ x: trailMod.smoothX, y: 0, z: trailMod.smoothZ });
+        const rearHeading =
+          modules.length === 1 || !def.modules[trailMod.moduleIndex]?.flipOrientation
+            ? (trailMod.smoothHeadingDeg + 180) % 360
+            : trailMod.smoothHeadingDeg;
+        rearConeEl = new ModelCtor({
+          src: tlUrl,
+          position: { lat: tw.latDeg, lng: tw.lonDeg, altitude: 0 },
+          orientation: { heading: rearHeading, tilt: 0, roll: 0 },
+          altitudeMode: clampMode,
+          scale: 1.0,
+        });
+        if (unit.inService && tramLit && this.mapEl) {
+          this.mapEl.append(rearConeEl);
+        }
+      }
+    }
+
     return {
       modelId: unit.modelId,
       modules,
+      frontConeEl,
+      rearConeEl,
       visible: unit.inService,
       lastUpdateMs: 0,
     };
@@ -1211,6 +1516,8 @@ export class GoogleMaps3dOverlay {
     const vis = this.tramVisuals.get(tramId);
     if (!vis) return;
     for (const m of vis.modules) m.el.remove();
+    vis.frontConeEl?.remove();
+    vis.rearConeEl?.remove();
     this.tramVisuals.delete(tramId);
   }
 

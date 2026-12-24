@@ -35,6 +35,8 @@ export interface TrackStop {
   readonly x: number;
   readonly z: number;
   readonly platformSide: 'right' | 'left' | 'both';
+  /** Physical platform length in meters derived from OSM platform geometry when available. */
+  readonly platformLengthMeters?: number;
   readonly servedLines: readonly string[];
   readonly osmRef?: string;
 }
@@ -92,6 +94,90 @@ export function computePolylineLengthMeters(points: readonly number[]): number {
 }
 
 const polylineArcLengthCache = new WeakMap<readonly number[], Float64Array>();
+const smoothedPolylineCache = new WeakMap<readonly number[], readonly number[]>();
+
+/**
+ * Generates an endpoint-preserving C1-smooth track centerline polyline by replacing
+ * sharp interior corner vertices with symmetric quadratic Bezier transition fillets.
+ * - Straight sections remain exactly straight (zero overshoot or wobble).
+ * - Start and end coordinates are preserved verbatim for exact switch/junction continuity.
+ */
+export function smoothTrackPolyline(
+  points: readonly number[],
+  maxFilletMeters = 8.0,
+  minTurnAngleDeg = 2.5,
+  arcSubdivisions = 5,
+): readonly number[] {
+  const count = points.length / 2;
+  if (count < 3) {
+    return points;
+  }
+
+  const isDefaultParams =
+    maxFilletMeters === 8.0 && minTurnAngleDeg === 2.5 && arcSubdivisions === 5;
+  if (isDefaultParams) {
+    const cached = smoothedPolylineCache.get(points);
+    if (cached) return cached;
+  }
+
+  const minTurnRad = (minTurnAngleDeg * Math.PI) / 180;
+  const out: number[] = [points[0]!, points[1]!];
+
+  for (let i = 1; i < count - 1; i++) {
+    const px = points[(i - 1) * 2]!;
+    const pz = points[(i - 1) * 2 + 1]!;
+    const cx = points[i * 2]!;
+    const cz = points[i * 2 + 1]!;
+    const nx = points[(i + 1) * 2]!;
+    const nz = points[(i + 1) * 2 + 1]!;
+
+    const dx1 = cx - px;
+    const dz1 = cz - pz;
+    const dx2 = nx - cx;
+    const dz2 = nz - cz;
+    const len1 = Math.hypot(dx1, dz1);
+    const len2 = Math.hypot(dx2, dz2);
+
+    if (len1 < 0.25 || len2 < 0.25) {
+      out.push(cx, cz);
+      continue;
+    }
+
+    const ux1 = dx1 / len1;
+    const uz1 = dz1 / len1;
+    const ux2 = dx2 / len2;
+    const uz2 = dz2 / len2;
+    const dot = Math.max(-1, Math.min(1, ux1 * ux2 + uz1 * uz2));
+    const turnAngle = Math.acos(dot);
+
+    if (turnAngle < minTurnRad) {
+      out.push(cx, cz);
+      continue;
+    }
+
+    // Symmetric fillet distance capped at 40% of each adjacent edge so adjacent fillets never overlap
+    const cut = Math.min(len1 * 0.4, len2 * 0.4, maxFilletMeters);
+    const qx = cx - ux1 * cut;
+    const qz = cz - uz1 * cut;
+    const rx = cx + ux2 * cut;
+    const rz = cz + uz2 * cut;
+
+    for (let s = 0; s <= arcSubdivisions; s++) {
+      const t = s / arcSubdivisions;
+      const inv = 1 - t;
+      const bx = inv * inv * qx + 2 * inv * t * cx + t * t * rx;
+      const bz = inv * inv * qz + 2 * inv * t * cz + t * t * rz;
+      out.push(bx, bz);
+    }
+  }
+
+  out.push(points[(count - 1) * 2]!, points[(count - 1) * 2 + 1]!);
+
+  if (isDefaultParams) {
+    smoothedPolylineCache.set(points, out);
+  }
+  return out;
+}
 
 function getCumulativeArcLengths(pts: readonly number[]): Float64Array {
   let cached = polylineArcLengthCache.get(pts);
@@ -151,6 +237,62 @@ export function sampleSegmentPose(
   const z0 = pts[idx * 2 + 1]!;
   const x1 = pts[(idx + 1) * 2]!;
   const z1 = pts[(idx + 1) * 2 + 1]!;
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const t = segLen > 1e-6 ? Math.max(0, Math.min(1, (clampedDist - segStart) / segLen)) : 0;
+  const dirSign = travelDirection === 'forward' ? 1 : -1;
+
+  return {
+    x: x0 + dx * t,
+    z: z0 + dz * t,
+    headingRad: Math.atan2(dx * dirSign, dz * dirSign),
+  };
+}
+
+/**
+ * Samples world position (x, z) and smooth tangent heading along a track segment's
+ * quadratic-Bezier-filleted centerline polyline, eliminating sharp polygonal corner snaps.
+ * Maps [0..segment.lengthMeters] monotonically onto the smoothed arc length so start/end
+ * node positions remain exact.
+ */
+export function sampleSmoothSegmentPose(
+  segment: TrackSegment,
+  distanceAlongSegmentMeters: number,
+  travelDirection: TrackDirection = 'forward',
+): TrackPose {
+  const smoothPts = smoothTrackPolyline(segment.points);
+  if (smoothPts === segment.points) {
+    return sampleSegmentPose(segment, distanceAlongSegmentMeters, travelDirection);
+  }
+
+  const count = smoothPts.length / 2;
+  const cum = getCumulativeArcLengths(smoothPts);
+  const smoothTotalLen = cum[count - 1] ?? segment.lengthMeters;
+  const origTotalLen = segment.lengthMeters;
+  const ratio = origTotalLen > 1e-6 ? Math.max(0, Math.min(1, distanceAlongSegmentMeters / origTotalLen)) : 0;
+  const clampedDist = ratio * smoothTotalLen;
+
+  let lo = 0;
+  let hi = count - 2;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid + 1]! < clampedDist) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+
+  let idx = lo;
+  while (idx < count - 2 && cum[idx + 1]! - cum[idx]! < 1e-6) {
+    idx++;
+  }
+  const segStart = cum[idx]!;
+  const segLen = cum[idx + 1]! - segStart;
+  const x0 = smoothPts[idx * 2]!;
+  const z0 = smoothPts[idx * 2 + 1]!;
+  const x1 = smoothPts[(idx + 1) * 2]!;
+  const z1 = smoothPts[(idx + 1) * 2 + 1]!;
   const dx = x1 - x0;
   const dz = z1 - z0;
   const t = segLen > 1e-6 ? Math.max(0, Math.min(1, (clampedDist - segStart) / segLen)) : 0;
@@ -287,4 +429,63 @@ export class TrackGraph {
 
     return errors;
   }
+}
+
+export interface PhysicalStopPlatform {
+  readonly stop: TrackStop;
+  readonly stopIds: string[];
+  readonly pose: TrackPose;
+  readonly sideSign: 1 | -1;
+  readonly fx: number;
+  readonly fz: number;
+  readonly rx: number;
+  readonly rz: number;
+}
+
+/**
+ * Collects unique physical directional stop platforms across the network.
+ * Merges multiple route-stop bindings that share the exact same physical platform
+ * (same travel direction, same platform side, within 5 m — or within 12 m for
+ * arrival/departure anchors on a single-direction terminus loop like Zwötzen),
+ * while ALWAYS preserving opposite-direction platforms on double-track stations.
+ */
+export function collectPhysicalStopPlatforms(graph: TrackGraph): PhysicalStopPlatform[] {
+  const placed: PhysicalStopPlatform[] = [];
+
+  for (const stop of graph.getAllStops()) {
+    const seg = graph.getSegment(stop.segmentId);
+    if (!seg) continue;
+
+    const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
+    const sideSign: 1 | -1 = stop.platformSide === 'left' ? -1 : 1;
+    const fx = Math.sin(pose.headingRad);
+    const fz = Math.cos(pose.headingRad);
+    const rx = Math.cos(pose.headingRad) * sideSign;
+    const rz = -Math.sin(pose.headingRad) * sideSign;
+
+    const existing = placed.find((p) => {
+      const headingDot = p.fx * fx + p.fz * fz;
+      if (headingDot <= 0.5 || p.sideSign !== sideSign) return false;
+      const dist = Math.hypot(p.pose.x - pose.x, p.pose.z - pose.z);
+      return dist < 5 || (p.stop.name === stop.name && dist < 12);
+    });
+
+    if (existing) {
+      existing.stopIds.push(stop.id);
+      continue;
+    }
+
+    placed.push({
+      stop,
+      stopIds: [stop.id],
+      pose,
+      sideSign,
+      fx,
+      fz,
+      rx,
+      rz,
+    });
+  }
+
+  return placed;
 }

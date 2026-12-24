@@ -42,7 +42,10 @@ interface TramNightRig {
   lastDirection: string;
 }
 
-/** Ground-level offset (0 m) matching Google 3D's terrain & building window alignment. */
+/**
+ * Vertical ground offset (0 m) so Babylon's lamp sockets, pitched beams & hull occluders
+ * share the exact same elevation datum as Google 3D's CLAMP_TO_GROUND tram models.
+ */
 const TRAM_GROUND_Y_OFFSET_METERS = 0;
 
 interface ModuleLightMetrics {
@@ -52,25 +55,35 @@ interface ModuleLightMetrics {
   readonly winCenterY: number;
   readonly winHeight: number;
   readonly frontZ?: number;
-  readonly hlX?: number;
+  /** Exact headlight socket local X offsets (0 for single centered historic headlamp). */
+  readonly hlXs?: readonly number[];
   readonly hlY?: number;
-  readonly tlX?: number;
+  readonly hlZ?: number;
+  readonly hlRadius?: number;
+  /** Exact taillight socket local X offsets. */
+  readonly tlXs?: readonly number[];
   readonly tlY?: number;
+  readonly tlZ?: number;
+  readonly tlRadius?: number;
 }
 
-/** Exact per-module bounds extracted directly from `public/assets/trams/*_zup.glb` materials. */
-const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
+/** Exact per-module lamp socket bounds extracted directly from `public/assets/trams/*_zup.glb`. */
+export const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
   tina_end: {
     halfWidth: 1.32,
     winCenterZ: 0.62,
     winLength: 7.45,
     winCenterY: 2.02,
     winHeight: 1.48,
-    frontZ: 4.64,
-    hlX: 0.78,
+    frontZ: 4.66,
+    hlXs: [-0.82, 0.82],
     hlY: 0.86,
-    tlX: 0.88,
+    hlZ: 4.61,
+    hlRadius: 0.16,
+    tlXs: [-0.94, 0.94],
     tlY: 1.08,
+    tlZ: 4.56,
+    tlRadius: 0.11,
   },
   tina_mid: {
     halfWidth: 1.32,
@@ -92,11 +105,15 @@ const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
     winLength: 7.6,
     winCenterY: 2.02,
     winHeight: 1.48,
-    frontZ: 4.82,
-    hlX: 0.72,
+    frontZ: 4.87,
+    hlXs: [-0.78, 0.78],
     hlY: 0.86,
-    tlX: 0.84,
+    hlZ: 4.80,
+    hlRadius: 0.15,
+    tlXs: [-0.90, 0.90],
     tlY: 1.08,
+    tlZ: 4.75,
+    tlRadius: 0.10,
   },
   ngt8g_center: {
     halfWidth: 1.32,
@@ -111,11 +128,15 @@ const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
     winLength: 7.45,
     winCenterY: 2.01,
     winHeight: 1.46,
-    frontZ: 4.34,
-    hlX: 0.64,
+    frontZ: 4.44,
+    hlXs: [-0.68, 0.68],
     hlY: 0.96,
-    tlX: 0.8,
+    hlZ: 4.33,
+    hlRadius: 0.145,
+    tlXs: [-0.85, 0.85],
     tlY: 1.16,
+    tlZ: 4.31,
+    tlRadius: 0.10,
   },
   tatra_rear: {
     halfWidth: 1.22,
@@ -123,11 +144,15 @@ const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
     winLength: 7.45,
     winCenterY: 2.01,
     winHeight: 1.46,
-    frontZ: 4.34,
-    hlX: 0.64,
+    frontZ: 4.44,
+    hlXs: [-0.68, 0.68],
     hlY: 0.96,
-    tlX: 0.8,
+    hlZ: 4.33,
+    hlRadius: 0.145,
+    tlXs: [-0.85, 0.85],
     tlY: 1.16,
+    tlZ: 4.31,
+    tlRadius: 0.10,
   },
   tatra_lowmid: {
     halfWidth: 1.22,
@@ -135,6 +160,70 @@ const MODULE_LIGHT_METRICS: Record<string, ModuleLightMetrics> = {
     winLength: 5.8,
     winCenterY: 1.97,
     winHeight: 1.36,
+  },
+  gotha_tw16: {
+    halfWidth: 1.12,
+    winCenterZ: 0,
+    winLength: 9.8,
+    winCenterY: 2.1,
+    winHeight: 1.2,
+    frontZ: 5.57,
+    hlXs: [0],
+    hlY: 1.18,
+    hlZ: 5.54,
+    hlRadius: 0.135,
+    tlXs: [-0.64, 0.64],
+    tlY: 1.2,
+    tlZ: 5.49,
+    tlRadius: 0.08,
+  },
+  gotha_bw: {
+    halfWidth: 1.12,
+    winCenterZ: 0,
+    winLength: 9.8,
+    winCenterY: 2.1,
+    winHeight: 1.2,
+    frontZ: 5.57,
+    hlXs: [0],
+    hlY: 1.18,
+    hlZ: 5.54,
+    hlRadius: 0.135,
+    tlXs: [-0.64, 0.64],
+    tlY: 1.2,
+    tlZ: 5.49,
+    tlRadius: 0.08,
+  },
+  tw12: {
+    halfWidth: 1.1,
+    winCenterZ: 0,
+    winLength: 9.2,
+    winCenterY: 2.1,
+    winHeight: 1.18,
+    frontZ: 5.12,
+    hlXs: [0],
+    hlY: 1.2,
+    hlZ: 5.09,
+    hlRadius: 0.135,
+    tlXs: [-0.64, 0.64],
+    tlY: 1.22,
+    tlZ: 5.04,
+    tlRadius: 0.08,
+  },
+  tw29: {
+    halfWidth: 1.08,
+    winCenterZ: 0,
+    winLength: 8.0,
+    winCenterY: 2.1,
+    winHeight: 1.14,
+    frontZ: 4.45,
+    hlXs: [0],
+    hlY: 1.22,
+    hlZ: 4.42,
+    hlRadius: 0.135,
+    tlXs: [-0.64, 0.64],
+    tlY: 1.24,
+    tlZ: 4.37,
+    tlRadius: 0.08,
   },
 };
 
@@ -203,58 +292,59 @@ function makeConeGradientTexture(name: string, scene: Scene): DynamicTexture {
 }
 
 function makeHeadlightBeamTexture(scene: Scene): DynamicTexture {
+  // Single centered socket-origin cone: narrow bright pinpoint at bottom (v = 0, inside the lamp socket),
+  // widening smoothly ahead to top (v = 1, fading softly to 0 on the rails).
   const tex = new DynamicTexture('gnf_headlight_beam_tex', { width: 128, height: 256 }, scene, false);
   tex.hasAlpha = true;
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
   ctx.clearRect(0, 0, 128, 256);
-  // Narrow at the lamps (bottom = near, v 0), widening ahead (top = far, v 1)
-  for (const cx of [46, 82]) {
-    for (let layer = 0; layer < 6; layer++) {
-      const spread = 0.45 + (layer / 5) * 0.65;
-      const nearW = 2.8 * spread;
-      const farW = 40 * spread;
-      const grad = ctx.createLinearGradient(0, 256, 0, 4);
-      const peak = layer < 3 ? 0.26 : 0.12;
-      grad.addColorStop(0, `rgba(255, 250, 228, ${peak})`);
-      grad.addColorStop(0.5, `rgba(255, 238, 190, ${peak * 0.5})`);
-      grad.addColorStop(1, 'rgba(255, 224, 155, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(cx - nearW, 256);
-      ctx.lineTo(cx + nearW, 256);
-      ctx.lineTo(cx + farW, 4);
-      ctx.lineTo(cx - farW, 4);
-      ctx.closePath();
-      ctx.fill();
-    }
+  const cx = 64;
+  for (let layer = 0; layer < 6; layer++) {
+    const spread = 0.40 + (layer / 5) * 0.68;
+    const nearW = 4.2 * spread;
+    const farW = 56 * spread;
+    const grad = ctx.createLinearGradient(0, 256, 0, 4);
+    const peak = layer < 3 ? 0.34 : 0.14;
+    grad.addColorStop(0, `rgba(255, 252, 232, ${peak})`);
+    grad.addColorStop(0.35, `rgba(255, 240, 196, ${peak * 0.62})`);
+    grad.addColorStop(1, 'rgba(255, 224, 155, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx - nearW, 256);
+    ctx.lineTo(cx + nearW, 256);
+    ctx.lineTo(cx + farW, 4);
+    ctx.lineTo(cx - farW, 4);
+    ctx.closePath();
+    ctx.fill();
   }
   tex.update(true);
   return tex;
 }
 
 function makeTailGlowTexture(scene: Scene): DynamicTexture {
+  // Single centered socket-origin red cone starting flush inside each red taillight socket.
   const tex = new DynamicTexture('gnf_tail_glow_tex', { width: 128, height: 128 }, scene, false);
   tex.hasAlpha = true;
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
   ctx.clearRect(0, 0, 128, 128);
-  for (const cx of [44, 84]) {
-    for (let layer = 0; layer < 4; layer++) {
-      const spread = 0.45 + (layer / 3) * 0.65;
-      const nearW = 3.2 * spread;
-      const farW = 30 * spread;
-      const grad = ctx.createLinearGradient(0, 128, 0, 4);
-      const peak = layer < 2 ? 0.36 : 0.16;
-      grad.addColorStop(0, `rgba(255, 46, 32, ${peak})`);
-      grad.addColorStop(1, 'rgba(255, 20, 14, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(cx - nearW, 128);
-      ctx.lineTo(cx + nearW, 128);
-      ctx.lineTo(cx + farW, 4);
-      ctx.lineTo(cx - farW, 4);
-      ctx.closePath();
-      ctx.fill();
-    }
+  const cx = 64;
+  for (let layer = 0; layer < 5; layer++) {
+    const spread = 0.42 + (layer / 4) * 0.66;
+    const nearW = 5.0 * spread;
+    const farW = 48 * spread;
+    const grad = ctx.createLinearGradient(0, 128, 0, 4);
+    const peak = layer < 2 ? 0.42 : 0.18;
+    grad.addColorStop(0, `rgba(255, 52, 36, ${peak})`);
+    grad.addColorStop(0.42, `rgba(255, 28, 18, ${peak * 0.52})`);
+    grad.addColorStop(1, 'rgba(255, 16, 12, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx - nearW, 128);
+    ctx.lineTo(cx + nearW, 128);
+    ctx.lineTo(cx + farW, 4);
+    ctx.lineTo(cx - farW, 4);
+    ctx.closePath();
+    ctx.fill();
   }
   tex.update(true);
   return tex;
@@ -319,6 +409,9 @@ export class GoogleNightFixtures {
   private readonly rearLensMat: StandardMaterial;
   private readonly beamMat: StandardMaterial;
   private readonly tailMat: StandardMaterial;
+  private readonly frontHaloMat: StandardMaterial;
+  private readonly rearHaloMat: StandardMaterial;
+  private readonly tramOccluderMat: StandardMaterial;
   private readonly sharedTextures: DynamicTexture[] = [];
   private readonly tramRigs = new Map<string, TramNightRig>();
   private level = 0;
@@ -338,9 +431,19 @@ export class GoogleNightFixtures {
 
     const beamTex = makeHeadlightBeamTexture(scene);
     const tailTex = makeTailGlowTexture(scene);
-    this.sharedTextures.push(beamTex, tailTex);
+    const haloTex = makeRadialGlowTexture('gnf_socket_halo_tex', scene);
+    this.sharedTextures.push(beamTex, tailTex, haloTex);
     this.beamMat = additiveTextureMat('gnf_beam_mat', scene, beamTex, new Color3(1.0, 0.97, 0.86));
     this.tailMat = additiveTextureMat('gnf_tail_mat', scene, tailTex, new Color3(1.0, 0.2, 0.14));
+    this.frontHaloMat = additiveTextureMat('gnf_front_halo_mat', scene, haloTex, new Color3(1.0, 0.97, 0.84));
+    this.rearHaloMat = additiveTextureMat('gnf_rear_halo_mat', scene, haloTex, new Color3(1.0, 0.18, 0.12));
+    // Pure-black opaque depth occluder: invisible under CSS mix-blend-mode:screen, yet writes
+    // the tram's 3D body into the depth buffer so rear/front light beams NEVER shine through the car!
+    this.tramOccluderMat = new StandardMaterial('gnf_tram_occluder_mat', scene);
+    this.tramOccluderMat.diffuseColor = Color3.Black();
+    this.tramOccluderMat.specularColor = Color3.Black();
+    this.tramOccluderMat.emissiveColor = Color3.Black();
+    this.tramOccluderMat.disableLighting = true;
   }
 
   private buildLamps(placements: ReturnType<typeof computeStreetLampPlacements>): void {
@@ -441,7 +544,9 @@ export class GoogleNightFixtures {
     this.frontLensMat.emissiveColor.set(1.0 * l, 0.96 * l, 0.8 * l);
     this.rearLensMat.emissiveColor.set(1.0 * l, 0.12 * l, 0.08 * l);
     this.beamMat.alpha = 0.34 * l;
-    this.tailMat.alpha = 0.5 * l;
+    this.tailMat.alpha = 0.48 * l;
+    this.frontHaloMat.alpha = 0.65 * l;
+    this.rearHaloMat.alpha = 0.72 * l;
   }
 
   /**
@@ -492,10 +597,11 @@ export class GoogleNightFixtures {
         const yaw = smooth
           ? ((smooth.headingGeoDeg - localHeadingToGeographicDeg(x, z, 0)) * Math.PI) / 180
           : sim.headingRad;
-        const localY = section?.localY ?? unit.currentLocalY;
-        const pitch = section?.pitchRad ?? unit.currentPitchRad;
+        const localY = this.elevationGrid.sampleLocalY(x, z);
+        // Google Maps 3D renders every Model3DElement flat (tilt = 0, roll = 0) at CLAMP_TO_GROUND(x, z).
+        // Keeping pitch = 0 prevents lamp sockets & beams from tilting away from the bumper on hills/slopes!
         mod.node.position.set(x, localY + TRAM_GROUND_Y_OFFSET_METERS, z);
-        mod.node.rotation.set(-pitch, yaw, 0);
+        mod.node.rotation.set(0, yaw, 0);
       });
     }
   }
@@ -506,7 +612,7 @@ export class GoogleNightFixtures {
     const root = new TransformNode(`gnf_tram_${unit.id}`, scene);
     const modules: TramModuleRig[] = [];
 
-    def.modules.forEach((spec, idx) => {
+    def.modules.forEach((_spec, idx) => {
       const node = new TransformNode(`gnf_tram_${unit.id}_m${idx}`, scene);
       node.parent = root;
       const endKind: 'lead' | 'trail' | null =
@@ -514,29 +620,10 @@ export class GoogleNightFixtures {
       const headMeshes: Mesh[] = [];
       const tailMeshes: Mesh[] = [];
 
-      const metrics = MODULE_LIGHT_METRICS[spec.assetKey];
-      // Note: Do NOT draw unoccluded flat billboard window planes over Google's real 3D tram body —
-      // the real Z-up night GLBs (*_zup_night.glb) already have exact window & door geometry.
-      if (endKind && metrics?.frontZ !== undefined) {
-        const frontZ = metrics.frontZ;
-        // Local +Z of an end module always points outward (trailing cab is flipped via its heading).
-        // Real headlight & taillight lenses are rendered directly on the Google 3D tram GLB
-        // (*_zup_night.glb) so they can never detach vertically on slopes or DEM seams.
-        const beam = CreateGround(`gnf_tram_${unit.id}_m${idx}_beam`, { width: 4.6, height: 17.5, subdivisions: 1 }, scene);
-        beam.position.set(0, 0.22, frontZ + 8.7);
-        beam.material = this.beamMat;
-        beam.isPickable = false;
-        beam.parent = node;
-        headMeshes.push(beam);
-
-        const tail = CreateGround(`gnf_tram_${unit.id}_m${idx}_tail`, { width: 4.4, height: 7.4, subdivisions: 1 }, scene);
-        tail.position.set(0, 0.22, frontZ + 3.6);
-        tail.material = this.tailMat;
-        tail.isPickable = false;
-        tail.parent = node;
-        tailMeshes.push(tail);
-      }
-
+      // Illuminated headlights, taillights, glowing interior LEDs & destination displays are baked
+      // directly into Google 3D's *_zup_night.glb models so they sit on Google's exact CLAMP_TO_GROUND
+      // mesh with ZERO vertical offset across every district, slope, and train switch.
+      // (Avoids detached Babylon light rigs caused by Mapzen DEM vs Google Photorealistic 3D height delta.)
       modules.push({ node, endKind, headMeshes, tailMeshes });
     });
 
@@ -558,6 +645,9 @@ export class GoogleNightFixtures {
       this.rearLensMat,
       this.beamMat,
       this.tailMat,
+      this.frontHaloMat,
+      this.rearHaloMat,
+      this.tramOccluderMat,
     ]) {
       mat?.dispose();
     }

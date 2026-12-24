@@ -6,7 +6,11 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { type TrackGraph, sampleSegmentPose } from '../track/trackGraph';
+import {
+  type TrackGraph,
+  collectPhysicalStopPlatforms,
+  smoothTrackPolyline,
+} from '../track/trackGraph';
 import type { ElevationGrid } from '../world/elevationGrid';
 import type { LightingController } from './lightingController';
 
@@ -246,6 +250,7 @@ export function createTrackNetworkRenderer(
   const halfGauge = gaugeMeters * 0.5;
 
   const trackbedBatch = new RibbonAccumulator();
+  const curbBatch = new RibbonAccumulator();
   const railBatch = new RibbonAccumulator();
   const lineBatches: Record<'1' | '2' | '3', RibbonAccumulator> = {
     '1': new RibbonAccumulator(),
@@ -259,10 +264,14 @@ export function createTrackNetworkRenderer(
     if (drawnBlocks.has(seg.blockId)) continue;
     drawnBlocks.add(seg.blockId);
 
-    trackbedBatch.addOffsetStrip(seg.points, 0, 2.06, 0.25, elevationGrid, 2.4, false);
+    const smoothPts = smoothTrackPolyline(seg.points);
+    trackbedBatch.addOffsetStrip(smoothPts, 0, 2.06, 0.25, elevationGrid, 2.4, false);
+    // Concrete granite edge curbs flanking the tramway right-of-way
+    curbBatch.addOffsetStrip(smoothPts, -1.14, 0.22, 0.242, elevationGrid, 4.0, false);
+    curbBatch.addOffsetStrip(smoothPts, 1.14, 0.22, 0.242, elevationGrid, 4.0, false);
     // Twin 1,000 mm grooved streetcar rails (Rillenschienen) with inner flangeways facing each other
-    railBatch.addOffsetStrip(seg.points, -halfGauge, 0.16, 0.295, elevationGrid, 3.2, true);
-    railBatch.addOffsetStrip(seg.points, halfGauge, 0.16, 0.295, elevationGrid, 3.2, false);
+    railBatch.addOffsetStrip(smoothPts, -halfGauge, 0.16, 0.295, elevationGrid, 3.2, true);
+    railBatch.addOffsetStrip(smoothPts, halfGauge, 0.16, 0.295, elevationGrid, 3.2, false);
   }
 
   // Build route overlay batches per GVB line (offset slightly in Y on shared sections for crisp layering)
@@ -281,7 +290,7 @@ export function createTrackNetworkRenderer(
       seen.add(segId);
       const seg = graph.getSegment(segId);
       if (seg) {
-        batch.addOffsetStrip(seg.points, 0, 0.36, lineYOffsets[lineKey], elevationGrid);
+        batch.addOffsetStrip(smoothTrackPolyline(seg.points), 0, 0.36, lineYOffsets[lineKey], elevationGrid);
       }
     }
   }
@@ -299,6 +308,14 @@ export function createTrackNetworkRenderer(
   materials.push(bedMat);
   const bedMesh = trackbedBatch.build('gera_trackbed_batch', scene, bedMat);
   if (bedMesh) meshes.push(bedMesh);
+
+  // 1b. Concrete/granite trackbed edge curbs (Bordsteine) framing the tram right-of-way
+  const trackCurbMat = new StandardMaterial('gera_trackbed_curb_mat', scene);
+  trackCurbMat.diffuseColor = new Color3(0.66, 0.65, 0.62);
+  trackCurbMat.specularColor = new Color3(0.06, 0.06, 0.06);
+  materials.push(trackCurbMat);
+  const trackCurbMesh = curbBatch.build('gera_trackbed_curbs_batch', scene, trackCurbMat);
+  if (trackCurbMesh) meshes.push(trackCurbMesh);
 
   // 2. Dual 1,000 mm grooved steel streetcar rails (Rillenschienen)
   const railMat = new StandardMaterial('gera_steel_rails_mat', scene);
@@ -328,6 +345,7 @@ export function createTrackNetworkRenderer(
     const mat = new StandardMaterial(`gera_line_${lineKey}_highlight_mat`, scene);
     mat.diffuseColor = color;
     mat.specularColor = new Color3(0.05, 0.05, 0.05);
+    mat.alpha = 0.1;
     lighting.registerNightEmissive({
       material: mat,
       dayEmissiveColor: color.scale(0.22),
@@ -396,29 +414,16 @@ export function createTrackNetworkRenderer(
   const shelterFrameParts: Mesh[] = [];
   const shelterGlassParts: Mesh[] = [];
   const signParts: Mesh[] = [];
-  const placedStops: Array<{ x: number; z: number }> = [];
 
-  for (const stop of graph.getAllStops()) {
-    const tooClose = placedStops.some((p) => Math.hypot(p.x - stop.x, p.z - stop.z) < 5);
-    if (tooClose) continue;
-
-    const seg = graph.getSegment(stop.segmentId);
-    if (!seg) continue;
-
-    placedStops.push({ x: stop.x, z: stop.z });
-    const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
-    const sideSign = stop.platformSide === 'left' ? -1 : 1;
-    const fx = Math.sin(pose.headingRad);
-    const fz = Math.cos(pose.headingRad);
-    const rx = Math.cos(pose.headingRad) * sideSign;
-    const rz = -Math.sin(pose.headingRad) * sideSign;
+  for (const physical of collectPhysicalStopPlatforms(graph)) {
+    const { stop, pose, fx, fz, rx, rz } = physical;
 
     const lowerName = stop.name.toLowerCase();
     const isHub = hubKeywords.some((kw) => lowerName.includes(kw));
     const isHeinrichCanopy =
       lowerName.includes('heinrichstraße') || lowerName.includes('heinrichstrasse');
-    // Match real GVB Gera platforms visible in DOP20 aerial imagery (44 m hubs, 36 m standard stops!)
-    const platformLength = isHub ? 44.0 : 36.0;
+    // Match real GVB Gera platforms visible in Google 3D & DOP20 aerial imagery
+    const platformLength = stop.platformLengthMeters ?? (isHub ? 44.0 : 36.0);
     const platformWidth = 2.4;
 
     const px = pose.x + rx * 2.62;
@@ -520,6 +525,178 @@ export function createTrackNetworkRenderer(
     mergedSigns.material = signMat;
     mergedSigns.freezeWorldMatrix();
     meshes.push(mergedSigns);
+  }
+
+  // 5. 3D Weiße Elster Tram & Road Bridges (Debschwitz/Heinrichsbrücke & Zwötzen Elsterbrücke)
+  //    Replaces flat river crossings with raised concrete decks, stone river piers, bank abutments,
+  //    side walkways, steel arched girder parapets, and railings.
+  const bridgeConcreteMat = new StandardMaterial('gera_elster_bridge_concrete_mat', scene);
+  bridgeConcreteMat.diffuseColor = new Color3(0.62, 0.60, 0.56);
+  bridgeConcreteMat.specularColor = new Color3(0.08, 0.08, 0.08);
+  materials.push(bridgeConcreteMat);
+
+  const bridgeSteelMat = new StandardMaterial('gera_elster_bridge_steel_mat', scene);
+  bridgeSteelMat.diffuseColor = new Color3(0.24, 0.28, 0.32);
+  bridgeSteelMat.specularColor = new Color3(0.32, 0.35, 0.38);
+  materials.push(bridgeSteelMat);
+
+  const elsterBridges: readonly {
+    readonly id: string;
+    readonly cx: number;
+    readonly cz: number;
+    readonly headingRad: number;
+    readonly spanMeters: number;
+    readonly widthMeters: number;
+  }[] = [
+    {
+      id: 'debschwitz_elster',
+      cx: -353.7,
+      cz: -998.8,
+      headingRad: (-116.5 * Math.PI) / 180,
+      spanMeters: 44.0,
+      widthMeters: 12.2,
+    },
+    {
+      id: 'zwoetzen_elster',
+      cx: 305.1,
+      cz: -3387.3,
+      headingRad: (25.7 * Math.PI) / 180,
+      spanMeters: 52.0,
+      widthMeters: 12.8,
+    },
+  ];
+
+  const bridgeConcreteParts: Mesh[] = [];
+  const bridgeSteelParts: Mesh[] = [];
+  for (const br of elsterBridges) {
+    const slope = elevationGrid.sampleSlopeAlongHeading(br.cx, br.cz, br.headingRad, br.spanMeters * 0.45);
+    const deckTopY = slope.localYMeters + 0.21;
+    const fx = Math.sin(br.headingRad);
+    const fz = Math.cos(br.headingRad);
+    const rx = Math.cos(br.headingRad);
+    const rz = -Math.sin(br.headingRad);
+    const halfW = br.widthMeters * 0.5;
+    const halfL = br.spanMeters * 0.5;
+
+    // Thick structural concrete bridge deck sitting flush beneath the 0.25 m tram trackbed
+    const deck = CreateBox(
+      `br_deck_${br.id}`,
+      { width: br.widthMeters, height: 0.72, depth: br.spanMeters },
+      scene,
+    );
+    deck.position.set(br.cx, deckTopY - 0.36, br.cz);
+    deck.rotation.set(-slope.pitchRad, br.headingRad, 0);
+    bridgeConcreteParts.push(deck);
+
+    // Raised pedestrian sidewalks & stone coping curbs along both edges of the bridge
+    for (const side of [-1, 1] as const) {
+      const swOffset = side * (halfW - 0.95);
+      const sidewalk = CreateBox(
+        `br_sw_${br.id}_${side}`,
+        { width: 1.9, height: 0.28, depth: br.spanMeters },
+        scene,
+      );
+      sidewalk.position.set(br.cx + rx * swOffset, deckTopY + 0.14, br.cz + rz * swOffset);
+      sidewalk.rotation.set(-slope.pitchRad, br.headingRad, 0);
+      bridgeConcreteParts.push(sidewalk);
+
+      // Steel parapet railings (top rail, mid rail, and vertical stanchion posts every 2.8 m)
+      const railOffset = side * (halfW - 0.12);
+      for (const railH of [0.68, 1.18]) {
+        const rail = CreateBox(
+          `br_rail_${br.id}_${side}_${railH}`,
+          { width: 0.11, height: 0.09, depth: br.spanMeters },
+          scene,
+        );
+        rail.position.set(br.cx + rx * railOffset, deckTopY + railH, br.cz + rz * railOffset);
+        rail.rotation.set(-slope.pitchRad, br.headingRad, 0);
+        bridgeSteelParts.push(rail);
+      }
+      const postCount = Math.floor(br.spanMeters / 2.8);
+      for (let p = 0; p <= postCount; p++) {
+        const along = -halfL + (p / postCount) * br.spanMeters;
+        const post = CreateBox(
+          `br_post_${br.id}_${side}_${p}`,
+          { width: 0.12, height: 1.02, depth: 0.12 },
+          scene,
+        );
+        post.position.set(
+          br.cx + rx * railOffset + fx * along,
+          deckTopY + 0.72,
+          br.cz + rz * railOffset + fz * along,
+        );
+        post.rotation.y = br.headingRad;
+        bridgeSteelParts.push(post);
+      }
+
+      // Shallow steel arch truss rib framing both outer sides of the bridge
+      const archSegs = 6;
+      for (let a = 0; a < archSegs; a++) {
+        const t0 = -1 + (a / archSegs) * 2;
+        const t1 = -1 + ((a + 1) / archSegs) * 2;
+        const tm = (t0 + t1) * 0.5;
+        const along0 = t0 * (halfL - 1.5);
+        const along1 = t1 * (halfL - 1.5);
+        const y0 = deckTopY + 0.25 + (1 - t0 * t0) * 2.4;
+        const y1 = deckTopY + 0.25 + (1 - t1 * t1) * 2.4;
+        const segLen = Math.hypot(along1 - along0, y1 - y0);
+        const pitch = Math.atan2(y1 - y0, along1 - along0);
+        const rib = CreateBox(
+          `br_arch_${br.id}_${side}_${a}`,
+          { width: 0.26, height: 0.30, depth: segLen + 0.12 },
+          scene,
+        );
+        rib.position.set(
+          br.cx + rx * railOffset + fx * (tm * (halfL - 1.5)),
+          (y0 + y1) * 0.5,
+          br.cz + rz * railOffset + fz * (tm * (halfL - 1.5)),
+        );
+        rib.rotation.set(-pitch, br.headingRad, 0);
+        bridgeSteelParts.push(rib);
+      }
+    }
+
+    // Twin stone river piers descending into the Weiße Elster + bank abutments at both ends
+    for (const along of [-halfL * 0.36, halfL * 0.36]) {
+      const pier = CreateBox(
+        `br_pier_${br.id}_${along}`,
+        { width: br.widthMeters + 0.8, height: 4.2, depth: 2.2 },
+        scene,
+      );
+      pier.position.set(br.cx + fx * along, deckTopY - 2.6, br.cz + fz * along);
+      pier.rotation.y = br.headingRad;
+      bridgeConcreteParts.push(pier);
+    }
+    for (const endSign of [-1, 1] as const) {
+      const abut = CreateBox(
+        `br_abut_${br.id}_${endSign}`,
+        { width: br.widthMeters + 1.4, height: 3.4, depth: 3.2 },
+        scene,
+      );
+      abut.position.set(
+        br.cx + fx * (endSign * (halfL - 0.8)),
+        deckTopY - 1.8,
+        br.cz + fz * (endSign * (halfL - 0.8)),
+      );
+      abut.rotation.y = br.headingRad;
+      bridgeConcreteParts.push(abut);
+    }
+  }
+
+  const mergedBridgeConcrete = Mesh.MergeMeshes(bridgeConcreteParts, true, true, undefined, false, false);
+  if (mergedBridgeConcrete) {
+    mergedBridgeConcrete.name = 'gera_elster_bridges_concrete';
+    mergedBridgeConcrete.material = bridgeConcreteMat;
+    mergedBridgeConcrete.receiveShadows = true;
+    mergedBridgeConcrete.freezeWorldMatrix();
+    meshes.push(mergedBridgeConcrete);
+  }
+  const mergedBridgeSteel = Mesh.MergeMeshes(bridgeSteelParts, true, true, undefined, false, false);
+  if (mergedBridgeSteel) {
+    mergedBridgeSteel.name = 'gera_elster_bridges_steel';
+    mergedBridgeSteel.material = bridgeSteelMat;
+    mergedBridgeSteel.freezeWorldMatrix();
+    meshes.push(mergedBridgeSteel);
   }
 
   const syncLineHighlightVisibility = (): void => {

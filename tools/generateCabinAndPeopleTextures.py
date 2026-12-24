@@ -22,7 +22,7 @@ import numpy as np
 WORKSPACE = os.path.abspath(os.getcwd())
 BLEND_OUT = os.path.join(WORKSPACE, "assets_src", "environment", "gera_fp_cabin_textures_m19.blend")
 TEX_OUT_DIR = os.path.join(WORKSPACE, "public", "assets", "textures", "fp")
-TEX_SIZE = 512
+TEX_SIZE = 1024
 
 
 def clear_scene():
@@ -48,7 +48,7 @@ def create_bake_plane():
     return bpy.context.active_object
 
 
-def save_image_jpg(img, path, quality=88):
+def save_image_jpg(img, path, quality=94):
     scene = bpy.context.scene
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = quality

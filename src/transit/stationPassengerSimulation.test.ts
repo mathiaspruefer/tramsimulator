@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TrackGraph, type TrackNetworkDataset } from '../track/trackGraph';
+import rawGeraTracks from '../../public/data/gera_tracks_m5.json';
+import {
+  TrackGraph,
+  type TrackNetworkDataset,
+  collectPhysicalStopPlatforms,
+  sampleSegmentPose,
+} from '../track/trackGraph';
 import { sampleArticulatedTramPose } from '../vehicles/tramArticulation';
 import { getTramModelDefinition } from '../vehicles/tramCatalog';
 import { createTramStateOnRoute } from '../vehicles/tramKinematics';
@@ -136,5 +142,43 @@ describe('StationPassengerSimulation (exit-before-enter)', () => {
     expect(boardingEverOccurredWhileAlighting).toBe(false);
     expect(totalExited).toBeGreaterThan(0);
     expect(totalBoarded).toBeGreaterThan(0);
+  });
+
+  it('preserves both opposite-direction platforms at all 39 bidirectional Gera stations', () => {
+    const graph = new TrackGraph(rawGeraTracks as unknown as TrackNetworkDataset);
+    const physicalPlatforms = collectPhysicalStopPlatforms(graph);
+    const sim = new StationPassengerSimulation(graph);
+
+    expect(physicalPlatforms.length).toBe(80);
+    expect(sim.platforms.length).toBe(80);
+
+    const byName = new Map<string, typeof physicalPlatforms>();
+    for (const p of physicalPlatforms) {
+      const list = byName.get(p.stop.name) ?? [];
+      list.push(p);
+      byName.set(p.stop.name, list);
+    }
+
+    expect(byName.size).toBe(41);
+
+    for (const [name, plats] of byName.entries()) {
+      if (name === 'Bahnhof Zwötzen' || name === 'Zwötzen') {
+        expect(plats.length).toBe(1);
+      } else {
+        expect(plats.length, `${name} should have both opposite-direction platforms`).toBe(2);
+        const dot = plats[0]!.fx * plats[1]!.fx + plats[0]!.fz * plats[1]!.fz;
+        expect(dot, `${name} platforms should face opposite directions`).toBeLessThan(-0.5);
+      }
+    }
+
+    // Every single one of the 140 directional route stops must match its own direction's platform
+    for (const stop of graph.getAllStops()) {
+      const seg = graph.getSegment(stop.segmentId)!;
+      const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
+      expect(
+        sim.getPlatformSideForTram(pose.x, pose.z, pose.headingRad),
+        `Stop ${stop.id} (${stop.name}) must match a platform in its travel direction`,
+      ).toBe('right');
+    }
   });
 });

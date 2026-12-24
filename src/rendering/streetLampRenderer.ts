@@ -49,9 +49,9 @@ export function computeStreetLampPlacements(
 ): StreetLampPlacement[] {
   const placements: StreetLampPlacement[] = [];
   const occupiedCells = new Set<string>();
-  const CELL_METERS = 20;
-  const LAMP_SPACING_METERS = 34;
-  const CURB_OFFSET_METERS = 6.2;
+  const CELL_METERS = 11;
+  const LAMP_SPACING_METERS = 18;
+  const CURB_OFFSET_METERS = 6.0;
 
   const stops = trackGraph.getAllStops();
   let sideToggle = 0;
@@ -69,7 +69,7 @@ export function computeStreetLampPlacements(
     }
     // Keep poles neatly outside tram stop canopies & platform boarding zones
     for (const st of stops) {
-      if (Math.hypot(x - st.x, z - st.z) < 14.5) {
+      if (Math.hypot(x - st.x, z - st.z) < 10.5) {
         return;
       }
     }
@@ -150,13 +150,13 @@ export function createStreetLampRenderer(
   const poolTex = createSoftLampGlowTexture(
     'gera_streetlamp_pool_tex',
     scene,
-    'rgba(255, 224, 148, 0.88)',
-    'rgba(255, 178, 76, 0.34)',
+    'rgba(255, 236, 178, 0.96)',
+    'rgba(255, 198, 102, 0.56)',
   );
   const poolMat = new StandardMaterial('gera_streetlamp_pool_mat', scene);
   poolMat.diffuseTexture = poolTex;
   poolMat.emissiveTexture = poolTex;
-  poolMat.emissiveColor = new Color3(1, 1, 1);
+  poolMat.emissiveColor = new Color3(1.15, 1.08, 0.92);
   poolMat.diffuseColor = Color3.Black();
   poolMat.specularColor = Color3.Black();
   poolMat.disableLighting = true;
@@ -169,13 +169,13 @@ export function createStreetLampRenderer(
   const haloTex = createSoftLampGlowTexture(
     'gera_streetlamp_halo_tex',
     scene,
-    'rgba(255, 245, 210, 0.98)',
-    'rgba(255, 206, 118, 0.42)',
+    'rgba(255, 250, 224, 1.0)',
+    'rgba(255, 218, 134, 0.62)',
   );
   const haloMat = new StandardMaterial('gera_streetlamp_halo_mat', scene);
   haloMat.diffuseTexture = haloTex;
   haloMat.emissiveTexture = haloTex;
-  haloMat.emissiveColor = new Color3(1, 1, 1);
+  haloMat.emissiveColor = new Color3(1.2, 1.12, 0.95);
   haloMat.diffuseColor = Color3.Black();
   haloMat.specularColor = Color3.Black();
   haloMat.disableLighting = true;
@@ -184,6 +184,35 @@ export function createStreetLampRenderer(
   haloMat.alpha = 0;
   haloMat.backFaceCulling = false;
   haloMat.disableDepthWrite = true;
+
+  // Silky smooth volumetric downward light cone texture (soft airy falloff with zero harsh seams)
+  const coneTex = new DynamicTexture('gera_streetlamp_cone_tex', { width: 32, height: 128 }, scene, false);
+  coneTex.hasAlpha = true;
+  {
+    const cctx = coneTex.getContext();
+    cctx.clearRect(0, 0, 32, 128);
+    const cgrad = cctx.createLinearGradient(0, 0, 0, 128);
+    cgrad.addColorStop(0.0, 'rgba(255, 240, 195, 0.0)');
+    cgrad.addColorStop(0.12, 'rgba(255, 236, 182, 0.22)');
+    cgrad.addColorStop(0.45, 'rgba(255, 212, 132, 0.11)');
+    cgrad.addColorStop(0.78, 'rgba(255, 198, 108, 0.035)');
+    cgrad.addColorStop(1.0, 'rgba(255, 190, 90, 0.0)');
+    cctx.fillStyle = cgrad;
+    cctx.fillRect(0, 0, 32, 128);
+    coneTex.update(false);
+  }
+  const coneMat = new StandardMaterial('gera_streetlamp_cone_mat', scene);
+  coneMat.diffuseTexture = coneTex;
+  coneMat.emissiveTexture = coneTex;
+  coneMat.emissiveColor = new Color3(1.0, 0.93, 0.76);
+  coneMat.diffuseColor = Color3.Black();
+  coneMat.specularColor = Color3.Black();
+  coneMat.disableLighting = true;
+  coneMat.useAlphaFromDiffuseTexture = true;
+  coneMat.alphaMode = Constants.ALPHA_ADD;
+  coneMat.alpha = 0;
+  coneMat.backFaceCulling = false;
+  coneMat.disableDepthWrite = true;
 
   const POLE_H = 6.2;
   const ARM_LEN = 1.55;
@@ -214,29 +243,40 @@ export function createStreetLampRenderer(
 
   const haloMesh = CreateGround(
     'gera_working_streetlamp_halos',
-    { width: 2.8, height: 2.8, subdivisions: 1 },
+    { width: 4.2, height: 4.2, subdivisions: 1 },
     scene,
   );
   haloMesh.material = haloMat;
   haloMesh.isPickable = false;
   haloMesh.isVisible = false;
 
+  const CONE_H = 5.6;
+  const coneMesh = CreateCylinder(
+    'gera_working_streetlamp_cones',
+    { height: CONE_H, diameterTop: 0.85, diameterBottom: 10.6, tessellation: 24, hasRings: false },
+    scene,
+  );
+  coneMesh.material = coneMat;
+  coneMesh.isPickable = false;
+  coneMesh.isVisible = false;
+
   const poolMesh = CreateGround(
     'gera_working_streetlamp_pools',
-    { width: 17.0, height: 17.0, subdivisions: 1 },
+    { width: 28.0, height: 28.0, subdivisions: 1 },
     scene,
   );
   poolMesh.material = poolMat;
   poolMesh.isPickable = false;
   poolMesh.isVisible = false;
 
-  const meshes: Mesh[] = [poleMesh, armMesh, headMesh, haloMesh, poolMesh];
+  const meshes: Mesh[] = [poleMesh, armMesh, headMesh, haloMesh, coneMesh, poolMesh];
 
   if (count > 0) {
     const poleBuf = new Float32Array(count * 16);
     const armBuf = new Float32Array(count * 16);
     const headBuf = new Float32Array(count * 16);
     const haloBuf = new Float32Array(count * 16);
+    const coneBuf = new Float32Array(count * 16);
     const poolBuf = new Float32Array(count * 16);
     const unitScale = new Vector3(1, 1, 1);
 
@@ -275,6 +315,12 @@ export function createStreetLampRenderer(
       Matrix.Compose(
         unitScale,
         Quaternion.Identity(),
+        new Vector3(lampX, p.poleY + POLE_H - 0.28 - CONE_H * 0.5, lampZ),
+      ).copyToArray(coneBuf, i * 16);
+
+      Matrix.Compose(
+        unitScale,
+        Quaternion.Identity(),
         new Vector3(lampX, groundAtLampY + 0.36, lampZ),
       ).copyToArray(poolBuf, i * 16);
     }
@@ -283,6 +329,7 @@ export function createStreetLampRenderer(
     armMesh.thinInstanceSetBuffer('matrix', armBuf, 16, true);
     headMesh.thinInstanceSetBuffer('matrix', headBuf, 16, true);
     haloMesh.thinInstanceSetBuffer('matrix', haloBuf, 16, true);
+    coneMesh.thinInstanceSetBuffer('matrix', coneBuf, 16, true);
     poolMesh.thinInstanceSetBuffer('matrix', poolBuf, 16, true);
     for (const m of meshes) m.alwaysSelectAsActiveMesh = true;
   } else {
@@ -299,12 +346,14 @@ export function createStreetLampRenderer(
       lastBlend = t;
 
       // Smoothly illuminate the 3D lantern head bulb from off -> bright warm sodium/LED glow
-      headMat.emissiveColor.set(1.0 * t, 0.88 * t, 0.58 * t);
+      headMat.emissiveColor.set(1.15 * t, 0.98 * t, 0.68 * t);
       const showGlows = count > 0 && t > 0.02;
       haloMesh.isVisible = showGlows;
+      coneMesh.isVisible = showGlows;
       poolMesh.isVisible = showGlows;
-      haloMat.alpha = t * 0.92;
-      poolMat.alpha = t * 0.55;
+      haloMat.alpha = t * 0.9;
+      coneMat.alpha = t * 0.36;
+      poolMat.alpha = t * 0.72;
     },
     dispose: () => {
       for (const m of meshes) m.dispose();
@@ -312,8 +361,10 @@ export function createStreetLampRenderer(
       headMat.dispose();
       poolMat.dispose();
       haloMat.dispose();
+      coneMat.dispose();
       poolTex.dispose();
       haloTex.dispose();
+      coneTex.dispose();
     },
   };
 }

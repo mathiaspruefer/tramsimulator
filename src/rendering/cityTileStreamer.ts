@@ -226,30 +226,6 @@ interface LoadedTileVisual {
   hasTrafficRegistered: boolean;
 }
 
-function createTerrainTexture(scene: Scene): DynamicTexture {
-  const size = 512;
-  const tex = new DynamicTexture('gera_full_terrain_tex', size, scene, true);
-  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-
-  // Neutral bright base so per-vertex hypsometric elevation tinting shines naturally
-  ctx.fillStyle = '#ece9e1';
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 1400; i++) {
-    const x = (i * 197 + 37) % size;
-    const y = (i * 353 + 71) % size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,252,240,0.045)' : 'rgba(40,36,28,0.045)';
-    ctx.fillRect(x, y, 2 + (i % 4), 2 + ((i * 3) % 4));
-  }
-  ctx.strokeStyle = 'rgba(180, 160, 120, 0.16)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, size - 2, size - 2);
-
-  tex.update();
-  tex.wrapU = DynamicTexture.WRAP_ADDRESSMODE;
-  tex.wrapV = DynamicTexture.WRAP_ADDRESSMODE;
-  return tex;
-}
-
 /**
  * Builds the continuous 3D contoured Gera terrain mesh (125 m DEM grid)
  * with smooth central-difference normals and classic-RTS hypsometric valley/upland tinting.
@@ -289,25 +265,25 @@ function buildGeraTerrainMesh(
       normals[idx * 3 + 1] = 1 / nLen;
       normals[idx * 3 + 2] = -dhdz / nLen;
 
-      // Align 500 m texture grid cells 1:1 with the 500 m spatial tile system
-      uvs[idx * 2] = x / 500;
-      uvs[idx * 2 + 1] = z / 500;
+      // Tile crisp natural ground/meadow texture every 22 m so street-level views have fine detail
+      uvs[idx * 2] = x / 22;
+      uvs[idx * 2 + 1] = z / 22;
 
-      // Subtle classic-RTS hypsometric tint: Elster valley sage -> central stone -> upland hills
+      // Subtle natural Elster valley meadow-sage -> warm urban green-earth -> upland hills
       const slopeShade = Math.max(0.84, 1.0 - Math.hypot(dhdx, dhdz) * 0.9);
-      let cr = 0.62;
-      let cg = 0.6;
-      let cb = 0.51;
+      let cr = 0.72;
+      let cg = 0.78;
+      let cb = 0.64;
       if (y < -2) {
         const t = Math.min(1, (-2 - y) / 14);
-        cr = 0.62 - 0.1 * t;
-        cg = 0.6 - 0.02 * t;
-        cb = 0.51 - 0.05 * t;
+        cr = 0.72 - 0.08 * t;
+        cg = 0.78 + 0.02 * t;
+        cb = 0.64 - 0.04 * t;
       } else if (y > 12) {
         const t = Math.min(1, (y - 12) / 55);
-        cr = 0.62 + 0.04 * t;
-        cg = 0.6 + 0.02 * t;
-        cb = 0.51 - 0.06 * t;
+        cr = 0.72 + 0.05 * t;
+        cg = 0.78 + 0.02 * t;
+        cb = 0.64 - 0.06 * t;
       }
       colors[idx * 4] = cr * slopeShade;
       colors[idx * 4 + 1] = cg * slopeShade;
@@ -399,7 +375,6 @@ export class CityTileStreamer {
   private readonly streetlampPoolMesh: Mesh;
   private readonly streetlampPoolMat: StandardMaterial;
   private readonly groundMesh: Mesh;
-  private readonly trackClearance?: TrackCorridorClearanceIndex;
   private suppressedTileKeys = new Set<string>();
   private suppressedBuildingTileKeys = new Set<string>();
 
@@ -420,14 +395,13 @@ export class CityTileStreamer {
     elevationGrid: ElevationGrid,
     config: TileStreamingConfig = DEFAULT_TILE_STREAMING_CONFIG,
     googleMapsService?: GoogleMapsTileService,
-    trackClearance?: TrackCorridorClearanceIndex,
+    _trackClearance?: TrackCorridorClearanceIndex,
   ) {
     this.scene = scene;
     this.lighting = lighting;
     this.manifest = manifest;
     this.elevationGrid = elevationGrid;
     this.googleMapsService = googleMapsService;
-    this.trackClearance = trackClearance;
     this.trafficSim = trafficSim;
     this.config = { ...config, tileSizeMeters: manifest.tileSizeMeters };
     this.activeConfig = { ...this.config };
@@ -438,12 +412,33 @@ export class CityTileStreamer {
     }
 
     // 1. Continuous 3D contoured Gera terrain mesh (125 m real DEM elevation grid)
-    const terrainTex = createTerrainTexture(scene);
-    this.sharedTextures.push(terrainTex);
+    const terrainDiffTex = new Texture(
+      './assets/textures/fp/grass_meadow_albedo.jpg',
+      scene,
+      false,
+      true,
+      Texture.TRILINEAR_SAMPLINGMODE,
+    );
+    terrainDiffTex.wrapU = Texture.WRAP_ADDRESSMODE;
+    terrainDiffTex.wrapV = Texture.WRAP_ADDRESSMODE;
+    terrainDiffTex.anisotropicFilteringLevel = 8;
+    const terrainBumpTex = new Texture(
+      './assets/textures/fp/grass_meadow_normal.jpg',
+      scene,
+      false,
+      true,
+      Texture.TRILINEAR_SAMPLINGMODE,
+    );
+    terrainBumpTex.wrapU = Texture.WRAP_ADDRESSMODE;
+    terrainBumpTex.wrapV = Texture.WRAP_ADDRESSMODE;
+    terrainBumpTex.anisotropicFilteringLevel = 4;
+    this.sharedTextures.push(terrainDiffTex, terrainBumpTex);
     const groundMat = new StandardMaterial('gera_m8_terrain_mat', scene);
-    groundMat.diffuseTexture = terrainTex;
+    groundMat.diffuseTexture = terrainDiffTex;
+    groundMat.bumpTexture = terrainBumpTex;
+    groundMat.bumpTexture.level = 0.55;
     groundMat.diffuseColor = Color3.White();
-    groundMat.specularColor = new Color3(0.03, 0.03, 0.03);
+    groundMat.specularColor = new Color3(0.04, 0.05, 0.03);
     this.sharedMaterials.push(groundMat);
     const ground = buildGeraTerrainMesh(scene, elevationGrid, groundMat);
     this.groundMesh = ground;
@@ -1276,6 +1271,15 @@ export class CityTileStreamer {
       this.disposeGroundPatch(tile.satellitePatch);
     }
     tile.satellitePatch = { mesh, material: mat, texture: tex };
+
+    // Rebuild tile meshes with hasOrthoGround=true so stylized OSM roads/parks move to
+    // fpSurfaceMeshes (1st-person only) instead of covering up the Google Satellite imagery!
+    const rebuilt = this.buildTileMeshes(tile.data, tile.lod, tile.lod2Data, true);
+    for (const m of tile.meshes) m.dispose(false, false);
+    for (const m of tile.fpSurfaceMeshes) m.dispose(false, false);
+    tile.meshes = rebuilt.meshes;
+    tile.fpSurfaceMeshes = rebuilt.fpSurfaceMeshes;
+    this.applyTileSuppression(tile);
   }
 
   private rebuildLod1Silhouettes(): void {
@@ -1285,67 +1289,22 @@ export class CityTileStreamer {
   }
 
   /**
-   * Rebuilds ThinInstance park trees and night arterial streetlamp pools across all loaded LOD 3 tiles.
+   * Rebuilds ThinInstance night arterial streetlamp pools across all loaded LOD 3 tiles.
+   * (Geographically accurate trees strictly within 100 m of tram tracks are rendered by
+   * GeraEnvironmentRenderer to save memory and avoid duplicate procedural park trees.)
    */
   private rebuildInstancedEnvironmentProps(): void {
-    const trunkMats: number[] = [];
-    const canopyMats: number[] = [];
     const lampMats: number[] = [];
-    const idRot = Quaternion.Identity();
     const flatDiscRot = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.PI / 2);
-    const maxTrees = 260;
     const maxLamps = 180;
+
+    this.treeTrunkMesh.isVisible = false;
+    this.treeCanopyMesh.isVisible = false;
 
     for (const tile of this.loadedTiles.values()) {
       if (tile.lod !== 3) continue;
       if (this.suppressedTileKeys.has(tile.key) || this.suppressedBuildingTileKeys.has(tile.key)) {
         continue;
-      }
-
-      // Scatter stylized classic park trees inside park polygons
-      for (const area of tile.data.areas) {
-        if (area.c !== 'park' || trunkMats.length / 16 >= maxTrees) continue;
-        const ptsCount = area.ring.length / 2;
-        if (ptsCount < 3) continue;
-
-        let cx = 0;
-        let cz = 0;
-        for (let i = 0; i < area.ring.length; i += 2) {
-          cx += area.ring[i]!;
-          cz += area.ring[i + 1]!;
-        }
-        cx /= ptsCount;
-        cz /= ptsCount;
-
-        // Place 1 center tree + up to 3 inset perimeter trees per park
-        const candidates: Array<[number, number]> = [[cx, cz]];
-        const stride = Math.max(1, Math.floor(ptsCount / 3));
-        for (let idx = 0; idx < ptsCount && candidates.length < 4; idx += stride) {
-          const px = area.ring[idx * 2]!;
-          const pz = area.ring[idx * 2 + 1]!;
-          const tx = cx + (px - cx) * 0.55;
-          const tz = cz + (pz - cz) * 0.55;
-          if (Math.hypot(tx - cx, tz - cz) > 8) {
-            candidates.push([tx, tz]);
-          }
-        }
-
-        for (const [tx, tz] of candidates) {
-          if (trunkMats.length / 16 >= maxTrees) break;
-          if (this.trackClearance?.isPointBlocked(tx, tz)) continue;
-          const scale = 0.85 + ((Math.abs(Math.round(tx * 7 + tz * 13)) % 45) / 100);
-          const groundY = this.elevationGrid.sampleLocalY(tx, tz);
-          Matrix.Compose(
-            new Vector3(scale, scale, scale),
-            idRot,
-            new Vector3(tx, groundY + 1.3 * scale, tz),
-          ).copyToArray(trunkMats, trunkMats.length);
-          Matrix.Compose(
-            new Vector3(scale, scale * 1.15, scale),
-            idRot,
-            new Vector3(tx, groundY + 4.1 * scale, tz),
-          ).copyToArray(canopyMats, canopyMats.length);
-        }
       }
 
       // Place warm night streetlamp glow pools along arterial streets (~45 m spacing)
@@ -1372,16 +1331,6 @@ export class CityTileStreamer {
           }
         }
       }
-    }
-
-    if (trunkMats.length > 0) {
-      this.treeTrunkMesh.isVisible = true;
-      this.treeCanopyMesh.isVisible = true;
-      this.treeTrunkMesh.thinInstanceSetBuffer('matrix', new Float32Array(trunkMats), 16, false);
-      this.treeCanopyMesh.thinInstanceSetBuffer('matrix', new Float32Array(canopyMats), 16, false);
-    } else {
-      this.treeTrunkMesh.isVisible = false;
-      this.treeCanopyMesh.isVisible = false;
     }
 
     if (lampMats.length > 0) {

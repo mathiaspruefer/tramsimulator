@@ -136,6 +136,43 @@ function projectPointOntoPolyline(px, pz, flatPoints) {
   };
 }
 
+function sampleSegmentHeadingAt(flatPoints, targetDist) {
+  let acc = 0;
+  for (let i = 0; i < flatPoints.length - 2; i += 2) {
+    const dx = flatPoints[i + 2] - flatPoints[i];
+    const dz = flatPoints[i + 3] - flatPoints[i + 1];
+    const len = Math.hypot(dx, dz);
+    if (acc + len >= targetDist || i === flatPoints.length - 4) {
+      return Math.atan2(dx, dz);
+    }
+    acc += len;
+  }
+  return 0;
+}
+
+function computePolylineMidpoint(pts) {
+  if (pts.length === 0) return { x: 0, z: 0 };
+  if (pts.length === 1) return pts[0];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+  }
+  if (total < 1e-6) return pts[0];
+  const half = total * 0.5;
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dx = pts[i + 1].x - pts[i].x;
+    const dz = pts[i + 1].z - pts[i].z;
+    const len = Math.hypot(dx, dz);
+    if (acc + len >= half && len > 1e-6) {
+      const t = (half - acc) / len;
+      return { x: pts[i].x + dx * t, z: pts[i].z + dz * t };
+    }
+    acc += len;
+  }
+  return pts[pts.length - 1];
+}
+
 function bfsNodePath(startNodeId, endNodeId, adjByStartNode) {
   if (startNodeId === endNodeId) return [];
   const queue = [{ nodeId: startNodeId, segIds: [] }];
@@ -341,6 +378,22 @@ async function main() {
   const prototypeRoutes = [];
   const segmentLineSet = new Map(); // blockId -> Set<lineNumber>
 
+  // Extract real OSM platform ways so Babylon 3D platforms align 1:1 with Google 3D / DOP20 physical platforms
+  // (OSM `stop_position` nodes sit at the leading stopping mark, ~15-22 m forward of the platform center!)
+  const osmPlatformWays = [...osmWays.values()]
+    .filter((w) => w.tags && (w.tags.public_transport === 'platform' || w.tags.railway === 'platform'))
+    .map((w) => {
+      const pts = (w.nodes ?? [])
+        .map((nid) => osmNodes.get(nid))
+        .filter(Boolean)
+        .map((n) => wgs84ToLocal(n.lat, n.lon));
+      const closed =
+        Array.isArray(w.nodes) && w.nodes.length >= 3 && w.nodes[0] === w.nodes[w.nodes.length - 1];
+      return { id: w.id, name: w.tags.name ?? '', closed, pts };
+    })
+    .filter((pw) => pw.pts.length >= 2);
+  let platformAlignedCount = 0;
+
   for (const spec of TARGET_RELATIONS) {
     const rel = osmRels.get(spec.relId);
     if (!rel || !Array.isArray(rel.members)) {
@@ -463,23 +516,95 @@ async function main() {
       }
 
       if (bestSeg && bestProj && bestProj.distanceMeters <= 20) {
+        // Align stop anchor to the real physical OSM platform center (matching Google 3D & DOP20 imagery)
+        let anchorSeg = bestSeg;
+        let anchorProj = bestProj;
+        let platformSide = 'right';
+        let platformLengthMeters = undefined;
+
+        const headingRad = sampleSegmentHeadingAt(bestSeg.points, bestProj.alongMeters);
+        const fx = Math.sin(headingRad);
+        const fz = Math.cos(headingRad);
+        const rx = Math.cos(headingRad);
+        const rz = -Math.sin(headingRad);
+
+        let matchedPlat = null;
+        let matchedScore = Infinity;
+        for (const pw of osmPlatformWays) {
+          if (pw.closed) continue;
+          let minA = Infinity;
+          let maxA = -Infinity;
+          let latSum = 0;
+          for (const p of pw.pts) {
+            const a = (p.x - bestProj.x) * fx + (p.z - bestProj.z) * fz;
+            const l = (p.x - bestProj.x) * rx + (p.z - bestProj.z) * rz;
+            if (a < minA) minA = a;
+            if (a > maxA) maxA = a;
+            latSum += l;
+          }
+          const len = maxA - minA;
+          const avgLat = latSum / pw.pts.length;
+          const distOutsideSpan = Math.max(0, minA, -maxA);
+          if (len < 12 || len > 75 || Math.abs(avgLat) > 10 || distOutsideSpan > 15) continue;
+          const score = Math.abs(avgLat) + distOutsideSpan * 2 + (avgLat < 0 ? 4 : 0);
+          if (score < matchedScore) {
+            matchedScore = score;
+            matchedPlat = { pw, len, avgLat };
+          }
+        }
+
+        let targetCenter = null;
+        if (matchedPlat) {
+          targetCenter = computePolylineMidpoint(matchedPlat.pw.pts);
+          platformLengthMeters = roundCm(Math.max(24, Math.min(60, matchedPlat.len)));
+          platformSide = matchedPlat.avgLat < -0.5 ? 'left' : 'right';
+        } else if (osmNode.tags.name.toLowerCase().includes('heinrichstraße') || osmNode.tags.name.toLowerCase().includes('heinrichstrasse')) {
+          // Heinrichstraße is a 113 m multi-bay island area; shift 16 m back from front stop_position onto the bay center
+          targetCenter = {
+            x: bestProj.x - fx * 16.0,
+            z: bestProj.z - fz * 16.0,
+          };
+          platformLengthMeters = 44.0;
+        }
+
+        if (targetCenter) {
+          let platSeg = null;
+          let platProj = null;
+          for (const sid of routeSegmentIds) {
+            const seg = segById.get(sid);
+            if (!seg) continue;
+            const proj = projectPointOntoPolyline(targetCenter.x, targetCenter.z, seg.points);
+            if (Math.hypot(proj.x - bestProj.x, proj.z - bestProj.z) > 45) continue;
+            if (!platProj || proj.distanceMeters < platProj.distanceMeters) {
+              platProj = proj;
+              platSeg = seg;
+            }
+          }
+          if (platSeg && platProj && platProj.distanceMeters <= 12) {
+            anchorSeg = platSeg;
+            anchorProj = platProj;
+            platformAlignedCount++;
+          }
+        }
+
         const stopId = `stop_${spec.routeId}_${osmNode.id}`;
         if (!stopsMap.has(stopId)) {
           stopsMap.set(stopId, {
             id: stopId,
             name: osmNode.tags.name,
-            segmentId: bestSeg.id,
-            distanceAlongSegmentMeters: bestProj.alongMeters,
-            x: bestProj.x,
-            z: bestProj.z,
-            platformSide: 'right',
+            segmentId: anchorSeg.id,
+            distanceAlongSegmentMeters: anchorProj.alongMeters,
+            x: anchorProj.x,
+            z: anchorProj.z,
+            platformSide,
+            ...(platformLengthMeters !== undefined ? { platformLengthMeters } : {}),
             servedLines: [spec.lineNumber],
             osmRef: `node/${osmNode.id}`,
           });
         }
         // Avoid duplicate consecutive identical stop names in one route
-        if (!seenStopNames.has(`${osmNode.tags.name}_${bestSeg.id}`)) {
-          seenStopNames.add(`${osmNode.tags.name}_${bestSeg.id}`);
+        if (!seenStopNames.has(`${osmNode.tags.name}_${anchorSeg.id}`)) {
+          seenStopNames.add(`${osmNode.tags.name}_${anchorSeg.id}`);
           routeStopIds.push(stopId);
         }
       }
@@ -548,7 +673,7 @@ async function main() {
   console.log(`Bounds (m):    X [${bounds.minX}, ${bounds.maxX}] x Z [${bounds.minZ}, ${bounds.maxZ}]`);
   console.log(`Nodes:         ${nodes.length} (switches: ${nodes.filter((n) => n.kind === 'switch').length}, endpoints: ${nodes.filter((n) => n.kind === 'endpoint').length})`);
   console.log(`Segments:      ${segments.length} (shared multi-line blocks: ${sharedBlockCount})`);
-  console.log(`Stops bound:   ${dataset.stops.length}`);
+  console.log(`Stops bound:   ${dataset.stops.length} (platform-aligned: ${platformAlignedCount})`);
   for (const r of prototypeRoutes) {
     const rLen = roundCm(r.segmentIds.reduce((a, sid) => a + (segById.get(sid)?.lengthMeters ?? 0), 0));
     const firstStop = stopsMap.get(r.stopIds[0])?.name ?? '?';

@@ -4,7 +4,10 @@ export type GeraTramModelId =
   | 'stadler_tina'
   | 'ngt8g'
   | 'tatra_ktnf8'
-  | 'tatra_kt4d_double';
+  | 'tatra_kt4d_double'
+  | 'gotha_tw16'
+  | 'gera_tw12'
+  | 'gera_tw29';
 
 export type TramModuleAssetKey =
   | 'tina_end'
@@ -15,6 +18,10 @@ export type TramModuleAssetKey =
   | 'tatra_end'
   | 'tatra_rear'
   | 'tatra_lowmid'
+  | 'gotha_tw16'
+  | 'gotha_bw'
+  | 'tw12'
+  | 'tw29'
   | 'bellows'
   | 'coupler';
 
@@ -27,6 +34,10 @@ export const TRAM_MODULE_GLB_URLS: Record<TramModuleAssetKey, string> = {
   tatra_end: './assets/trams/gera_tatra_end.glb',
   tatra_rear: './assets/trams/gera_tatra_rear.glb',
   tatra_lowmid: './assets/trams/gera_tatra_lowmid.glb',
+  gotha_tw16: './assets/trams/gera_gotha_tw16.glb',
+  gotha_bw: './assets/trams/gera_gotha_bw.glb',
+  tw12: './assets/trams/gera_tw12.glb',
+  tw29: './assets/trams/gera_tw29.glb',
   bellows: './assets/trams/gera_tram_bellows.glb',
   coupler: './assets/trams/gera_coupler.glb',
 };
@@ -158,6 +169,65 @@ export const GERA_TRAM_MODELS: Record<GeraTramModelId, GeraTramModelDefinition> 
       { assetKey: 'tatra_rear', offsetMeters: -14.4, flipOrientation: true, wheelbaseHalfMeters: 3.5, isCarBody: true, shadowLengthMeters: 8.1 },
     ],
   },
+  gotha_tw16: {
+    id: 'gotha_tw16',
+    displayName: 'Gothawagen Tw 16 + Beiwagen (1957 · 22,8 m, Historisch)',
+    shortLabel: 'Gotha Tw 16',
+    realWorldNotes: 'Classic DDR Gera Gotha T57 motor car #16 + matching trailer in ivory/red livery',
+    vehicleSpec: {
+      id: 'gotha_tw16',
+      modelName: 'Gothawagen Tw 16 + Bw (1957)',
+      lengthMeters: 22.8,
+      maxSpeedMps: 13.89, // 50 km/h
+      accelerationMps2: 0.96,
+      serviceBrakeMps2: 1.22,
+      emergencyBrakeMps2: 2.45,
+      passengerCapacity: 135,
+    },
+    modules: [
+      { assetKey: 'gotha_tw16', offsetMeters: 6.1, flipOrientation: false, wheelbaseHalfMeters: 2.6, isCarBody: true, shadowLengthMeters: 10.6, mountRoofBadge: true },
+      { assetKey: 'coupler', offsetMeters: 0.0, flipOrientation: false, wheelbaseHalfMeters: 0.8, isCarBody: false },
+      { assetKey: 'gotha_bw', offsetMeters: -6.1, flipOrientation: false, wheelbaseHalfMeters: 2.6, isCarBody: true, shadowLengthMeters: 10.6 },
+    ],
+  },
+  gera_tw12: {
+    id: 'gera_tw12',
+    displayName: 'Historischer Tw 12 (1928 · 10,0 m, Grün/Creme)',
+    shortLabel: 'Tw 12 (1928)',
+    realWorldNotes: 'Historic 1928 Waggonfabrik Gotha 2-axle tram #12 in Gera heritage green/ivory livery',
+    vehicleSpec: {
+      id: 'gera_tw12',
+      modelName: 'Historischer Tw 12 (1928)',
+      lengthMeters: 10.0,
+      maxSpeedMps: 11.11, // 40 km/h
+      accelerationMps2: 0.85,
+      serviceBrakeMps2: 1.15,
+      emergencyBrakeMps2: 2.25,
+      passengerCapacity: 58,
+    },
+    modules: [
+      { assetKey: 'tw12', offsetMeters: 0.0, flipOrientation: false, wheelbaseHalfMeters: 2.2, isCarBody: true, shadowLengthMeters: 9.8, mountRoofBadge: true },
+    ],
+  },
+  gera_tw29: {
+    id: 'gera_tw29',
+    displayName: 'Historischer Tw 29 (1906 · 8,6 m, Oberlichtwagen)',
+    shortLabel: 'Tw 29 (1906)',
+    realWorldNotes: 'Historic 1906 Geraer Straßenbahn #29 with clerestory roof, forest green livery & lyre bow pantograph',
+    vehicleSpec: {
+      id: 'gera_tw29',
+      modelName: 'Historischer Tw 29 (1906)',
+      lengthMeters: 8.6,
+      maxSpeedMps: 9.72, // 35 km/h
+      accelerationMps2: 0.78,
+      serviceBrakeMps2: 1.08,
+      emergencyBrakeMps2: 2.1,
+      passengerCapacity: 44,
+    },
+    modules: [
+      { assetKey: 'tw29', offsetMeters: 0.0, flipOrientation: false, wheelbaseHalfMeters: 1.9, isCarBody: true, shadowLengthMeters: 8.4, mountRoofBadge: true },
+    ],
+  },
 };
 
 export const GERA_TRAM_MODEL_LIST: readonly GeraTramModelDefinition[] = [
@@ -165,6 +235,9 @@ export const GERA_TRAM_MODEL_LIST: readonly GeraTramModelDefinition[] = [
   GERA_TRAM_MODELS.ngt8g,
   GERA_TRAM_MODELS.tatra_ktnf8,
   GERA_TRAM_MODELS.tatra_kt4d_double,
+  GERA_TRAM_MODELS.gotha_tw16,
+  GERA_TRAM_MODELS.gera_tw12,
+  GERA_TRAM_MODELS.gera_tw29,
 ];
 
 export function getTramModelDefinition(modelId: GeraTramModelId): GeraTramModelDefinition {

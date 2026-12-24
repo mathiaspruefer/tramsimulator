@@ -48,6 +48,10 @@ export interface FirstPersonCabUpdateInput {
   readonly activeDoorSide: 'right' | 'left' | 'both' | null;
   /** Driver headlight & interior cabin lighting switch state */
   readonly lightsOn: boolean;
+  /** Working windshield wipers switch state */
+  readonly wipersOn?: boolean;
+  /** Active weather mode for windshield raindrops / snowflakes */
+  readonly weatherMode?: 'clear' | 'rain' | 'christmas';
   /** Live passenger count aboard the player's tram (updates visible 3D passengers in salon!) */
   readonly passengerCount: number;
   /** Line label (e.g. '1', '2', '3') for the live overhead FIS passenger display */
@@ -136,6 +140,10 @@ export class FirstPersonCabController {
 
   private readonly cabRoot: TransformNode;
   private readonly leverPivot: TransformNode;
+  private readonly wiperPivotL: TransformNode;
+  private readonly wiperPivotR: TransformNode;
+  private readonly windshieldWeatherMesh: Mesh;
+  private readonly windshieldWeatherTex: DynamicTexture;
   private readonly skyDome: Mesh;
   private readonly skyDayTex: DynamicTexture;
   private readonly skyNightTex: DynamicTexture;
@@ -171,6 +179,11 @@ export class FirstPersonCabController {
   private lastPointerX = 0;
   private lastPointerY = 0;
   private railSwayPhase = 0;
+  private wiperPhase = 0;
+  private wiperSweep01 = 0;
+  private windshieldWeatherAccum = 0;
+  private windshieldDropTimer = 0;
+  private lastWeatherMode: 'clear' | 'rain' | 'christmas' = 'clear';
   private lastVisiblePassengerSlots = -1;
   private lastDoorAnimSig = '';
   private lastDoorSide: 'right' | 'left' | 'both' = 'right';
@@ -189,8 +202,9 @@ export class FirstPersonCabController {
     this.camera = new FreeCamera('gera_first_person_cab_camera', Vector3.Zero(), scene);
     this.camera.mode = Camera.PERSPECTIVE_CAMERA;
     this.camera.fov = 1.06; // ~61° vertical panoramic cab view
-    this.camera.minZ = 0.08;
-    this.camera.maxZ = 1200;
+    // 0.22..850 m gives ~3.9x higher 24-bit Z-buffer precision than 0.08..1200 m (eliminates interior/track flicker!)
+    this.camera.minZ = 0.22;
+    this.camera.maxZ = 850;
 
     // Build Sky Dome (visible ONLY in First-Person Mode)
     this.skyDayTex = this.createSkyGradientTexture('gera_fp_sky_day', false);
@@ -217,6 +231,10 @@ export class FirstPersonCabController {
     this.cabRoot = new TransformNode('gera_fp_cab_root', scene);
     const built = this.buildDriverBoothInterior();
     this.leverPivot = built.leverPivot;
+    this.wiperPivotL = built.wiperPivotL;
+    this.wiperPivotR = built.wiperPivotR;
+    this.windshieldWeatherMesh = built.windshieldWeatherMesh;
+    this.windshieldWeatherTex = built.windshieldWeatherTex;
     this.dashScreenMat = built.dashScreenMat;
     this.gaugeFaceMat = built.gaugeFaceMat;
     this.lampDoorMat = built.lampDoorMat;
@@ -290,16 +308,12 @@ export class FirstPersonCabController {
       this.syncInteriorLighting();
     }
 
-    // Subtle realistic steel-rail suspension micro-sway when moving
+    // Advance gentle phase for standing passenger sway only; keep the cab & camera rock-solid (zero artificial wobble!)
     if (input.speedMps > 0.25) {
-      this.railSwayPhase += input.deltaSeconds * (2.6 + input.speedMps * 0.48);
+      this.railSwayPhase += input.deltaSeconds * (2.2 + input.speedMps * 0.35);
     }
-    const swayAmp = Math.min(1, input.speedMps / 10) * 0.008;
-    const swayY = Math.sin(this.railSwayPhase * 2.1) * swayAmp;
-    const swayRoll = Math.sin(this.railSwayPhase) * swayAmp * 0.55;
 
-    // Smooth frame-rate-independent hydraulic curve damping on cab heading, pitch & position
-    // (combined with two-bogie chord kinematics, makes tight Gera curves glide silky-smooth!)
+    // Smooth frame-rate-independent curve damping on cab heading, pitch & position
     const dt = Math.max(0, Math.min(0.1, input.deltaSeconds));
     const jumpedFar =
       !this.poseInitialized ||
@@ -312,8 +326,8 @@ export class FirstPersonCabController {
       this.smoothedCabPitchRad = input.cabPitchRad;
       this.poseInitialized = true;
     } else {
-      const posAlpha = 1 - Math.exp(-18 * dt);
-      const angAlpha = 1 - Math.exp(-7.5 * dt);
+      const posAlpha = 1 - Math.exp(-26 * dt);
+      const angAlpha = 1 - Math.exp(-12 * dt);
       this.smoothedCabX += (input.cabX - this.smoothedCabX) * posAlpha;
       this.smoothedCabY += (input.cabLocalY - this.smoothedCabY) * posAlpha;
       this.smoothedCabZ += (input.cabZ - this.smoothedCabZ) * posAlpha;
@@ -326,20 +340,55 @@ export class FirstPersonCabController {
       this.smoothedCabPitchRad += (input.cabPitchRad - this.smoothedCabPitchRad) * angAlpha;
     }
 
-    // Position the 3D booth & salon right on the smoothed rail-locked cab pose
+    // Position the 3D booth & salon right on the smoothed rail-locked cab pose (zero roll wobble!)
     const fx = Math.sin(this.smoothedCabHeadingRad);
     const fz = Math.cos(this.smoothedCabHeadingRad);
     const eyeX = this.smoothedCabX + fx * CAB_EYE_FORWARD_OFFSET_METERS;
     const eyeZ = this.smoothedCabZ + fz * CAB_EYE_FORWARD_OFFSET_METERS;
     const eyeY =
-      this.smoothedCabY + RAIL_HEAD_HEIGHT_METERS + CAB_EYE_HEIGHT_ABOVE_RAIL_METERS + swayY;
+      this.smoothedCabY + RAIL_HEAD_HEIGHT_METERS + CAB_EYE_HEIGHT_ABOVE_RAIL_METERS;
 
     this.cabRoot.position.set(eyeX, eyeY, eyeZ);
-    this.cabRoot.rotation.set(-this.smoothedCabPitchRad, this.smoothedCabHeadingRad, swayRoll);
+    this.cabRoot.rotation.set(-this.smoothedCabPitchRad, this.smoothedCabHeadingRad, 0);
 
     // Animate physical 3D Sollwertgeber lever & cockpit LEDs inside the booth
     const effectiveLever = input.emergencyBrakeActive ? -1 : input.leverValue;
     this.leverPivot.rotation.x = effectiveLever * 0.52;
+
+    // Animate working windshield wipers (smooth continuous sweep when ON, auto-park when OFF)
+    const wipersOn = Boolean(input.wipersOn);
+    if (wipersOn) {
+      this.wiperPhase = (this.wiperPhase + dt * 4.4) % (Math.PI * 2);
+      this.wiperSweep01 = 0.5 - 0.5 * Math.cos(this.wiperPhase);
+    } else if (this.wiperSweep01 > 0.004) {
+      this.wiperSweep01 = Math.max(0, this.wiperSweep01 - dt * 2.4);
+      this.wiperPhase = Math.acos(1 - 2 * this.wiperSweep01);
+    } else {
+      this.wiperSweep01 = 0;
+      this.wiperPhase = 0;
+    }
+    // Left wiper sweeps from parked (+1.48 rad) across windshield to (-0.52 rad); right mirrors
+    this.wiperPivotL.rotation.z = 1.48 - this.wiperSweep01 * 1.98;
+    this.wiperPivotR.rotation.z = -1.48 + this.wiperSweep01 * 1.98;
+
+    // Update windshield raindrops / snowflakes overlay in Rain or Christmas mode
+    const weatherMode = input.weatherMode ?? 'clear';
+    if (weatherMode !== this.lastWeatherMode) {
+      this.lastWeatherMode = weatherMode;
+      this.windshieldWeatherAccum = 0;
+      this.windshieldWeatherMesh.isVisible = weatherMode !== 'clear';
+      if (weatherMode !== 'clear') {
+        this.redrawWindshieldWeather(weatherMode, wipersOn);
+      }
+    }
+    if (weatherMode !== 'clear') {
+      this.windshieldDropTimer += dt;
+      if (this.windshieldDropTimer >= 0.09) {
+        this.windshieldDropTimer = 0;
+        this.windshieldWeatherAccum = Math.min(1, this.windshieldWeatherAccum + 0.08);
+        this.redrawWindshieldWeather(weatherMode, wipersOn);
+      }
+    }
     this.lampDoorMat.emissiveColor.set(
       input.doorsOpen ? 0.98 : 0.1,
       input.doorsOpen ? 0.68 : 0.45,
@@ -580,42 +629,90 @@ export class FirstPersonCabController {
     hairHex: string,
     eyeHex: string,
   ): DynamicTexture {
-    const tex = new DynamicTexture(name, { width: 128, height: 128 }, this.scene, true);
+    // High-res 256x256 right-side-up head texture (update(false) prevents upside-down Y flip on UV spheres!)
+    const tex = new DynamicTexture(name, { width: 256, height: 256 }, this.scene, true);
     const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-    // Base skin tone
-    ctx.fillStyle = skinHex;
-    ctx.fillRect(0, 0, 128, 128);
 
-    // Hair cap across top & back of head (leaving front face strip around x = 36..92 clean)
+    // Softly shaded skin base
+    const skinGrad = ctx.createLinearGradient(0, 0, 0, 256);
+    skinGrad.addColorStop(0.0, skinHex);
+    skinGrad.addColorStop(0.8, skinHex);
+    skinGrad.addColorStop(1.0, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = skinHex;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Hair across top & back of head (canvas y=0 = TOP of sphere with invertY=false!)
     ctx.fillStyle = hairHex;
-    ctx.fillRect(0, 0, 128, 46);
-    ctx.fillRect(0, 38, 34, 62);
-    ctx.fillRect(94, 38, 34, 62);
-    // Subtle hair strand shading
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    for (let x = 2; x < 128; x += 6) {
-      ctx.fillRect(x, 0, 2, 42);
+    ctx.fillRect(0, 0, 256, 86);
+    ctx.fillRect(0, 74, 68, 126);
+    ctx.fillRect(188, 74, 68, 126);
+    // Natural curved front hairline bangs
+    ctx.beginPath();
+    ctx.ellipse(128, 78, 66, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle hair highlights
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let x = 6; x < 256; x += 12) {
+      ctx.fillRect(x, 4, 4, 78);
     }
 
-    // Soft natural facial features centered at front (x = 64)
-    ctx.fillStyle = hairHex;
-    ctx.fillRect(46, 56, 12, 3); // Left eyebrow
-    ctx.fillRect(70, 56, 12, 3); // Right eyebrow
+    // Soft rosy cheek shading
+    for (const cx of [102, 154]) {
+      const cg = ctx.createRadialGradient(cx, 152, 2, cx, 152, 18);
+      cg.addColorStop(0, 'rgba(195, 95, 85, 0.22)');
+      cg.addColorStop(1, 'rgba(195, 95, 85, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(cx, 152, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    ctx.fillStyle = '#f8f6f2';
-    ctx.fillRect(48, 62, 9, 5);
-    ctx.fillRect(71, 62, 9, 5);
-    ctx.fillStyle = eyeHex;
-    ctx.fillRect(51, 62, 4, 5);
-    ctx.fillRect(73, 62, 4, 5);
+    // Natural arched eyebrows
+    ctx.strokeStyle = hairHex;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(96, 114);
+    ctx.quadraticCurveTo(108, 108, 118, 113);
+    ctx.moveTo(138, 113);
+    ctx.quadraticCurveTo(148, 108, 160, 114);
+    ctx.stroke();
 
-    // Subtle nose & cheek contour + neutral mouth
-    ctx.fillStyle = 'rgba(95, 52, 38, 0.22)';
-    ctx.fillRect(62, 68, 4, 10);
-    ctx.fillStyle = 'rgba(135, 62, 54, 0.45)';
-    ctx.fillRect(57, 84, 14, 3);
+    // Soft eyes with sclera, colored iris & pupil
+    for (const ex of [108, 148]) {
+      ctx.fillStyle = '#f8f6f2';
+      ctx.beginPath();
+      ctx.ellipse(ex, 129, 9, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = eyeHex;
+      ctx.beginPath();
+      ctx.arc(ex, 129, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#121214';
+      ctx.beginPath();
+      ctx.arc(ex, 129, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny eye catchlight
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex + 1.5, 127.5, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    tex.update(true);
+    // Subtle nose bridge & gentle smile
+    ctx.fillStyle = 'rgba(95, 52, 38, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(128, 148, 5, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(138, 66, 58, 0.65)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(116, 170);
+    ctx.quadraticCurveTo(128, 178, 140, 170);
+    ctx.stroke();
+
+    // invertY = false so canvas top (hair) maps to the TOP of the UV sphere!
+    tex.update(false);
     this.cabTextures.push(tex);
     return tex;
   }
@@ -635,6 +732,10 @@ export class FirstPersonCabController {
     headlightBeamMat: StandardMaterial;
     fisTex: DynamicTexture;
     fisMat: StandardMaterial;
+    wiperPivotL: TransformNode;
+    wiperPivotR: TransformNode;
+    windshieldWeatherMesh: Mesh;
+    windshieldWeatherTex: DynamicTexture;
   } {
     const loadTex = (url: string, uScale = 1, vScale = 1): Texture => {
       const t = new Texture(url, this.scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
@@ -642,7 +743,7 @@ export class FirstPersonCabController {
       t.wrapV = Texture.WRAP_ADDRESSMODE;
       t.uScale = uScale;
       t.vScale = vScale;
-      t.anisotropicFilteringLevel = 8;
+      t.anisotropicFilteringLevel = 16;
       this.cabTextures.push(t);
       return t;
     };
@@ -775,8 +876,61 @@ export class FirstPersonCabController {
     const partitionGlassMat = makeCabMat('fp_cab_part_glass', new Color3(0.45, 0.56, 0.66), new Color3(0.06, 0.08, 0.1));
     partitionGlassMat.alpha = 0.14;
     addPart('fp_cab_part_glass_pane', [1.42, 1.15, 0.02], [-0.32, -0.06, -0.62], partitionGlassMat);
-    addPart('fp_wiper_l', [0.58, 0.022, 0.022], [-0.36, -0.46, 1.24], pillarMat, [0, 0, 0.06]);
-    addPart('fp_wiper_r', [0.58, 0.022, 0.022], [0.36, -0.46, 1.24], pillarMat, [0, 0, -0.06]);
+
+    // Working dual windshield wipers mounted on the sloped windshield plane (-0.16 rad pitch)
+    const windshieldFrame = new TransformNode('fp_windshield_frame', this.scene);
+    windshieldFrame.parent = this.cabRoot;
+    windshieldFrame.position.set(0, -0.49, 1.24);
+    windshieldFrame.rotation.x = -0.16;
+
+    const buildWiperPivot = (name: string, xPos: number, initAngle: number): TransformNode => {
+      const pivot = new TransformNode(name, this.scene);
+      pivot.parent = windshieldFrame;
+      pivot.position.set(xPos, 0, 0);
+      pivot.rotation.z = initAngle;
+      // Pivot hub cap
+      addPart(`${name}_hub`, [0.055, 0.055, 0.04], [0, 0, 0], pillarMat, [0, 0, 0], pivot);
+      // Wiper arm extending upward along local +Y
+      addPart(`${name}_arm`, [0.026, 0.58, 0.024], [0, 0.29, 0.01], pillarMat, [0, 0, 0], pivot);
+      // Rubber wiper blade bar mounted near the upper arm
+      addPart(`${name}_blade`, [0.036, 0.56, 0.02], [0, 0.58, -0.005], pillarMat, [0, 0, 0], pivot);
+      return pivot;
+    };
+    const wiperPivotL = buildWiperPivot('fp_wiper_l', -0.42, 1.48);
+    const wiperPivotR = buildWiperPivot('fp_wiper_r', 0.42, -1.48);
+
+    // Translucent windshield raindrop / snowflake glass overlay (visible only in Rain / Christmas mode)
+    const windshieldWeatherTex = new DynamicTexture(
+      'fp_windshield_weather_tex',
+      { width: 256, height: 128 },
+      this.scene,
+      false,
+    );
+    windshieldWeatherTex.hasAlpha = true;
+    this.cabTextures.push(windshieldWeatherTex);
+    const windshieldWeatherMat = new StandardMaterial('fp_windshield_weather_mat', this.scene);
+    windshieldWeatherMat.diffuseTexture = windshieldWeatherTex;
+    windshieldWeatherMat.emissiveTexture = windshieldWeatherTex;
+    windshieldWeatherMat.emissiveColor = new Color3(0.75, 0.82, 0.92);
+    windshieldWeatherMat.diffuseColor = Color3.White();
+    windshieldWeatherMat.specularColor = Color3.Black();
+    windshieldWeatherMat.disableLighting = true;
+    windshieldWeatherMat.useAlphaFromDiffuseTexture = true;
+    windshieldWeatherMat.backFaceCulling = false;
+    windshieldWeatherMat.disableDepthWrite = true;
+    this.cabMaterials.push(windshieldWeatherMat);
+
+    const windshieldWeatherMesh = CreateBox(
+      'fp_windshield_weather_pane',
+      { width: 2.02, height: 1.12, depth: 0.004 },
+      this.scene,
+    );
+    windshieldWeatherMesh.parent = windshieldFrame;
+    windshieldWeatherMesh.position.set(0, 0.56, -0.025);
+    windshieldWeatherMesh.material = windshieldWeatherMat;
+    windshieldWeatherMesh.isPickable = false;
+    windshieldWeatherMesh.isVisible = false;
+    this.cabMeshes.push(windshieldWeatherMesh);
 
     // 5. Static Exterior Left & Right Rearview Wing Mirrors (baked static reflection, zero render-target cost!)
     const staticMirrorTex = new DynamicTexture('fp_static_mirror_tex', { width: 128, height: 256 }, this.scene, true);
@@ -936,11 +1090,18 @@ export class FirstPersonCabController {
     const doorStepYellowMat = makeCabMat('fp_door_step_yellow', new Color3(0.94, 0.74, 0.12), new Color3(0.22, 0.16, 0.02));
     const doorBtnMat = makeCabMat('fp_door_btn_green', new Color3(0.14, 0.82, 0.34), new Color3(0.18, 0.78, 0.32));
 
-    // Continuous speckled anti-slip floor + textured ceiling + twin LED light strips
-    addPart('fp_salon_floor_mesh', [2.26, 0.08, 16.2], [0, -1.64, -8.72], salonFloorMat);
-    addPart('fp_salon_ceiling_mesh', [2.24, 0.08, 16.2], [0, 0.76, -8.72], salonCeilingMat);
-    addPart('fp_salon_led_l', [0.16, 0.03, 15.6], [-0.46, 0.71, -8.72], salonLightMat);
-    addPart('fp_salon_led_r', [0.16, 0.03, 15.6], [0.46, 0.71, -8.72], salonLightMat);
+    // Continuous speckled anti-slip floor spanning ALL THE WAY under the driver's booth (+1.35 m) to rear bulkhead (-16.85 m)!
+    addPart('fp_salon_floor_mesh', [2.26, 0.08, 18.2], [0, -1.64, -7.75], salonFloorMat);
+    // Driver's rubber footwell mat, deadman's pedal (Totmannpedal) & lower cab side aprons (zero void under driver!)
+    addPart('fp_cab_foot_mat', [1.44, 0.02, 1.38], [0, -1.59, 0.18], pillarMat);
+    addPart('fp_cab_pedal', [0.16, 0.04, 0.28], [-0.14, -1.56, 0.62], trimMetalMat, [0.22, 0, 0]);
+    addPart('fp_cab_apron_l', [0.09, 0.96, 1.92], [-1.11, -1.16, 0.34], consoleMat);
+    addPart('fp_cab_apron_r', [0.09, 0.96, 1.92], [1.11, -1.16, 0.34], consoleMat);
+    addPart('fp_cab_front_kick', [2.20, 0.88, 0.12], [0, -1.18, 1.24], consoleMat);
+    // Salon ceiling meets fp_roof_cap cleanly at z = -0.70 (zero overlapping Z-fighting!)
+    addPart('fp_salon_ceiling_mesh', [2.24, 0.08, 16.12], [0, 0.76, -8.76], salonCeilingMat);
+    addPart('fp_salon_led_l', [0.16, 0.03, 15.6], [-0.46, 0.705, -8.76], salonLightMat);
+    addPart('fp_salon_led_r', [0.16, 0.03, 15.6], [0.46, 0.705, -8.76], salonLightMat);
 
     // Doorway centers along the salon (each 1.48 m wide open portal!)
     const doorBaysZ = [-1.42, -5.65, -11.95];
@@ -963,18 +1124,18 @@ export class FirstPersonCabController {
         const zMid = (zMax + zMin) * 0.5;
         addPart(`fp_salon_low_${sx}_${wIdx}`, [0.09, 0.96, len], [sx * 1.12, -1.16, zMid], salonWallMat);
       }
-      // Door jamb pillars & intermediate window mullions
+      // Door jamb pillars & intermediate window mullions (slightly proud of 0.09 m walls -> zero Z-fighting!)
       const pillarZs = [-2.16, -3.55, -4.91, -6.39, -9.2, -11.21, -12.69, -14.75, -16.75];
       for (let pIdx = 0; pIdx < pillarZs.length; pIdx++) {
         const pz = pillarZs[pIdx]!;
-        addPart(`fp_salon_mull_${sx}_${pIdx}`, [0.09, 2.34, 0.11], [sx * 1.12, -0.44, pz], pillarMat);
+        addPart(`fp_salon_mull_${sx}_${pIdx}`, [0.115, 2.34, 0.11], [sx * 1.12, -0.44, pz], pillarMat);
       }
 
       // Build 3 animated bi-parting plug-sliding doors (Schwenkschiebetüren) per side!
       for (let dIdx = 0; dIdx < doorBaysZ.length; dIdx++) {
         const dz = doorBaysZ[dIdx]!;
-        // Yellow tactile threshold safety strip on the floor + overhead amber door warning lamp
-        addPart(`fp_door_step_${sx}_${dIdx}`, [0.22, 0.015, 1.44], [sx * 1.0, -1.592, dz], doorStepYellowMat);
+        // Yellow tactile threshold safety strip cleanly above floor top (-1.60) to prevent Z-fighting
+        addPart(`fp_door_step_${sx}_${dIdx}`, [0.22, 0.02, 1.44], [sx * 1.0, -1.586, dz], doorStepYellowMat);
         addPart(`fp_door_warn_${sx}_${dIdx}`, [0.06, 0.05, 0.34], [sx * 1.05, 0.56, dz], doorWarnLedMat);
 
         for (const slideSign of [-1, 1] as const) {
@@ -1171,25 +1332,49 @@ export class FirstPersonCabController {
       const coatMat = coatMats[idx % coatMats.length]!;
       const headMat = headMats[idx % headMats.length]!;
 
-      const addPBox = (
+      const addLimb = (
         suffix: string,
-        sz: [number, number, number],
+        h: number,
+        dTop: number,
+        dBot: number,
         pos: [number, number, number],
         mat: StandardMaterial,
+        rot: [number, number, number] = [0, 0, 0],
+        scaleX = 1,
+        scaleZ = 1,
       ): void => {
-        const m = CreateBox(
+        const m = CreateCylinder(
           `fp_pax_${idx}_${suffix}`,
-          { width: sz[0], height: sz[1], depth: sz[2] },
+          { height: h, diameterTop: dTop, diameterBottom: dBot, tessellation: 12 },
           this.scene,
         );
         m.position.set(pos[0], pos[1], pos[2]);
+        m.rotation.set(rot[0], rot[1], rot[2]);
+        m.scaling.set(scaleX, 1, scaleZ);
         m.material = mat;
         m.parent = pRoot;
         m.isPickable = false;
         this.cabMeshes.push(m);
       };
 
-      const head = CreateSphere(`fp_pax_${idx}_head`, { diameter: 0.24, segments: 10 }, this.scene);
+      const addRound = (
+        suffix: string,
+        diam: number,
+        pos: [number, number, number],
+        scale: [number, number, number],
+        mat: StandardMaterial,
+      ): void => {
+        const m = CreateSphere(`fp_pax_${idx}_${suffix}`, { diameter: diam, segments: 12 }, this.scene);
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.scaling.set(scale[0], scale[1], scale[2]);
+        m.material = mat;
+        m.parent = pRoot;
+        m.isPickable = false;
+        this.cabMeshes.push(m);
+      };
+
+      const head = CreateSphere(`fp_pax_${idx}_head`, { diameter: 0.23, segments: 16 }, this.scene);
+      head.scaling.set(0.94, 1.06, 0.98);
       head.rotation.y = Math.PI / 2;
       head.material = headMat;
       head.parent = pRoot;
@@ -1198,7 +1383,7 @@ export class FirstPersonCabController {
 
       const neck = CreateCylinder(
         `fp_pax_${idx}_neck`,
-        { height: 0.1, diameter: 0.095, tessellation: 8 },
+        { height: 0.1, diameterTop: 0.088, diameterBottom: 0.10, tessellation: 10 },
         this.scene,
       );
       neck.material = skinNeckMat;
@@ -1207,31 +1392,40 @@ export class FirstPersonCabController {
       this.cabMeshes.push(neck);
 
       if (isStanding) {
-        addPBox('shoe_l', [0.11, 0.08, 0.22], [-0.08, 0.04, 0.03], shoeMat);
-        addPBox('shoe_r', [0.11, 0.08, 0.22], [0.08, 0.04, 0.03], shoeMat);
-        addPBox('leg_l', [0.12, 0.78, 0.15], [-0.08, 0.45, 0], pantsMat);
-        addPBox('leg_r', [0.12, 0.78, 0.15], [0.08, 0.45, 0], pantsMat);
-        addPBox('torso', [0.38, 0.56, 0.23], [0, 1.11, 0], coatMat);
-        addPBox('arm_l', [0.1, 0.46, 0.11], [-0.24, 1.06, 0.05], coatMat);
-        addPBox('arm_r', [0.1, 0.46, 0.11], [0.24, 1.18, 0.12], coatMat);
+        addRound('shoe_l', 0.12, [-0.085, 0.045, 0.04], [0.85, 0.68, 1.75], shoeMat);
+        addRound('shoe_r', 0.12, [0.085, 0.045, 0.04], [0.85, 0.68, 1.75], shoeMat);
+        addLimb('leg_l', 0.78, 0.145, 0.11, [-0.085, 0.45, 0], pantsMat);
+        addLimb('leg_r', 0.78, 0.145, 0.11, [0.085, 0.45, 0], pantsMat);
+        addRound('hips', 0.28, [0, 0.84, 0], [1.18, 0.65, 0.78], pantsMat);
+        addLimb('torso', 0.52, 0.34, 0.28, [0, 1.12, 0], coatMat, [0, 0, 0], 1.12, 0.68);
+        addRound('shoulders', 0.26, [0, 1.35, 0], [1.62, 0.56, 0.84], coatMat);
+        addLimb('arm_l', 0.46, 0.105, 0.082, [-0.22, 1.10, 0.03], coatMat, [-0.14, 0, 0.08]);
+        addLimb('arm_r', 0.46, 0.105, 0.082, [0.22, 1.18, 0.10], coatMat, [-0.52, 0, -0.08]);
+        addRound('hand_l', 0.075, [-0.24, 0.87, 0.06], [0.9, 1.1, 0.9], skinNeckMat);
+        addRound('hand_r', 0.075, [0.24, 0.98, 0.22], [0.9, 1.1, 0.9], skinNeckMat);
         if (idx % 2 === 0) {
-          addPBox('backpack', [0.28, 0.38, 0.13], [0, 1.12, -0.17], bagMat);
+          addRound('backpack', 0.30, [0, 1.13, -0.16], [0.95, 1.25, 0.52], bagMat);
         }
-        neck.position.set(0, 1.42, 0.0);
-        head.position.set(0, 1.54, 0.01);
+        neck.position.set(0, 1.43, 0.0);
+        head.position.set(0, 1.56, 0.01);
       } else {
-        addPBox('shoe_l', [0.1, 0.08, 0.2], [-0.08, 0.04, 0.31], shoeMat);
-        addPBox('shoe_r', [0.1, 0.08, 0.2], [0.08, 0.04, 0.31], shoeMat);
-        addPBox('thighs', [0.32, 0.14, 0.4], [0, 0.54, 0.12], pantsMat);
-        addPBox('shins', [0.27, 0.44, 0.14], [0, 0.26, 0.28], pantsMat);
-        addPBox('torso', [0.36, 0.54, 0.23], [0, 0.87, -0.04], coatMat);
-        addPBox('arm_l', [0.1, 0.36, 0.1], [-0.23, 0.79, 0.04], coatMat);
-        addPBox('arm_r', [0.1, 0.36, 0.1], [0.23, 0.79, 0.04], coatMat);
+        addRound('shoe_l', 0.11, [-0.085, 0.045, 0.32], [0.85, 0.68, 1.7], shoeMat);
+        addRound('shoe_r', 0.11, [0.085, 0.045, 0.32], [0.85, 0.68, 1.7], shoeMat);
+        addLimb('thigh_l', 0.38, 0.145, 0.125, [-0.085, 0.54, 0.12], pantsMat, [Math.PI / 2, 0, 0]);
+        addLimb('thigh_r', 0.38, 0.145, 0.125, [0.085, 0.54, 0.12], pantsMat, [Math.PI / 2, 0, 0]);
+        addLimb('shin_l', 0.44, 0.12, 0.095, [-0.085, 0.28, 0.29], pantsMat);
+        addLimb('shin_r', 0.44, 0.12, 0.095, [0.085, 0.28, 0.29], pantsMat);
+        addLimb('torso', 0.50, 0.33, 0.28, [0, 0.86, -0.04], coatMat, [0, 0, 0], 1.10, 0.68);
+        addRound('shoulders', 0.25, [0, 1.09, -0.04], [1.58, 0.54, 0.82], coatMat);
+        addLimb('arm_l', 0.38, 0.10, 0.08, [-0.21, 0.85, 0.03], coatMat, [-0.36, 0, 0.08]);
+        addLimb('arm_r', 0.38, 0.10, 0.08, [0.21, 0.85, 0.03], coatMat, [-0.36, 0, -0.08]);
+        addRound('hand_l', 0.07, [-0.19, 0.68, 0.11], [0.9, 1.0, 1.1], skinNeckMat);
+        addRound('hand_r', 0.07, [0.19, 0.68, 0.11], [0.9, 1.0, 1.1], skinNeckMat);
         if (idx % 3 === 1) {
-          addPBox('lap_bag', [0.26, 0.18, 0.14], [0, 0.69, 0.14], bagMat);
+          addRound('lap_bag', 0.24, [0, 0.68, 0.14], [1.1, 0.72, 0.62], bagMat);
         }
         neck.position.set(0, 1.17, -0.02);
-        head.position.set(0, 1.28, -0.02);
+        head.position.set(0, 1.30, -0.02);
       }
 
       pRoot.setEnabled(false);
@@ -1265,6 +1459,10 @@ export class FirstPersonCabController {
 
     return {
       leverPivot,
+      wiperPivotL,
+      wiperPivotR,
+      windshieldWeatherMesh,
+      windshieldWeatherTex,
       dashScreenMat,
       gaugeFaceMat,
       lampDoorMat,
@@ -1279,6 +1477,48 @@ export class FirstPersonCabController {
       fisTex,
       fisMat,
     };
+  }
+
+  private redrawWindshieldWeather(mode: 'rain' | 'christmas', wipersOn: boolean): void {
+    const ctx = this.windshieldWeatherTex.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 256, 128);
+
+    const tSeed = Math.floor(performance.now() * 0.012);
+    const baseCount = mode === 'rain' ? 95 : 70;
+    const count = Math.round(baseCount * (0.35 + 0.65 * this.windshieldWeatherAccum));
+    for (let i = 0; i < count; i++) {
+      const h1 = Math.sin((i + tSeed * 0.37) * 127.1 + 311.7) * 43758.5453;
+      const h2 = Math.sin((i * 1.9 + tSeed * 0.21) * 269.5 + 183.3) * 43758.5453;
+      const x = (h1 - Math.floor(h1)) * 256;
+      const y = (h2 - Math.floor(h2)) * 128;
+
+      if (mode === 'rain') {
+        ctx.fillStyle = 'rgba(205, 226, 248, 0.42)';
+        ctx.fillRect(x, y, 2, 7 + (i % 6));
+      } else {
+        ctx.fillStyle = 'rgba(242, 248, 255, 0.52)';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5 + (i % 3) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // When wipers are active, carve two crisp wiped fan-arcs right across the driver's field of view!
+    if (wipersOn) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
+      for (const cx of [76, 180]) {
+        ctx.beginPath();
+        ctx.moveTo(cx, 128);
+        ctx.arc(cx, 128, 108, Math.PI * 1.08, Math.PI * 1.92);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    this.windshieldWeatherTex.update(false);
   }
 
   private attachInputListeners(): void {

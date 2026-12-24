@@ -82,7 +82,12 @@ export function computeTramSoundParams(input: TramSoundFrameInput): ComputedTram
 
   const speed = Math.max(0, input.speedMps);
   const speedNorm = clamp(speed / 15.0, 0, 1.15);
-  const isTatra = input.modelId === 'tatra_ktnf8' || input.modelId === 'tatra_kt4d_double';
+  const isTatra =
+    input.modelId === 'tatra_ktnf8' ||
+    input.modelId === 'tatra_kt4d_double' ||
+    input.modelId === 'gotha_tw16' ||
+    input.modelId === 'gera_tw12' ||
+    input.modelId === 'gera_tw29';
   const presence = input.isDriverMode ? 1.18 : 0.88;
 
   // Traction effort (accelerating) vs regenerative electric braking (decelerating)
@@ -236,7 +241,12 @@ export class TramSoundEngine {
     const ctx = this.ensureContextAndLoops();
     if (!ctx || !this.masterGain) return;
 
-    const isTatra = modelId === 'tatra_ktnf8' || modelId === 'tatra_kt4d_double';
+    const isTatra =
+      modelId === 'tatra_ktnf8' ||
+      modelId === 'tatra_kt4d_double' ||
+      modelId === 'gotha_tw16' ||
+      modelId === 'gera_tw12' ||
+      modelId === 'gera_tw29';
     const baseFreq = isTatra ? 588 : 642;
     const cadenceSec = isTatra ? 0.135 : 0.118;
     const now = ctx.currentTime + 0.004;
@@ -401,7 +411,12 @@ export class TramSoundEngine {
     const params = computeTramSoundParams(input);
 
     // Smoothly adjust oscillator waveforms for Tatra vs Modern IGBT trams
-    const isTatra = input.modelId === 'tatra_ktnf8' || input.modelId === 'tatra_kt4d_double';
+    const isTatra =
+    input.modelId === 'tatra_ktnf8' ||
+    input.modelId === 'tatra_kt4d_double' ||
+    input.modelId === 'gotha_tw16' ||
+    input.modelId === 'gera_tw12' ||
+    input.modelId === 'gera_tw29';
     if (this.motorOsc1 && this.motorOsc2) {
       const targetType: OscillatorType = isTatra ? 'sawtooth' : 'triangle';
       if (this.motorOsc1.type !== targetType) {

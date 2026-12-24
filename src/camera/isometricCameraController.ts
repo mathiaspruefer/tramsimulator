@@ -14,6 +14,7 @@ import {
   computeCameraEyePosition,
   createInitialCameraState,
   getZoomPreset,
+  orbitCameraByScreenDrag,
   panCameraByInput,
   panCameraByScreenDrag,
   resetCameraState,
@@ -29,6 +30,8 @@ import {
 
 export interface CameraSnapshot {
   readonly orientationDeg: CameraOrientationDeg;
+  readonly yawDeg: number;
+  readonly tiltDeg: number;
   readonly zoomIndex: number;
   readonly zoomPreset: ZoomPreset;
   readonly targetX: number;
@@ -46,7 +49,7 @@ export class IsometricCameraController {
   private readonly pressedKeys = new Set<string>();
   private inputActive = true;
 
-  private isDragging = false;
+  private dragMode: 'none' | 'pan' | 'orbit' = 'none';
   private lastPointerX = 0;
   private lastPointerY = 0;
   private currentTargetY = 0;
@@ -84,7 +87,7 @@ export class IsometricCameraController {
   public setInputActive(active: boolean): void {
     this.inputActive = active;
     if (!active) {
-      this.isDragging = false;
+      this.dragMode = 'none';
       this.pressedKeys.clear();
     } else {
       this.scene.activeCamera = this.camera;
@@ -95,6 +98,8 @@ export class IsometricCameraController {
   public getSnapshot(): CameraSnapshot {
     return {
       orientationDeg: this.state.orientationDeg,
+      yawDeg: this.state.targetYawDeg,
+      tiltDeg: this.state.targetTiltDeg,
       zoomIndex: this.state.zoomIndex,
       zoomPreset: getZoomPreset(this.config, this.state.zoomIndex),
       targetX: this.state.currentX,
@@ -323,20 +328,21 @@ export class IsometricCameraController {
 
   private readonly handleWindowBlur = (): void => {
     this.pressedKeys.clear();
-    this.isDragging = false;
+    this.dragMode = 'none';
   };
 
   private activePointerId: number | null = null;
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
     if (!this.inputActive) return;
-    // Support left-click, middle-click, and right-click drag panning across the entire map.
+    // Ctrl (Strg) + Mouse drag = Google Maps 3D style free orbit (yaw + tilt).
+    // Plain left/middle/right drag = 1:1 ground panning across the map.
     if (event.button === 0 || event.button === 1 || event.button === 2) {
-      this.isDragging = true;
+      this.dragMode = event.ctrlKey ? 'orbit' : 'pan';
       this.activePointerId = event.pointerId;
       this.lastPointerX = event.clientX;
       this.lastPointerY = event.clientY;
-      this.canvas.style.cursor = 'grabbing';
+      this.canvas.style.cursor = this.dragMode === 'orbit' ? 'move' : 'grabbing';
       try {
         this.canvas.setPointerCapture(event.pointerId);
       } catch {
@@ -346,7 +352,7 @@ export class IsometricCameraController {
   };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
-    if (!this.isDragging) {
+    if (this.dragMode === 'none') {
       return;
     }
 
@@ -358,6 +364,19 @@ export class IsometricCameraController {
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
 
+    // Allow seamlessly toggling between pan and Google Maps 3D orbit by pressing/releasing Ctrl mid-drag.
+    const activeMode = event.ctrlKey ? 'orbit' : 'pan';
+    if (activeMode !== this.dragMode) {
+      this.dragMode = activeMode;
+      this.canvas.style.cursor = this.dragMode === 'orbit' ? 'move' : 'grabbing';
+    }
+
+    if (this.dragMode === 'orbit') {
+      orbitCameraByScreenDrag(this.state, dx, dy, this.config);
+      this.emitSnapshot();
+      return;
+    }
+
     const wasFollowing = this.state.followTarget !== null;
     const viewportHeight = Math.max(1, this.canvas.clientHeight);
     panCameraByScreenDrag(this.state, dx, dy, viewportHeight, this.config);
@@ -367,7 +386,7 @@ export class IsometricCameraController {
   };
 
   private readonly handlePointerUp = (): void => {
-    if (this.isDragging) {
+    if (this.dragMode !== 'none') {
       if (this.activePointerId !== null) {
         try {
           this.canvas.releasePointerCapture(this.activePointerId);
@@ -376,7 +395,7 @@ export class IsometricCameraController {
         }
         this.activePointerId = null;
       }
-      this.isDragging = false;
+      this.dragMode = 'none';
       this.canvas.style.cursor = 'grab';
     }
   };

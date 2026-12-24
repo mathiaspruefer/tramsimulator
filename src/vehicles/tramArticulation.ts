@@ -1,7 +1,7 @@
 import {
   type TrackGraph,
   type TrackPose,
-  sampleSegmentPose,
+  sampleSmoothSegmentPose,
 } from '../track/trackGraph';
 import { type ElevationGrid, createFlatElevationGrid } from '../world/elevationGrid';
 import {
@@ -99,7 +99,7 @@ export function samplePoseAtRouteOffset(
   }
 
   const clampedDist = Math.max(0, Math.min(seg.lengthMeters, dist));
-  return sampleSegmentPose(seg, clampedDist, 'forward');
+  return sampleSmoothSegmentPose(seg, clampedDist, 'forward');
 }
 
 function wrapAngleRad(rad: number): number {

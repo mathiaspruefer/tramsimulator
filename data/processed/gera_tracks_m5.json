@@ -17114,6 +17114,7 @@
       "x": -754.81,
       "z": 1125.81,
       "platformSide": "right",
+      "platformLengthMeters": 43.37,
       "servedLines": [
         "1"
       ],
@@ -17123,10 +17124,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_1127945650",
       "name": "Ernststraße",
       "segmentId": "ts_321800975_0",
-      "distanceAlongSegmentMeters": 98.09,
-      "x": -722.66,
-      "z": 822.69,
+      "distanceAlongSegmentMeters": 93.82,
+      "x": -723.05,
+      "z": 826.94,
       "platformSide": "right",
+      "platformLengthMeters": 45.37,
       "servedLines": [
         "1"
       ],
@@ -17136,10 +17138,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_1974865790",
       "name": "Friedrich-Naumann-Platz",
       "segmentId": "ts_303397231_0",
-      "distanceAlongSegmentMeters": 117.48,
-      "x": -732.41,
-      "z": 445.48,
+      "distanceAlongSegmentMeters": 114.65,
+      "x": -733.93,
+      "z": 447.87,
       "platformSide": "right",
+      "platformLengthMeters": 40.29,
       "servedLines": [
         "1"
       ],
@@ -17149,10 +17152,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_2967583473",
       "name": "Otto Dix",
       "segmentId": "ts_303397263_0",
-      "distanceAlongSegmentMeters": 149,
-      "x": -540.88,
-      "z": 258.8,
+      "distanceAlongSegmentMeters": 141.12,
+      "x": -548.45,
+      "z": 256.63,
       "platformSide": "right",
+      "platformLengthMeters": 50.45,
       "servedLines": [
         "1"
       ],
@@ -17162,10 +17166,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_5316212146",
       "name": "Hauptbahnhof/Theater",
       "segmentId": "ts_303397236_0",
-      "distanceAlongSegmentMeters": 42.84,
-      "x": -184.17,
-      "z": 259.98,
+      "distanceAlongSegmentMeters": 38.32,
+      "x": -188.44,
+      "z": 261.47,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "1"
       ],
@@ -17174,11 +17179,12 @@
     {
       "id": "stop_line1_untermhaus_zwoetzen_3285695665",
       "name": "Puschkinplatz/Bibliothek",
-      "segmentId": "ts_321800974_0",
-      "distanceAlongSegmentMeters": 17.47,
-      "x": -40.52,
-      "z": -127.82,
+      "segmentId": "ts_321800984_0",
+      "distanceAlongSegmentMeters": 63.07,
+      "x": -28.9,
+      "z": -112.67,
       "platformSide": "right",
+      "platformLengthMeters": 40.29,
       "servedLines": [
         "1"
       ],
@@ -17188,10 +17194,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_5051630183",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733160_0",
-      "distanceAlongSegmentMeters": 76.36,
-      "x": 1,
-      "z": -488.82,
+      "distanceAlongSegmentMeters": 60.36,
+      "x": 12.56,
+      "z": -477.76,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "1"
       ],
@@ -17201,10 +17208,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_314735329",
       "name": "Schmelzhüttenstraße",
       "segmentId": "ts_1334181535_0",
-      "distanceAlongSegmentMeters": 68.94,
-      "x": 267.69,
-      "z": -823.31,
+      "distanceAlongSegmentMeters": 54.36,
+      "x": 262.72,
+      "z": -809.6,
       "platformSide": "right",
+      "platformLengthMeters": 56.13,
       "servedLines": [
         "1"
       ],
@@ -17214,10 +17222,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_3399986347",
       "name": "Erfurtstraße",
       "segmentId": "ts_303397264_0",
-      "distanceAlongSegmentMeters": 371.94,
-      "x": 395.82,
-      "z": -1186.8,
+      "distanceAlongSegmentMeters": 360.29,
+      "x": 392.07,
+      "z": -1175.77,
       "platformSide": "right",
+      "platformLengthMeters": 56.74,
       "servedLines": [
         "1"
       ],
@@ -17227,10 +17236,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_3285846884",
       "name": "Wintergarten",
       "segmentId": "ts_303397229_0",
-      "distanceAlongSegmentMeters": 76.97,
-      "x": 476.02,
-      "z": -1851.59,
+      "distanceAlongSegmentMeters": 57.89,
+      "x": 492.13,
+      "z": -1841.35,
       "platformSide": "right",
+      "platformLengthMeters": 43.64,
       "servedLines": [
         "1"
       ],
@@ -17240,10 +17250,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_314734281",
       "name": "Pforten",
       "segmentId": "ts_90849238_0",
-      "distanceAlongSegmentMeters": 49.04,
-      "x": 822.66,
-      "z": -2454.74,
+      "distanceAlongSegmentMeters": 28.69,
+      "x": 813.33,
+      "z": -2436.66,
       "platformSide": "right",
+      "platformLengthMeters": 57.4,
       "servedLines": [
         "1"
       ],
@@ -17253,10 +17264,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_314733914",
       "name": "Lasurstraße",
       "segmentId": "ts_303397211_0",
-      "distanceAlongSegmentMeters": 107.82,
-      "x": 850.09,
-      "z": -3078.1,
+      "distanceAlongSegmentMeters": 89.28,
+      "x": 841.94,
+      "z": -3061.44,
       "platformSide": "right",
+      "platformLengthMeters": 39.7,
       "servedLines": [
         "1"
       ],
@@ -17266,10 +17278,11 @@
       "id": "stop_line1_untermhaus_zwoetzen_429533635",
       "name": "Zwötzen",
       "segmentId": "ts_765161145_0",
-      "distanceAlongSegmentMeters": 79.62,
-      "x": 704.28,
-      "z": -3482.27,
+      "distanceAlongSegmentMeters": 72.29,
+      "x": 702.07,
+      "z": -3489.25,
       "platformSide": "right",
+      "platformLengthMeters": 41.01,
       "servedLines": [
         "1"
       ],
@@ -17283,6 +17296,7 @@
       "x": 704.28,
       "z": -3482.27,
       "platformSide": "right",
+      "platformLengthMeters": 41.02,
       "servedLines": [
         "1"
       ],
@@ -17292,10 +17306,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_3399986349",
       "name": "Lasurstraße",
       "segmentId": "ts_1334181531_0",
-      "distanceAlongSegmentMeters": 37,
-      "x": 839.28,
-      "z": -3049.65,
+      "distanceAlongSegmentMeters": 25.5,
+      "x": 844.18,
+      "z": -3060.06,
       "platformSide": "right",
+      "platformLengthMeters": 39.88,
       "servedLines": [
         "1"
       ],
@@ -17305,10 +17320,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_1974904041",
       "name": "Pforten",
       "segmentId": "ts_303397275_0",
-      "distanceAlongSegmentMeters": 73.95,
-      "x": 807.27,
-      "z": -2418.91,
+      "distanceAlongSegmentMeters": 55.11,
+      "x": 815.97,
+      "z": -2435.62,
       "platformSide": "right",
+      "platformLengthMeters": 57.21,
       "servedLines": [
         "1"
       ],
@@ -17318,10 +17334,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_3285846885",
       "name": "Wintergarten",
       "segmentId": "ts_1334181532_0",
-      "distanceAlongSegmentMeters": 62.24,
-      "x": 507.56,
-      "z": -1835.48,
+      "distanceAlongSegmentMeters": 46.66,
+      "x": 494.42,
+      "z": -1843.85,
       "platformSide": "right",
+      "platformLengthMeters": 43.98,
       "servedLines": [
         "1"
       ],
@@ -17331,10 +17348,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_3399986348",
       "name": "Erfurtstraße",
       "segmentId": "ts_303397233_0",
-      "distanceAlongSegmentMeters": 308.26,
-      "x": 364.14,
-      "z": -1088.21,
+      "distanceAlongSegmentMeters": 298.9,
+      "x": 367.38,
+      "z": -1096.99,
       "platformSide": "right",
+      "platformLengthMeters": 55.19,
       "servedLines": [
         "1"
       ],
@@ -17344,10 +17362,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_1974807160",
       "name": "Schmelzhüttenstraße",
       "segmentId": "ts_1334181536_0",
-      "distanceAlongSegmentMeters": 43.88,
-      "x": 261.02,
-      "z": -793.37,
+      "distanceAlongSegmentMeters": 28.23,
+      "x": 265.79,
+      "z": -808.27,
       "platformSide": "right",
+      "platformLengthMeters": 56.02,
       "servedLines": [
         "1"
       ],
@@ -17357,10 +17376,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_2273730257",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733159_1",
-      "distanceAlongSegmentMeters": 140.61,
-      "x": 39.05,
-      "z": -457.13,
+      "distanceAlongSegmentMeters": 124.61,
+      "x": 27.55,
+      "z": -468.25,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "1"
       ],
@@ -17370,10 +17390,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_3399986350",
       "name": "Puschkinplatz/Bibliothek",
       "segmentId": "ts_321814639_0",
-      "distanceAlongSegmentMeters": 45.09,
-      "x": -19.1,
-      "z": -105.94,
+      "distanceAlongSegmentMeters": 33.64,
+      "x": -25.92,
+      "z": -115.13,
       "platformSide": "right",
+      "platformLengthMeters": 39.55,
       "servedLines": [
         "1"
       ],
@@ -17383,10 +17404,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_5316212181",
       "name": "Hauptbahnhof/Theater",
       "segmentId": "ts_1010941777_0",
-      "distanceAlongSegmentMeters": 31.85,
-      "x": -182.44,
-      "z": 263.3,
+      "distanceAlongSegmentMeters": 37.24,
+      "x": -187.52,
+      "z": 265.09,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "1"
       ],
@@ -17396,10 +17418,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_306652937",
       "name": "Otto Dix",
       "segmentId": "ts_303397213_0",
-      "distanceAlongSegmentMeters": 47.19,
-      "x": -564.22,
-      "z": 255.36,
+      "distanceAlongSegmentMeters": 31.87,
+      "x": -549.49,
+      "z": 259.56,
       "platformSide": "right",
+      "platformLengthMeters": 50.41,
       "servedLines": [
         "1"
       ],
@@ -17409,10 +17432,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_311007556",
       "name": "Friedrich-Naumann-Platz",
       "segmentId": "ts_28321341_0",
-      "distanceAlongSegmentMeters": 155.95,
-      "x": -738.83,
-      "z": 461.34,
+      "distanceAlongSegmentMeters": 143.36,
+      "x": -732.35,
+      "z": 450.54,
       "platformSide": "right",
+      "platformLengthMeters": 37.59,
       "servedLines": [
         "1"
       ],
@@ -17422,10 +17446,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_1127945652",
       "name": "Ernststraße",
       "segmentId": "ts_303397240_0",
-      "distanceAlongSegmentMeters": 352.51,
-      "x": -728.26,
-      "z": 905.65,
+      "distanceAlongSegmentMeters": 341.99,
+      "x": -727.07,
+      "z": 895.19,
       "platformSide": "right",
+      "platformLengthMeters": 51.21,
       "servedLines": [
         "1"
       ],
@@ -17435,10 +17460,11 @@
       "id": "stop_line1_zwoetzen_untermhaus_1118471410",
       "name": "Untermhaus",
       "segmentId": "ts_321816745_0",
-      "distanceAlongSegmentMeters": 97.82,
-      "x": -754.91,
-      "z": 1164.96,
+      "distanceAlongSegmentMeters": 80.74,
+      "x": -753.44,
+      "z": 1147.94,
       "platformSide": "right",
+      "platformLengthMeters": 44.31,
       "servedLines": [
         "1"
       ],
@@ -17461,10 +17487,11 @@
       "id": "stop_line2_zwoetzen_lusan_21991162",
       "name": "Betriebshof GVB",
       "segmentId": "ts_321823997_0",
-      "distanceAlongSegmentMeters": 40.82,
-      "x": 103.66,
-      "z": -3409.25,
+      "distanceAlongSegmentMeters": 28.19,
+      "x": 116.17,
+      "z": -3410.99,
       "platformSide": "right",
+      "platformLengthMeters": 42.36,
       "servedLines": [
         "2"
       ],
@@ -17474,10 +17501,11 @@
       "id": "stop_line2_zwoetzen_lusan_21991043",
       "name": "Gleisdreieck Lusan",
       "segmentId": "ts_1173012827_0",
-      "distanceAlongSegmentMeters": 38.84,
-      "x": -245.17,
-      "z": -3413.28,
+      "distanceAlongSegmentMeters": 22.3,
+      "x": -228.65,
+      "z": -3412.7,
       "platformSide": "right",
+      "platformLengthMeters": 59.83,
       "servedLines": [
         "2"
       ],
@@ -17487,10 +17515,11 @@
       "id": "stop_line2_zwoetzen_lusan_1042925165",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1463795181_0",
-      "distanceAlongSegmentMeters": 61.52,
-      "x": -393.06,
-      "z": -3445.95,
+      "distanceAlongSegmentMeters": 48.32,
+      "x": -380.97,
+      "z": -3440.63,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "2"
       ],
@@ -17500,10 +17529,11 @@
       "id": "stop_line2_zwoetzen_lusan_1042925201",
       "name": "Lusan/Laune",
       "segmentId": "ts_90415231_0",
-      "distanceAlongSegmentMeters": 610.35,
-      "x": -951.53,
-      "z": -3818.89,
+      "distanceAlongSegmentMeters": 597.52,
+      "x": -940.96,
+      "z": -3811.62,
       "platformSide": "right",
+      "platformLengthMeters": 54.41,
       "servedLines": [
         "2"
       ],
@@ -17513,10 +17543,11 @@
       "id": "stop_line2_zwoetzen_lusan_1042925190",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_321722719_0",
-      "distanceAlongSegmentMeters": 233.87,
-      "x": -1006.11,
-      "z": -4137.01,
+      "distanceAlongSegmentMeters": 217.65,
+      "x": -1007.64,
+      "z": -4120.86,
       "platformSide": "right",
+      "platformLengthMeters": 58.21,
       "servedLines": [
         "2"
       ],
@@ -17526,10 +17557,11 @@
       "id": "stop_line2_zwoetzen_lusan_1041945773",
       "name": "Brüte",
       "segmentId": "ts_1148623989_0",
-      "distanceAlongSegmentMeters": 79.44,
-      "x": -906.71,
-      "z": -4480.74,
+      "distanceAlongSegmentMeters": 61.81,
+      "x": -908.32,
+      "z": -4463.18,
       "platformSide": "right",
+      "platformLengthMeters": 58.94,
       "servedLines": [
         "2"
       ],
@@ -17539,10 +17571,11 @@
       "id": "stop_line2_zwoetzen_lusan_1041945671",
       "name": "Bruno-Brause-Straße",
       "segmentId": "ts_321725080_0",
-      "distanceAlongSegmentMeters": 257.67,
-      "x": -1274.14,
-      "z": -4587.71,
+      "distanceAlongSegmentMeters": 256,
+      "x": -1272.5,
+      "z": -4588.04,
       "platformSide": "right",
+      "platformLengthMeters": 52.83,
       "servedLines": [
         "2"
       ],
@@ -17552,10 +17585,11 @@
       "id": "stop_line2_zwoetzen_lusan_1041945699",
       "name": "Lusan/Zeulsdorf",
       "segmentId": "ts_321725080_0",
-      "distanceAlongSegmentMeters": 765.03,
-      "x": -1778.06,
-      "z": -4579.02,
+      "distanceAlongSegmentMeters": 749.59,
+      "x": -1762.68,
+      "z": -4577.64,
       "platformSide": "right",
+      "platformLengthMeters": 53.16,
       "servedLines": [
         "2"
       ],
@@ -17569,6 +17603,7 @@
       "x": -1802.24,
       "z": -4585.21,
       "platformSide": "right",
+      "platformLengthMeters": 50.14,
       "servedLines": [
         "2"
       ],
@@ -17578,10 +17613,11 @@
       "id": "stop_line2_lusan_zwoetzen_488288309",
       "name": "Bruno-Brause-Straße",
       "segmentId": "ts_334138390_0",
-      "distanceAlongSegmentMeters": 488.38,
-      "x": -1316.47,
-      "z": -4582.57,
+      "distanceAlongSegmentMeters": 479.32,
+      "x": -1325.32,
+      "z": -4580.65,
       "platformSide": "right",
+      "platformLengthMeters": 52.73,
       "servedLines": [
         "2"
       ],
@@ -17591,10 +17627,11 @@
       "id": "stop_line2_lusan_zwoetzen_290609832",
       "name": "Brüte",
       "segmentId": "ts_321725078_0",
-      "distanceAlongSegmentMeters": 283.76,
-      "x": -905.78,
-      "z": -4444.84,
+      "distanceAlongSegmentMeters": 266.5,
+      "x": -903.94,
+      "z": -4462,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "2"
       ],
@@ -17604,10 +17641,11 @@
       "id": "stop_line2_lusan_zwoetzen_321630836",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_4099823_0",
-      "distanceAlongSegmentMeters": 271.81,
-      "x": -1005.58,
-      "z": -4103.98,
+      "distanceAlongSegmentMeters": 255.09,
+      "x": -1003.95,
+      "z": -4120.62,
       "platformSide": "right",
+      "platformLengthMeters": 58.07,
       "servedLines": [
         "2"
       ],
@@ -17617,10 +17655,11 @@
       "id": "stop_line2_lusan_zwoetzen_21991161",
       "name": "Lusan/Laune",
       "segmentId": "ts_321722718_0",
-      "distanceAlongSegmentMeters": 58.36,
-      "x": -923.99,
-      "z": -3804.55,
+      "distanceAlongSegmentMeters": 40.36,
+      "x": -938.85,
+      "z": -3814.72,
       "platformSide": "right",
+      "platformLengthMeters": 54.49,
       "servedLines": [
         "2"
       ],
@@ -17630,10 +17669,11 @@
       "id": "stop_line2_lusan_zwoetzen_21991111",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1173012825_0",
-      "distanceAlongSegmentMeters": 46.23,
-      "x": -358.61,
-      "z": -3435.21,
+      "distanceAlongSegmentMeters": 24.07,
+      "x": -378.94,
+      "z": -3444.03,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "2"
       ],
@@ -17643,10 +17683,11 @@
       "id": "stop_line2_lusan_zwoetzen_1048915852",
       "name": "Gleisdreieck Lusan",
       "segmentId": "ts_1463790419_0",
-      "distanceAlongSegmentMeters": 51.05,
-      "x": -211.55,
-      "z": -3415.94,
+      "distanceAlongSegmentMeters": 34.21,
+      "x": -228.38,
+      "z": -3416.44,
       "platformSide": "right",
+      "platformLengthMeters": 59.82,
       "servedLines": [
         "2"
       ],
@@ -17656,10 +17697,11 @@
       "id": "stop_line2_lusan_zwoetzen_1048915985",
       "name": "Betriebshof GVB",
       "segmentId": "ts_321728918_0",
-      "distanceAlongSegmentMeters": 273.06,
-      "x": 126.82,
-      "z": -3416.61,
+      "distanceAlongSegmentMeters": 261.94,
+      "x": 115.81,
+      "z": -3415.04,
       "platformSide": "right",
+      "platformLengthMeters": 41.96,
       "servedLines": [
         "2"
       ],
@@ -17686,6 +17728,7 @@
       "x": 1347.24,
       "z": 2359.81,
       "platformSide": "right",
+      "platformLengthMeters": 45.17,
       "servedLines": [
         "3"
       ],
@@ -17695,10 +17738,11 @@
       "id": "stop_line3_bieblach_lusan_408185869",
       "name": "Ernst-Abbe-Straße",
       "segmentId": "ts_303397252_0",
-      "distanceAlongSegmentMeters": 33.73,
-      "x": 1032.81,
-      "z": 2363.23,
+      "distanceAlongSegmentMeters": 18.75,
+      "x": 1045.67,
+      "z": 2355.55,
       "platformSide": "right",
+      "platformLengthMeters": 52.66,
       "servedLines": [
         "3"
       ],
@@ -17708,10 +17752,11 @@
       "id": "stop_line3_bieblach_lusan_367753008",
       "name": "Hilde-Coppi-Straße",
       "segmentId": "ts_303397252_0",
-      "distanceAlongSegmentMeters": 331.05,
-      "x": 783.01,
-      "z": 2524.46,
+      "distanceAlongSegmentMeters": 333.82,
+      "x": 780.7,
+      "z": 2525.99,
       "platformSide": "right",
+      "platformLengthMeters": 51.12,
       "servedLines": [
         "3"
       ],
@@ -17721,10 +17766,11 @@
       "id": "stop_line3_bieblach_lusan_413371619",
       "name": "Heidecksburgstraße",
       "segmentId": "ts_1334175319_0",
-      "distanceAlongSegmentMeters": 84.92,
-      "x": 373.26,
-      "z": 2729.44,
+      "distanceAlongSegmentMeters": 69.53,
+      "x": 387.98,
+      "z": 2724.94,
       "platformSide": "right",
+      "platformLengthMeters": 56.44,
       "servedLines": [
         "3"
       ],
@@ -17747,10 +17793,11 @@
       "id": "stop_line3_bieblach_lusan_413348867",
       "name": "Tinz",
       "segmentId": "ts_321641625_0",
-      "distanceAlongSegmentMeters": 15.1,
-      "x": -500.82,
-      "z": 2174.95,
+      "distanceAlongSegmentMeters": 0.48,
+      "x": -507.05,
+      "z": 2188.18,
       "platformSide": "right",
+      "platformLengthMeters": 43.98,
       "servedLines": [
         "3"
       ],
@@ -17760,10 +17807,11 @@
       "id": "stop_line3_bieblach_lusan_255152715",
       "name": "Grüner Weg",
       "segmentId": "ts_303397223_0",
-      "distanceAlongSegmentMeters": 75.78,
-      "x": -230.16,
-      "z": 1833.99,
+      "distanceAlongSegmentMeters": 59.84,
+      "x": -240.65,
+      "z": 1845.99,
       "platformSide": "right",
+      "platformLengthMeters": 56.17,
       "servedLines": [
         "3"
       ],
@@ -17773,10 +17821,11 @@
       "id": "stop_line3_bieblach_lusan_254992343",
       "name": "Straße des Bergmanns",
       "segmentId": "ts_1334180185_0",
-      "distanceAlongSegmentMeters": 50.92,
-      "x": 17.9,
-      "z": 1489.53,
+      "distanceAlongSegmentMeters": 30.61,
+      "x": 13.15,
+      "z": 1509.28,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -17786,10 +17835,11 @@
       "id": "stop_line3_bieblach_lusan_3284700732",
       "name": "Herderstraße/Stadtarchiv",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 647.66,
-      "x": 174.85,
-      "z": 785.79,
+      "distanceAlongSegmentMeters": 634,
+      "x": 171.86,
+      "z": 799.12,
       "platformSide": "right",
+      "platformLengthMeters": 42.11,
       "servedLines": [
         "3"
       ],
@@ -17799,10 +17849,11 @@
       "id": "stop_line3_bieblach_lusan_2273730239",
       "name": "Friedrich-Engels-Straße",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 1021.16,
-      "x": 256.34,
-      "z": 421.29,
+      "distanceAlongSegmentMeters": 1007.91,
+      "x": 253.4,
+      "z": 434.21,
       "platformSide": "right",
+      "platformLengthMeters": 42.06,
       "servedLines": [
         "3"
       ],
@@ -17812,10 +17863,11 @@
       "id": "stop_line3_bieblach_lusan_2273730267",
       "name": "Leipziger Straße/Metropol",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 1474.57,
-      "x": 376.58,
-      "z": -14.46,
+      "distanceAlongSegmentMeters": 1456.19,
+      "x": 368.85,
+      "z": 2.22,
       "platformSide": "right",
+      "platformLengthMeters": 43.72,
       "servedLines": [
         "3"
       ],
@@ -17825,10 +17877,11 @@
       "id": "stop_line3_bieblach_lusan_2168749049",
       "name": "Sorge/Markt",
       "segmentId": "ts_358319174_0",
-      "distanceAlongSegmentMeters": 130.59,
-      "x": 290.49,
-      "z": -275.16,
+      "distanceAlongSegmentMeters": 106.19,
+      "x": 311.26,
+      "z": -262.34,
       "platformSide": "right",
+      "platformLengthMeters": 39.95,
       "servedLines": [
         "3"
       ],
@@ -17838,10 +17891,11 @@
       "id": "stop_line3_bieblach_lusan_5051630183",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733160_0",
-      "distanceAlongSegmentMeters": 76.36,
-      "x": 1,
-      "z": -488.82,
+      "distanceAlongSegmentMeters": 60.36,
+      "x": 12.56,
+      "z": -477.76,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "3"
       ],
@@ -17851,10 +17905,11 @@
       "id": "stop_line3_bieblach_lusan_509658869",
       "name": "Südbahnhof",
       "segmentId": "ts_1334183378_0",
-      "distanceAlongSegmentMeters": 35.32,
-      "x": -195.35,
-      "z": -859.79,
+      "distanceAlongSegmentMeters": 26.9,
+      "x": -192.61,
+      "z": -851.83,
       "platformSide": "right",
+      "platformLengthMeters": 36.05,
       "servedLines": [
         "3"
       ],
@@ -17864,10 +17919,11 @@
       "id": "stop_line3_bieblach_lusan_2273730279",
       "name": "An der Spielwiese",
       "segmentId": "ts_303397267_0",
-      "distanceAlongSegmentMeters": 44.94,
-      "x": -424.3,
-      "z": -1124.28,
+      "distanceAlongSegmentMeters": 29.5,
+      "x": -425.51,
+      "z": -1108.89,
       "platformSide": "right",
+      "platformLengthMeters": 48.8,
       "servedLines": [
         "3"
       ],
@@ -17877,10 +17933,11 @@
       "id": "stop_line3_bieblach_lusan_2332744440",
       "name": "Oststraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 66.08,
-      "x": -382.62,
-      "z": -1616.99,
+      "distanceAlongSegmentMeters": 44.52,
+      "x": -384.41,
+      "z": -1595.51,
       "platformSide": "right",
+      "platformLengthMeters": 42.44,
       "servedLines": [
         "3"
       ],
@@ -17890,10 +17947,11 @@
       "id": "stop_line3_bieblach_lusan_323106572",
       "name": "Südfriedhof",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 443.83,
-      "x": -362.5,
-      "z": -1994.06,
+      "distanceAlongSegmentMeters": 436.67,
+      "x": -362.59,
+      "z": -1986.9,
       "platformSide": "right",
+      "platformLengthMeters": 45.65,
       "servedLines": [
         "3"
       ],
@@ -17903,10 +17961,11 @@
       "id": "stop_line3_bieblach_lusan_4791475807",
       "name": "Schenkendorfstraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 818.3,
-      "x": -350.35,
-      "z": -2368.32,
+      "distanceAlongSegmentMeters": 810.75,
+      "x": -350.67,
+      "z": -2360.78,
       "platformSide": "right",
+      "platformLengthMeters": 36.73,
       "servedLines": [
         "3"
       ],
@@ -17916,10 +17975,11 @@
       "id": "stop_line3_bieblach_lusan_21991067",
       "name": "Keplerstraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 1315.04,
-      "x": -334.2,
-      "z": -2864.8,
+      "distanceAlongSegmentMeters": 1299.54,
+      "x": -334.63,
+      "z": -2849.31,
       "platformSide": "right",
+      "platformLengthMeters": 34.75,
       "servedLines": [
         "3"
       ],
@@ -17929,10 +17989,11 @@
       "id": "stop_line3_bieblach_lusan_1042925165",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1463795181_0",
-      "distanceAlongSegmentMeters": 61.52,
-      "x": -393.06,
-      "z": -3445.95,
+      "distanceAlongSegmentMeters": 48.32,
+      "x": -380.97,
+      "z": -3440.63,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -17942,10 +18003,11 @@
       "id": "stop_line3_bieblach_lusan_1042925201",
       "name": "Lusan/Laune",
       "segmentId": "ts_90415231_0",
-      "distanceAlongSegmentMeters": 610.35,
-      "x": -951.53,
-      "z": -3818.89,
+      "distanceAlongSegmentMeters": 597.52,
+      "x": -940.96,
+      "z": -3811.62,
       "platformSide": "right",
+      "platformLengthMeters": 54.41,
       "servedLines": [
         "3"
       ],
@@ -17955,10 +18017,11 @@
       "id": "stop_line3_bieblach_lusan_1042925190",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_321722719_0",
-      "distanceAlongSegmentMeters": 233.87,
-      "x": -1006.11,
-      "z": -4137.01,
+      "distanceAlongSegmentMeters": 217.65,
+      "x": -1007.64,
+      "z": -4120.86,
       "platformSide": "right",
+      "platformLengthMeters": 58.21,
       "servedLines": [
         "3"
       ],
@@ -17968,10 +18031,11 @@
       "id": "stop_line3_bieblach_lusan_1041945773",
       "name": "Brüte",
       "segmentId": "ts_1148623989_0",
-      "distanceAlongSegmentMeters": 79.44,
-      "x": -906.71,
-      "z": -4480.74,
+      "distanceAlongSegmentMeters": 61.81,
+      "x": -908.32,
+      "z": -4463.18,
       "platformSide": "right",
+      "platformLengthMeters": 58.94,
       "servedLines": [
         "3"
       ],
@@ -17981,10 +18045,11 @@
       "id": "stop_line3_bieblach_lusan_1041945671",
       "name": "Bruno-Brause-Straße",
       "segmentId": "ts_321725080_0",
-      "distanceAlongSegmentMeters": 257.67,
-      "x": -1274.14,
-      "z": -4587.71,
+      "distanceAlongSegmentMeters": 256,
+      "x": -1272.5,
+      "z": -4588.04,
       "platformSide": "right",
+      "platformLengthMeters": 52.83,
       "servedLines": [
         "3"
       ],
@@ -17994,10 +18059,11 @@
       "id": "stop_line3_bieblach_lusan_1041945699",
       "name": "Lusan/Zeulsdorf",
       "segmentId": "ts_321725080_0",
-      "distanceAlongSegmentMeters": 765.03,
-      "x": -1778.06,
-      "z": -4579.02,
+      "distanceAlongSegmentMeters": 749.59,
+      "x": -1762.68,
+      "z": -4577.64,
       "platformSide": "right",
+      "platformLengthMeters": 53.16,
       "servedLines": [
         "3"
       ],
@@ -18011,6 +18077,7 @@
       "x": -1802.24,
       "z": -4585.21,
       "platformSide": "right",
+      "platformLengthMeters": 50.14,
       "servedLines": [
         "3"
       ],
@@ -18020,10 +18087,11 @@
       "id": "stop_line3_lusan_bieblach_488288309",
       "name": "Bruno-Brause-Straße",
       "segmentId": "ts_334138390_0",
-      "distanceAlongSegmentMeters": 488.38,
-      "x": -1316.47,
-      "z": -4582.57,
+      "distanceAlongSegmentMeters": 479.32,
+      "x": -1325.32,
+      "z": -4580.65,
       "platformSide": "right",
+      "platformLengthMeters": 52.73,
       "servedLines": [
         "3"
       ],
@@ -18033,10 +18101,11 @@
       "id": "stop_line3_lusan_bieblach_290609832",
       "name": "Brüte",
       "segmentId": "ts_321725078_0",
-      "distanceAlongSegmentMeters": 283.76,
-      "x": -905.78,
-      "z": -4444.84,
+      "distanceAlongSegmentMeters": 266.5,
+      "x": -903.94,
+      "z": -4462,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18046,10 +18115,11 @@
       "id": "stop_line3_lusan_bieblach_321630836",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_4099823_0",
-      "distanceAlongSegmentMeters": 271.81,
-      "x": -1005.58,
-      "z": -4103.98,
+      "distanceAlongSegmentMeters": 255.09,
+      "x": -1003.95,
+      "z": -4120.62,
       "platformSide": "right",
+      "platformLengthMeters": 58.07,
       "servedLines": [
         "3"
       ],
@@ -18059,10 +18129,11 @@
       "id": "stop_line3_lusan_bieblach_21991161",
       "name": "Lusan/Laune",
       "segmentId": "ts_321722718_0",
-      "distanceAlongSegmentMeters": 58.36,
-      "x": -923.99,
-      "z": -3804.55,
+      "distanceAlongSegmentMeters": 40.36,
+      "x": -938.85,
+      "z": -3814.72,
       "platformSide": "right",
+      "platformLengthMeters": 54.49,
       "servedLines": [
         "3"
       ],
@@ -18072,10 +18143,11 @@
       "id": "stop_line3_lusan_bieblach_21991111",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1173012825_0",
-      "distanceAlongSegmentMeters": 46.23,
-      "x": -358.61,
-      "z": -3435.21,
+      "distanceAlongSegmentMeters": 24.07,
+      "x": -378.94,
+      "z": -3444.03,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18085,10 +18157,11 @@
       "id": "stop_line3_lusan_bieblach_3285007202",
       "name": "Keplerstraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 291.58,
-      "x": -328,
-      "z": -2933.42,
+      "distanceAlongSegmentMeters": 272.94,
+      "x": -327.2,
+      "z": -2952.04,
       "platformSide": "right",
+      "platformLengthMeters": 44.27,
       "servedLines": [
         "3"
       ],
@@ -18098,10 +18171,11 @@
       "id": "stop_line3_lusan_bieblach_4801015768",
       "name": "Schenkendorfstraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 691.96,
-      "x": -341.52,
-      "z": -2533.27,
+      "distanceAlongSegmentMeters": 680.13,
+      "x": -341.18,
+      "z": -2545.1,
       "platformSide": "right",
+      "platformLengthMeters": 42.48,
       "servedLines": [
         "3"
       ],
@@ -18111,10 +18185,11 @@
       "id": "stop_line3_lusan_bieblach_1974833882",
       "name": "Südfriedhof",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 1108.89,
-      "x": -353.57,
-      "z": -2116.52,
+      "distanceAlongSegmentMeters": 1096.67,
+      "x": -353.2,
+      "z": -2128.74,
       "platformSide": "right",
+      "platformLengthMeters": 47.98,
       "servedLines": [
         "3"
       ],
@@ -18124,10 +18199,11 @@
       "id": "stop_line3_lusan_bieblach_2332744441",
       "name": "Oststraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 1586.44,
-      "x": -376.97,
-      "z": -1639.63,
+      "distanceAlongSegmentMeters": 1565.93,
+      "x": -375.4,
+      "z": -1660.08,
       "platformSide": "right",
+      "platformLengthMeters": 42.03,
       "servedLines": [
         "3"
       ],
@@ -18137,10 +18213,11 @@
       "id": "stop_line3_lusan_bieblach_3077537314",
       "name": "An der Spielwiese",
       "segmentId": "ts_1334183380_0",
-      "distanceAlongSegmentMeters": 49.25,
-      "x": -424.19,
-      "z": -1089.66,
+      "distanceAlongSegmentMeters": 30.84,
+      "x": -422.85,
+      "z": -1108.02,
       "platformSide": "right",
+      "platformLengthMeters": 47.62,
       "servedLines": [
         "3"
       ],
@@ -18150,10 +18227,11 @@
       "id": "stop_line3_lusan_bieblach_1974821978",
       "name": "Südbahnhof",
       "segmentId": "ts_1334183377_0",
-      "distanceAlongSegmentMeters": 31.72,
-      "x": -185.13,
-      "z": -839.92,
+      "distanceAlongSegmentMeters": 19.57,
+      "x": -189.29,
+      "z": -851.34,
       "platformSide": "right",
+      "platformLengthMeters": 33.34,
       "servedLines": [
         "3"
       ],
@@ -18163,10 +18241,11 @@
       "id": "stop_line3_lusan_bieblach_2273730257",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733159_1",
-      "distanceAlongSegmentMeters": 140.61,
-      "x": 39.05,
-      "z": -457.13,
+      "distanceAlongSegmentMeters": 124.61,
+      "x": 27.55,
+      "z": -468.25,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "3"
       ],
@@ -18176,10 +18255,11 @@
       "id": "stop_line3_lusan_bieblach_413333365",
       "name": "Sorge/Markt",
       "segmentId": "ts_186665767_0",
-      "distanceAlongSegmentMeters": 36.4,
-      "x": 270.24,
-      "z": -292.75,
+      "distanceAlongSegmentMeters": 33.7,
+      "x": 267.93,
+      "z": -294.15,
       "platformSide": "right",
+      "platformLengthMeters": 35.13,
       "servedLines": [
         "3"
       ],
@@ -18189,10 +18269,11 @@
       "id": "stop_line3_lusan_bieblach_255856498",
       "name": "Leipziger Straße/Metropol",
       "segmentId": "ts_1501829718_0",
-      "distanceAlongSegmentMeters": 42.51,
-      "x": 365.54,
-      "z": 17.12,
+      "distanceAlongSegmentMeters": 26.86,
+      "x": 372.11,
+      "z": 2.92,
       "platformSide": "right",
+      "platformLengthMeters": 43.56,
       "servedLines": [
         "3"
       ],
@@ -18202,10 +18283,11 @@
       "id": "stop_line3_lusan_bieblach_2273730243",
       "name": "Friedrich-Engels-Straße",
       "segmentId": "ts_303397255_0",
-      "distanceAlongSegmentMeters": 338.26,
-      "x": 253.22,
-      "z": 450.38,
+      "distanceAlongSegmentMeters": 322.51,
+      "x": 256.62,
+      "z": 435,
       "platformSide": "right",
+      "platformLengthMeters": 42.11,
       "servedLines": [
         "3"
       ],
@@ -18215,10 +18297,11 @@
       "id": "stop_line3_lusan_bieblach_3284700739",
       "name": "Herderstraße/Stadtarchiv",
       "segmentId": "ts_303397255_0",
-      "distanceAlongSegmentMeters": 709.71,
-      "x": 171.59,
-      "z": 812.74,
+      "distanceAlongSegmentMeters": 696.06,
+      "x": 174.6,
+      "z": 799.42,
       "platformSide": "right",
+      "platformLengthMeters": 40.08,
       "servedLines": [
         "3"
       ],
@@ -18228,10 +18311,11 @@
       "id": "stop_line3_lusan_bieblach_1974017975",
       "name": "Straße des Bergmanns",
       "segmentId": "ts_1334180186_1",
-      "distanceAlongSegmentMeters": 51.19,
-      "x": 12.99,
-      "z": 1525.03,
+      "distanceAlongSegmentMeters": 35.83,
+      "x": 16.32,
+      "z": 1510.03,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18241,10 +18325,11 @@
       "id": "stop_line3_lusan_bieblach_3283946268",
       "name": "Grüner Weg",
       "segmentId": "ts_303397225_0",
-      "distanceAlongSegmentMeters": 358.21,
-      "x": -248.52,
-      "z": 1859.96,
+      "distanceAlongSegmentMeters": 341.33,
+      "x": -237.4,
+      "z": 1847.26,
       "platformSide": "right",
+      "platformLengthMeters": 59.67,
       "servedLines": [
         "3"
       ],
@@ -18254,10 +18339,11 @@
       "id": "stop_line3_lusan_bieblach_1974018009",
       "name": "Tinz",
       "segmentId": "ts_1334180179_0",
-      "distanceAlongSegmentMeters": 71.28,
-      "x": -510.07,
-      "z": 2202.05,
+      "distanceAlongSegmentMeters": 57.33,
+      "x": -504.01,
+      "z": 2189.49,
       "platformSide": "right",
+      "platformLengthMeters": 43.32,
       "servedLines": [
         "3"
       ],
@@ -18280,10 +18366,11 @@
       "id": "stop_line3_lusan_bieblach_1973985627",
       "name": "Heidecksburgstraße",
       "segmentId": "ts_1334175318_0",
-      "distanceAlongSegmentMeters": 75.95,
-      "x": 407.03,
-      "z": 2715.09,
+      "distanceAlongSegmentMeters": 54.13,
+      "x": 386.18,
+      "z": 2721.53,
       "platformSide": "right",
+      "platformLengthMeters": 58.31,
       "servedLines": [
         "3"
       ],
@@ -18293,10 +18380,11 @@
       "id": "stop_line3_lusan_bieblach_3155450342",
       "name": "Hilde-Coppi-Straße",
       "segmentId": "ts_303397247_0",
-      "distanceAlongSegmentMeters": 376.97,
-      "x": 781,
-      "z": 2521.38,
+      "distanceAlongSegmentMeters": 372.84,
+      "x": 777.55,
+      "z": 2523.66,
       "platformSide": "right",
+      "platformLengthMeters": 50.4,
       "servedLines": [
         "3"
       ],
@@ -18306,10 +18394,11 @@
       "id": "stop_line3_lusan_bieblach_2050001963",
       "name": "Ernst-Abbe-Straße",
       "segmentId": "ts_321639313_0",
-      "distanceAlongSegmentMeters": 48.98,
-      "x": 1059.47,
-      "z": 2342.72,
+      "distanceAlongSegmentMeters": 31.12,
+      "x": 1044.16,
+      "z": 2351.91,
       "platformSide": "right",
+      "platformLengthMeters": 53.9,
       "servedLines": [
         "3"
       ],
@@ -18319,10 +18408,11 @@
       "id": "stop_line3_lusan_bieblach_413371621",
       "name": "Bieblach-Ost",
       "segmentId": "ts_321739538_0",
-      "distanceAlongSegmentMeters": 99.28,
-      "x": 1384.44,
-      "z": 2320.35,
+      "distanceAlongSegmentMeters": 83.75,
+      "x": 1369.61,
+      "z": 2324.93,
       "platformSide": "right",
+      "platformLengthMeters": 44.2,
       "servedLines": [
         "3"
       ],
@@ -18336,6 +18426,7 @@
       "x": 1347.24,
       "z": 2359.81,
       "platformSide": "right",
+      "platformLengthMeters": 45.17,
       "servedLines": [
         "3"
       ],
@@ -18345,10 +18436,11 @@
       "id": "stop_line3_bieblach_bruete_408185869",
       "name": "Ernst-Abbe-Straße",
       "segmentId": "ts_303397252_0",
-      "distanceAlongSegmentMeters": 33.73,
-      "x": 1032.81,
-      "z": 2363.23,
+      "distanceAlongSegmentMeters": 18.75,
+      "x": 1045.67,
+      "z": 2355.55,
       "platformSide": "right",
+      "platformLengthMeters": 52.66,
       "servedLines": [
         "3"
       ],
@@ -18358,10 +18450,11 @@
       "id": "stop_line3_bieblach_bruete_367753008",
       "name": "Hilde-Coppi-Straße",
       "segmentId": "ts_303397252_0",
-      "distanceAlongSegmentMeters": 331.05,
-      "x": 783.01,
-      "z": 2524.46,
+      "distanceAlongSegmentMeters": 333.82,
+      "x": 780.7,
+      "z": 2525.99,
       "platformSide": "right",
+      "platformLengthMeters": 51.12,
       "servedLines": [
         "3"
       ],
@@ -18371,10 +18464,11 @@
       "id": "stop_line3_bieblach_bruete_413371619",
       "name": "Heidecksburgstraße",
       "segmentId": "ts_1334175319_0",
-      "distanceAlongSegmentMeters": 84.92,
-      "x": 373.26,
-      "z": 2729.44,
+      "distanceAlongSegmentMeters": 69.53,
+      "x": 387.98,
+      "z": 2724.94,
       "platformSide": "right",
+      "platformLengthMeters": 56.44,
       "servedLines": [
         "3"
       ],
@@ -18397,10 +18491,11 @@
       "id": "stop_line3_bieblach_bruete_413348867",
       "name": "Tinz",
       "segmentId": "ts_321641625_0",
-      "distanceAlongSegmentMeters": 15.1,
-      "x": -500.82,
-      "z": 2174.95,
+      "distanceAlongSegmentMeters": 0.48,
+      "x": -507.05,
+      "z": 2188.18,
       "platformSide": "right",
+      "platformLengthMeters": 43.98,
       "servedLines": [
         "3"
       ],
@@ -18410,10 +18505,11 @@
       "id": "stop_line3_bieblach_bruete_255152715",
       "name": "Grüner Weg",
       "segmentId": "ts_303397223_0",
-      "distanceAlongSegmentMeters": 75.78,
-      "x": -230.16,
-      "z": 1833.99,
+      "distanceAlongSegmentMeters": 59.84,
+      "x": -240.65,
+      "z": 1845.99,
       "platformSide": "right",
+      "platformLengthMeters": 56.17,
       "servedLines": [
         "3"
       ],
@@ -18423,10 +18519,11 @@
       "id": "stop_line3_bieblach_bruete_254992343",
       "name": "Straße des Bergmanns",
       "segmentId": "ts_1334180185_0",
-      "distanceAlongSegmentMeters": 50.92,
-      "x": 17.9,
-      "z": 1489.53,
+      "distanceAlongSegmentMeters": 30.61,
+      "x": 13.15,
+      "z": 1509.28,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18436,10 +18533,11 @@
       "id": "stop_line3_bieblach_bruete_3284700732",
       "name": "Herderstraße/Stadtarchiv",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 647.66,
-      "x": 174.85,
-      "z": 785.79,
+      "distanceAlongSegmentMeters": 634,
+      "x": 171.86,
+      "z": 799.12,
       "platformSide": "right",
+      "platformLengthMeters": 42.11,
       "servedLines": [
         "3"
       ],
@@ -18449,10 +18547,11 @@
       "id": "stop_line3_bieblach_bruete_2273730239",
       "name": "Friedrich-Engels-Straße",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 1021.16,
-      "x": 256.34,
-      "z": 421.29,
+      "distanceAlongSegmentMeters": 1007.91,
+      "x": 253.4,
+      "z": 434.21,
       "platformSide": "right",
+      "platformLengthMeters": 42.06,
       "servedLines": [
         "3"
       ],
@@ -18462,10 +18561,11 @@
       "id": "stop_line3_bieblach_bruete_2273730267",
       "name": "Leipziger Straße/Metropol",
       "segmentId": "ts_303397245_0",
-      "distanceAlongSegmentMeters": 1474.57,
-      "x": 376.58,
-      "z": -14.46,
+      "distanceAlongSegmentMeters": 1456.19,
+      "x": 368.85,
+      "z": 2.22,
       "platformSide": "right",
+      "platformLengthMeters": 43.72,
       "servedLines": [
         "3"
       ],
@@ -18475,10 +18575,11 @@
       "id": "stop_line3_bieblach_bruete_2168749049",
       "name": "Sorge/Markt",
       "segmentId": "ts_358319174_0",
-      "distanceAlongSegmentMeters": 130.59,
-      "x": 290.49,
-      "z": -275.16,
+      "distanceAlongSegmentMeters": 106.19,
+      "x": 311.26,
+      "z": -262.34,
       "platformSide": "right",
+      "platformLengthMeters": 39.95,
       "servedLines": [
         "3"
       ],
@@ -18488,10 +18589,11 @@
       "id": "stop_line3_bieblach_bruete_5051630183",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733160_0",
-      "distanceAlongSegmentMeters": 76.36,
-      "x": 1,
-      "z": -488.82,
+      "distanceAlongSegmentMeters": 60.36,
+      "x": 12.56,
+      "z": -477.76,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "3"
       ],
@@ -18501,10 +18603,11 @@
       "id": "stop_line3_bieblach_bruete_509658869",
       "name": "Südbahnhof",
       "segmentId": "ts_1334183378_0",
-      "distanceAlongSegmentMeters": 35.32,
-      "x": -195.35,
-      "z": -859.79,
+      "distanceAlongSegmentMeters": 26.9,
+      "x": -192.61,
+      "z": -851.83,
       "platformSide": "right",
+      "platformLengthMeters": 36.05,
       "servedLines": [
         "3"
       ],
@@ -18514,10 +18617,11 @@
       "id": "stop_line3_bieblach_bruete_2273730279",
       "name": "An der Spielwiese",
       "segmentId": "ts_303397267_0",
-      "distanceAlongSegmentMeters": 44.94,
-      "x": -424.3,
-      "z": -1124.28,
+      "distanceAlongSegmentMeters": 29.5,
+      "x": -425.51,
+      "z": -1108.89,
       "platformSide": "right",
+      "platformLengthMeters": 48.8,
       "servedLines": [
         "3"
       ],
@@ -18527,10 +18631,11 @@
       "id": "stop_line3_bieblach_bruete_2332744440",
       "name": "Oststraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 66.08,
-      "x": -382.62,
-      "z": -1616.99,
+      "distanceAlongSegmentMeters": 44.52,
+      "x": -384.41,
+      "z": -1595.51,
       "platformSide": "right",
+      "platformLengthMeters": 42.44,
       "servedLines": [
         "3"
       ],
@@ -18540,10 +18645,11 @@
       "id": "stop_line3_bieblach_bruete_323106572",
       "name": "Südfriedhof",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 443.83,
-      "x": -362.5,
-      "z": -1994.06,
+      "distanceAlongSegmentMeters": 436.67,
+      "x": -362.59,
+      "z": -1986.9,
       "platformSide": "right",
+      "platformLengthMeters": 45.65,
       "servedLines": [
         "3"
       ],
@@ -18553,10 +18659,11 @@
       "id": "stop_line3_bieblach_bruete_4791475807",
       "name": "Schenkendorfstraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 818.3,
-      "x": -350.35,
-      "z": -2368.32,
+      "distanceAlongSegmentMeters": 810.75,
+      "x": -350.67,
+      "z": -2360.78,
       "platformSide": "right",
+      "platformLengthMeters": 36.73,
       "servedLines": [
         "3"
       ],
@@ -18566,10 +18673,11 @@
       "id": "stop_line3_bieblach_bruete_21991067",
       "name": "Keplerstraße",
       "segmentId": "ts_494466715_0",
-      "distanceAlongSegmentMeters": 1315.04,
-      "x": -334.2,
-      "z": -2864.8,
+      "distanceAlongSegmentMeters": 1299.54,
+      "x": -334.63,
+      "z": -2849.31,
       "platformSide": "right",
+      "platformLengthMeters": 34.75,
       "servedLines": [
         "3"
       ],
@@ -18579,10 +18687,11 @@
       "id": "stop_line3_bieblach_bruete_1042925165",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1463795181_0",
-      "distanceAlongSegmentMeters": 61.52,
-      "x": -393.06,
-      "z": -3445.95,
+      "distanceAlongSegmentMeters": 48.32,
+      "x": -380.97,
+      "z": -3440.63,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18592,10 +18701,11 @@
       "id": "stop_line3_bieblach_bruete_1042925201",
       "name": "Lusan/Laune",
       "segmentId": "ts_90415231_0",
-      "distanceAlongSegmentMeters": 610.35,
-      "x": -951.53,
-      "z": -3818.89,
+      "distanceAlongSegmentMeters": 597.52,
+      "x": -940.96,
+      "z": -3811.62,
       "platformSide": "right",
+      "platformLengthMeters": 54.41,
       "servedLines": [
         "3"
       ],
@@ -18605,10 +18715,11 @@
       "id": "stop_line3_bieblach_bruete_1042925190",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_321722719_0",
-      "distanceAlongSegmentMeters": 233.87,
-      "x": -1006.11,
-      "z": -4137.01,
+      "distanceAlongSegmentMeters": 217.65,
+      "x": -1007.64,
+      "z": -4120.86,
       "platformSide": "right",
+      "platformLengthMeters": 58.21,
       "servedLines": [
         "3"
       ],
@@ -18618,10 +18729,11 @@
       "id": "stop_line3_bieblach_bruete_290609941",
       "name": "Lusan/Brüte",
       "segmentId": "ts_765161144_0",
-      "distanceAlongSegmentMeters": 93.34,
-      "x": -976.94,
-      "z": -4435.36,
+      "distanceAlongSegmentMeters": 81.57,
+      "x": -967.52,
+      "z": -4428.3,
       "platformSide": "right",
+      "platformLengthMeters": 41.63,
       "servedLines": [
         "3"
       ],
@@ -18635,6 +18747,7 @@
       "x": -940.18,
       "z": -4431.76,
       "platformSide": "right",
+      "platformLengthMeters": 47.61,
       "servedLines": [
         "3"
       ],
@@ -18644,10 +18757,11 @@
       "id": "stop_line3_bruete_bieblach_321630836",
       "name": "Zeulenrodaer Straße",
       "segmentId": "ts_4099823_0",
-      "distanceAlongSegmentMeters": 271.81,
-      "x": -1005.58,
-      "z": -4103.98,
+      "distanceAlongSegmentMeters": 255.09,
+      "x": -1003.95,
+      "z": -4120.62,
       "platformSide": "right",
+      "platformLengthMeters": 58.07,
       "servedLines": [
         "3"
       ],
@@ -18657,10 +18771,11 @@
       "id": "stop_line3_bruete_bieblach_21991161",
       "name": "Lusan/Laune",
       "segmentId": "ts_321722718_0",
-      "distanceAlongSegmentMeters": 58.36,
-      "x": -923.99,
-      "z": -3804.55,
+      "distanceAlongSegmentMeters": 40.36,
+      "x": -938.85,
+      "z": -3814.72,
       "platformSide": "right",
+      "platformLengthMeters": 54.49,
       "servedLines": [
         "3"
       ],
@@ -18670,10 +18785,11 @@
       "id": "stop_line3_bruete_bieblach_21991111",
       "name": "Fußgängerbrücke",
       "segmentId": "ts_1173012825_0",
-      "distanceAlongSegmentMeters": 46.23,
-      "x": -358.61,
-      "z": -3435.21,
+      "distanceAlongSegmentMeters": 24.07,
+      "x": -378.94,
+      "z": -3444.03,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18683,10 +18799,11 @@
       "id": "stop_line3_bruete_bieblach_3285007202",
       "name": "Keplerstraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 291.58,
-      "x": -328,
-      "z": -2933.42,
+      "distanceAlongSegmentMeters": 272.94,
+      "x": -327.2,
+      "z": -2952.04,
       "platformSide": "right",
+      "platformLengthMeters": 44.27,
       "servedLines": [
         "3"
       ],
@@ -18696,10 +18813,11 @@
       "id": "stop_line3_bruete_bieblach_4801015768",
       "name": "Schenkendorfstraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 691.96,
-      "x": -341.52,
-      "z": -2533.27,
+      "distanceAlongSegmentMeters": 680.13,
+      "x": -341.18,
+      "z": -2545.1,
       "platformSide": "right",
+      "platformLengthMeters": 42.48,
       "servedLines": [
         "3"
       ],
@@ -18709,10 +18827,11 @@
       "id": "stop_line3_bruete_bieblach_1974833882",
       "name": "Südfriedhof",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 1108.89,
-      "x": -353.57,
-      "z": -2116.52,
+      "distanceAlongSegmentMeters": 1096.67,
+      "x": -353.2,
+      "z": -2128.74,
       "platformSide": "right",
+      "platformLengthMeters": 47.98,
       "servedLines": [
         "3"
       ],
@@ -18722,10 +18841,11 @@
       "id": "stop_line3_bruete_bieblach_2332744441",
       "name": "Oststraße",
       "segmentId": "ts_303397266_0",
-      "distanceAlongSegmentMeters": 1586.44,
-      "x": -376.97,
-      "z": -1639.63,
+      "distanceAlongSegmentMeters": 1565.93,
+      "x": -375.4,
+      "z": -1660.08,
       "platformSide": "right",
+      "platformLengthMeters": 42.03,
       "servedLines": [
         "3"
       ],
@@ -18735,10 +18855,11 @@
       "id": "stop_line3_bruete_bieblach_3077537314",
       "name": "An der Spielwiese",
       "segmentId": "ts_1334183380_0",
-      "distanceAlongSegmentMeters": 49.25,
-      "x": -424.19,
-      "z": -1089.66,
+      "distanceAlongSegmentMeters": 30.84,
+      "x": -422.85,
+      "z": -1108.02,
       "platformSide": "right",
+      "platformLengthMeters": 47.62,
       "servedLines": [
         "3"
       ],
@@ -18748,10 +18869,11 @@
       "id": "stop_line3_bruete_bieblach_1974821978",
       "name": "Südbahnhof",
       "segmentId": "ts_1334183377_0",
-      "distanceAlongSegmentMeters": 31.72,
-      "x": -185.13,
-      "z": -839.92,
+      "distanceAlongSegmentMeters": 19.57,
+      "x": -189.29,
+      "z": -851.34,
       "platformSide": "right",
+      "platformLengthMeters": 33.34,
       "servedLines": [
         "3"
       ],
@@ -18761,10 +18883,11 @@
       "id": "stop_line3_bruete_bieblach_2273730257",
       "name": "Heinrichstraße",
       "segmentId": "ts_186733159_1",
-      "distanceAlongSegmentMeters": 140.61,
-      "x": 39.05,
-      "z": -457.13,
+      "distanceAlongSegmentMeters": 124.61,
+      "x": 27.55,
+      "z": -468.25,
       "platformSide": "right",
+      "platformLengthMeters": 44,
       "servedLines": [
         "3"
       ],
@@ -18774,10 +18897,11 @@
       "id": "stop_line3_bruete_bieblach_413333365",
       "name": "Sorge/Markt",
       "segmentId": "ts_186665767_0",
-      "distanceAlongSegmentMeters": 36.4,
-      "x": 270.24,
-      "z": -292.75,
+      "distanceAlongSegmentMeters": 33.7,
+      "x": 267.93,
+      "z": -294.15,
       "platformSide": "right",
+      "platformLengthMeters": 35.13,
       "servedLines": [
         "3"
       ],
@@ -18787,10 +18911,11 @@
       "id": "stop_line3_bruete_bieblach_255856498",
       "name": "Leipziger Straße/Metropol",
       "segmentId": "ts_1501829718_0",
-      "distanceAlongSegmentMeters": 42.51,
-      "x": 365.54,
-      "z": 17.12,
+      "distanceAlongSegmentMeters": 26.86,
+      "x": 372.11,
+      "z": 2.92,
       "platformSide": "right",
+      "platformLengthMeters": 43.56,
       "servedLines": [
         "3"
       ],
@@ -18800,10 +18925,11 @@
       "id": "stop_line3_bruete_bieblach_2273730243",
       "name": "Friedrich-Engels-Straße",
       "segmentId": "ts_303397255_0",
-      "distanceAlongSegmentMeters": 338.26,
-      "x": 253.22,
-      "z": 450.38,
+      "distanceAlongSegmentMeters": 322.51,
+      "x": 256.62,
+      "z": 435,
       "platformSide": "right",
+      "platformLengthMeters": 42.11,
       "servedLines": [
         "3"
       ],
@@ -18813,10 +18939,11 @@
       "id": "stop_line3_bruete_bieblach_3284700739",
       "name": "Herderstraße/Stadtarchiv",
       "segmentId": "ts_303397255_0",
-      "distanceAlongSegmentMeters": 709.71,
-      "x": 171.59,
-      "z": 812.74,
+      "distanceAlongSegmentMeters": 696.06,
+      "x": 174.6,
+      "z": 799.42,
       "platformSide": "right",
+      "platformLengthMeters": 40.08,
       "servedLines": [
         "3"
       ],
@@ -18826,10 +18953,11 @@
       "id": "stop_line3_bruete_bieblach_1974017975",
       "name": "Straße des Bergmanns",
       "segmentId": "ts_1334180186_1",
-      "distanceAlongSegmentMeters": 51.19,
-      "x": 12.99,
-      "z": 1525.03,
+      "distanceAlongSegmentMeters": 35.83,
+      "x": 16.32,
+      "z": 1510.03,
       "platformSide": "right",
+      "platformLengthMeters": 60,
       "servedLines": [
         "3"
       ],
@@ -18839,10 +18967,11 @@
       "id": "stop_line3_bruete_bieblach_3283946268",
       "name": "Grüner Weg",
       "segmentId": "ts_303397225_0",
-      "distanceAlongSegmentMeters": 358.21,
-      "x": -248.52,
-      "z": 1859.96,
+      "distanceAlongSegmentMeters": 341.33,
+      "x": -237.4,
+      "z": 1847.26,
       "platformSide": "right",
+      "platformLengthMeters": 59.67,
       "servedLines": [
         "3"
       ],
@@ -18852,10 +18981,11 @@
       "id": "stop_line3_bruete_bieblach_1974018009",
       "name": "Tinz",
       "segmentId": "ts_1334180179_0",
-      "distanceAlongSegmentMeters": 71.28,
-      "x": -510.07,
-      "z": 2202.05,
+      "distanceAlongSegmentMeters": 57.33,
+      "x": -504.01,
+      "z": 2189.49,
       "platformSide": "right",
+      "platformLengthMeters": 43.32,
       "servedLines": [
         "3"
       ],
@@ -18878,10 +19008,11 @@
       "id": "stop_line3_bruete_bieblach_1973985627",
       "name": "Heidecksburgstraße",
       "segmentId": "ts_1334175318_0",
-      "distanceAlongSegmentMeters": 75.95,
-      "x": 407.03,
-      "z": 2715.09,
+      "distanceAlongSegmentMeters": 54.13,
+      "x": 386.18,
+      "z": 2721.53,
       "platformSide": "right",
+      "platformLengthMeters": 58.31,
       "servedLines": [
         "3"
       ],
@@ -18891,10 +19022,11 @@
       "id": "stop_line3_bruete_bieblach_3155450342",
       "name": "Hilde-Coppi-Straße",
       "segmentId": "ts_303397247_0",
-      "distanceAlongSegmentMeters": 376.97,
-      "x": 781,
-      "z": 2521.38,
+      "distanceAlongSegmentMeters": 372.84,
+      "x": 777.55,
+      "z": 2523.66,
       "platformSide": "right",
+      "platformLengthMeters": 50.4,
       "servedLines": [
         "3"
       ],
@@ -18904,10 +19036,11 @@
       "id": "stop_line3_bruete_bieblach_2050001963",
       "name": "Ernst-Abbe-Straße",
       "segmentId": "ts_321639313_0",
-      "distanceAlongSegmentMeters": 48.98,
-      "x": 1059.47,
-      "z": 2342.72,
+      "distanceAlongSegmentMeters": 31.12,
+      "x": 1044.16,
+      "z": 2351.91,
       "platformSide": "right",
+      "platformLengthMeters": 53.9,
       "servedLines": [
         "3"
       ],
@@ -18917,10 +19050,11 @@
       "id": "stop_line3_bruete_bieblach_413371621",
       "name": "Bieblach-Ost",
       "segmentId": "ts_321739538_0",
-      "distanceAlongSegmentMeters": 99.28,
-      "x": 1384.44,
-      "z": 2320.35,
+      "distanceAlongSegmentMeters": 83.75,
+      "x": 1369.61,
+      "z": 2324.93,
       "platformSide": "right",
+      "platformLengthMeters": 44.2,
       "servedLines": [
         "3"
       ],

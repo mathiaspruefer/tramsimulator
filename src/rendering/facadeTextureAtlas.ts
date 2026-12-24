@@ -915,24 +915,54 @@ function createLandmarkTextures(scene: Scene): FacadeTextureSet {
   n.fillStyle = '#000000';
   n.fillRect(0, 0, size * 2, size);
 
-  // Dressed ashlar stone courses
-  for (let y = 0; y < size; y += 24) {
-    d.fillStyle = 'rgba(84, 70, 50, 0.18)';
+  // Dressed ashlar stone courses with staggered vertical mortar joints
+  for (let row = 0; row * 24 < size; row++) {
+    const y = row * 24;
+    d.fillStyle = 'rgba(84, 70, 50, 0.2)';
     d.fillRect(0, y, size, 2);
-    h.fillStyle = '#565656';
+    h.fillStyle = '#525252';
     h.fillRect(0, y, size, 2);
+    const offset = row % 2 === 0 ? 0 : 32;
+    for (let x = offset; x < size; x += 64) {
+      d.fillStyle = 'rgba(84, 70, 50, 0.14)';
+      d.fillRect(x, y, 2, 24);
+      h.fillStyle = '#5c5c5c';
+      h.fillRect(x, y, 2, 24);
+    }
   }
+
+  // Rusticated sandstone ground-floor plinth band (bottom row)
+  d.fillStyle = 'rgba(130, 114, 90, 0.24)';
+  d.fillRect(0, size - 68, size, 68);
+  h.fillStyle = '#9c9c9c';
+  h.fillRect(0, size - 68, size, 4);
 
   const cols = 4;
   const rows = 3;
   const cw = size / cols;
   const ch = size / rows;
 
+  // Vertical Neo-Renaissance fluted sandstone pilasters framing each bay
+  for (let c = 0; c < cols; c++) {
+    const px = c * cw;
+    d.fillStyle = '#d7c6a6';
+    d.fillRect(px - 6, 0, 12, size);
+    d.fillStyle = 'rgba(255, 250, 236, 0.35)';
+    d.fillRect(px - 3, 0, 3, size);
+    h.fillStyle = '#d8d8d8';
+    h.fillRect(px - 6, 0, 12, size);
+  }
+
   for (let r = 0; r < rows; r++) {
     const y0 = r * ch;
+    // Molded sandstone cornice + shadowed underside + subtle gilt Jugendstil bead line
     d.fillStyle = '#d3c1a2';
     d.fillRect(0, y0, size, 12);
-    h.fillStyle = '#e8e8e8';
+    d.fillStyle = 'rgba(72, 58, 40, 0.32)';
+    d.fillRect(0, y0 + 12, size, 3);
+    d.fillStyle = 'rgba(218, 184, 96, 0.45)';
+    d.fillRect(0, y0 + 3, size, 2);
+    h.fillStyle = '#ececec';
     h.fillRect(0, y0, size, 12);
 
     for (let c = 0; c < cols; c++) {
@@ -949,8 +979,13 @@ function createLandmarkTextures(scene: Scene): FacadeTextureSet {
       d.lineTo(cx - archR - 7, wy + wh + 6);
       d.closePath();
       d.fill();
+      // Decorative sculpted keystone at arch apex
+      d.fillStyle = '#e8dcc4';
+      d.fillRect(cx - 5, wy - 9, 10, 12);
       h.fillStyle = '#e0e0e0';
       h.fillRect(cx - archR - 7, wy, ww + 14, wh + 6);
+      h.fillStyle = '#f4f4f4';
+      h.fillRect(cx - 5, wy - 9, 10, 12);
 
       d.fillStyle = '#334456';
       d.beginPath();

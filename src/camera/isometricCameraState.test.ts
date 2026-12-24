@@ -5,6 +5,7 @@ import {
   computeCameraEyePosition,
   createInitialCameraState,
   getCameraGroundBasis,
+  orbitCameraByScreenDrag,
   panCameraByInput,
   panCameraByScreenDrag,
   resetCameraState,
@@ -116,5 +117,38 @@ describe('isometricCameraState', () => {
 
     expect(tiltDeg).toBeCloseTo(45, 5);
     expect(eye.y).toBeGreaterThan(0);
+  });
+
+  it('orbits yaw continuously and clamps tilt like Google Maps 3D Ctrl+Mouse drag', () => {
+    const state = createInitialCameraState();
+
+    // Drag right (dx > 0) and up (dy < 0) -> orbits yaw and pitches toward horizon
+    orbitCameraByScreenDrag(state, 100, -80, DEFAULT_CAMERA_CONFIG);
+    expect(state.targetYawDeg).toBeCloseTo(325, 3);
+    expect(state.targetTiltDeg).toBeCloseTo(25, 3);
+    expect(state.orientationDeg).toBe(0);
+
+    // Extreme vertical drags clamp cleanly within [18, 85] degrees
+    orbitCameraByScreenDrag(state, 0, -5000, DEFAULT_CAMERA_CONFIG);
+    expect(state.targetTiltDeg).toBe(18);
+    orbitCameraByScreenDrag(state, 0, 5000, DEFAULT_CAMERA_CONFIG);
+    expect(state.targetTiltDeg).toBe(85);
+
+    // Smooth convergence moves currentYawDeg and currentTiltDeg to targets
+    for (let i = 0; i < 60; i++) {
+      stepCameraSmoothing(state, 1 / 60, DEFAULT_CAMERA_CONFIG);
+    }
+    expect(state.currentYawDeg).toBeCloseTo(325, 1);
+    expect(state.currentTiltDeg).toBeCloseTo(85, 1);
+
+    const eye = computeCameraEyePosition(state, DEFAULT_CAMERA_CONFIG);
+    const horizDist = Math.hypot(eye.x - state.currentX, eye.z - state.currentZ);
+    const tiltDeg = (Math.atan2(eye.y, horizDist) * 180) / Math.PI;
+    expect(tiltDeg).toBeCloseTo(85, 1);
+
+    // Reset restores both yaw and default 45-degree tilt
+    resetCameraState(state, DEFAULT_CAMERA_CONFIG);
+    expect(state.targetYawDeg).toBe(0);
+    expect(state.targetTiltDeg).toBe(45);
   });
 });

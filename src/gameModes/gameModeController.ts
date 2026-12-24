@@ -133,9 +133,13 @@ export function toggleEmergencyBrake(modeState: GameModeState, tram: TramVehicle
 }
 
 /**
- * Toggles manual doors open/closed when stopped (enforces zero-speed safety interlock).
+ * Toggles manual doors open/closed when stopped (enforces zero-speed safety interlock
+ * AND platform-presence interlock when `platformSideAtStop` is provided).
  */
-export function tryToggleManualDoors(tram: TramVehicleState): boolean {
+export function tryToggleManualDoors(
+  tram: TramVehicleState,
+  platformSideAtStop?: 'right' | 'left' | 'both' | null,
+): boolean {
   if (tram.operatingMode !== 'manual') {
     return false;
   }
@@ -143,8 +147,11 @@ export function tryToggleManualDoors(tram: TramVehicleState): boolean {
     return false;
   }
   if (tram.doorState === 'closed') {
+    if (platformSideAtStop === null) {
+      return false;
+    }
     tram.doorState = 'open';
-    tram.activeDoorSide = 'right';
+    tram.activeDoorSide = platformSideAtStop ?? 'right';
     tram.signalState = 'door_interlock';
   } else {
     tram.doorState = 'closed';

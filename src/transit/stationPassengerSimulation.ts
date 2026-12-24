@@ -1,4 +1,4 @@
-import { type TrackGraph, sampleSegmentPose } from '../track/trackGraph';
+import { type TrackGraph, collectPhysicalStopPlatforms } from '../track/trackGraph';
 import type { ArticulatedTramPose } from '../vehicles/tramArticulation';
 import { type GeraTramModelId, getTramModelDefinition } from '../vehicles/tramCatalog';
 
@@ -162,33 +162,18 @@ export class StationPassengerSimulation {
   private rngStep = 17;
 
   public constructor(graph: TrackGraph) {
-    // Deduplicate physical stop platforms using the same 5 m spatial rule as trackRenderer.ts
-    const placed: StationPlatformModel[] = [];
-
-    for (const stop of graph.getAllStops()) {
-      const existing = placed.find((p) => Math.hypot(p.originX - stop.x, p.originZ - stop.z) < 5);
-      if (existing) {
-        existing.stopIds.push(stop.id);
-        continue;
-      }
-
-      const seg = graph.getSegment(stop.segmentId);
-      if (!seg) continue;
-
-      const pose = sampleSegmentPose(seg, stop.distanceAlongSegmentMeters, 'forward');
-      const sideSign: 1 | -1 = stop.platformSide === 'left' ? -1 : 1;
-      const fx = Math.sin(pose.headingRad);
-      const fz = Math.cos(pose.headingRad);
-      const rx = Math.cos(pose.headingRad) * sideSign;
-      const rz = -Math.sin(pose.headingRad) * sideSign;
-
+    // Use the shared directional platform list so every double-track station gets
+    // both opposite-direction platforms matching trackRenderer.ts and googleMaps3dOverlay.ts
+    for (const physical of collectPhysicalStopPlatforms(graph)) {
+      const { stop, stopIds, pose, sideSign, fx, fz, rx, rz } = physical;
       const lowerName = stop.name.toLowerCase();
       const isHub = HUB_KEYWORDS.some((kw) => lowerName.includes(kw));
+      const platformLength = stop.platformLengthMeters ?? (isHub ? 44.0 : 36.0);
 
       const platform: StationPlatformModel = {
         id: `plat_${stop.id}`,
         name: stop.name,
-        stopIds: [stop.id],
+        stopIds: [...stopIds],
         originX: pose.x,
         originZ: pose.z,
         headingRad: pose.headingRad,
@@ -198,10 +183,9 @@ export class StationPassengerSimulation {
         rx,
         rz,
         isHub,
-        halfLengthMeters: isHub ? 21.2 : 17.2,
-        spawnCooldownSeconds: 4 + seededHash01(placed.length * 3.7 + 1.1) * 10,
+        halfLengthMeters: Math.max(12.0, platformLength * 0.5 - 0.8),
+        spawnCooldownSeconds: 4 + seededHash01(this.platforms.length * 3.7 + 1.1) * 10,
       };
-      placed.push(platform);
       this.platforms.push(platform);
       this.platformById.set(platform.id, platform);
     }
@@ -293,7 +277,8 @@ export class StationPassengerSimulation {
       if (!tram.inService) continue;
       activeTramIds.add(tram.id);
 
-      const nearestPlat = this.findNearestPlatformForTram(tram.x, tram.z);
+      const tramHeadingRad = tram.articulatedPose.modulePoses[0]?.headingRad;
+      const nearestPlat = this.findNearestPlatformForTram(tram.x, tram.z, tramHeadingRad);
       const completedPlatId = this.completedPlatformByTram.get(tram.id);
       if (completedPlatId && (!nearestPlat || nearestPlat.id !== completedPlatId)) {
         // Tram departed that stop — ready for the next station!
@@ -419,13 +404,50 @@ export class StationPassengerSimulation {
     return deltaEvents;
   }
 
-  private findNearestPlatformForTram(x: number, z: number): StationPlatformModel | null {
+  public getPlatformSideForTram(
+    x: number,
+    z: number,
+    headingRad: number,
+  ): 'right' | 'left' | null {
+    const plat = this.findNearestPlatformForTram(x, z, headingRad);
+    if (!plat) return null;
+    return plat.sideSign < 0 ? 'left' : 'right';
+  }
+
+  private findNearestPlatformForTram(
+    x: number,
+    z: number,
+    headingRad?: number,
+  ): StationPlatformModel | null {
+    const hasHeading = headingRad !== undefined && Number.isFinite(headingRad);
+    const tramFx = hasHeading ? Math.sin(headingRad!) : 0;
+    const tramFz = hasHeading ? Math.cos(headingRad!) : 0;
+
     let best: StationPlatformModel | null = null;
-    let bestDist = STOP_MATCH_RADIUS_METERS;
+    let bestScore = Infinity;
     for (const plat of this.platforms) {
-      const d = Math.hypot(plat.originX - x, plat.originZ - z);
-      if (d < bestDist) {
-        bestDist = d;
+      const dx = x - plat.originX;
+      const dz = z - plat.originZ;
+      const d = Math.hypot(dx, dz);
+      const maxRadius = Math.max(STOP_MATCH_RADIUS_METERS, plat.halfLengthMeters + 8.0);
+      if (d > maxRadius) continue;
+
+      if (hasHeading) {
+        // Require directional alignment so a tram NEVER matches the opposite-direction
+        // platform across the opposing track (which caused people to exit out the wrong side!)
+        const dot = plat.fx * tramFx + plat.fz * tramFz;
+        if (dot < 0.35) continue;
+        // Also ensure the tram is actually on THIS platform's track laterally (not the parallel track!)
+        const along = Math.abs(dx * plat.fx + dz * plat.fz);
+        const lateral = Math.abs(dx * plat.rx + dz * plat.rz);
+        if (along > plat.halfLengthMeters + 6.0 || lateral > 3.2) continue;
+        const score = lateral * 4.0 + along * 0.25;
+        if (score < bestScore) {
+          bestScore = score;
+          best = plat;
+        }
+      } else if (d < bestScore) {
+        bestScore = d;
         best = plat;
       }
     }

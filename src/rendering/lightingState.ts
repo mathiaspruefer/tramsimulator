@@ -59,15 +59,15 @@ export const DAY_LIGHTING_PRESET: LightingPreset = {
 export const NIGHT_LIGHTING_PRESET: LightingPreset = {
   mode: 'night',
   label: 'Night',
-  clearColor: { r: 0.06, g: 0.08, b: 0.14 },
+  clearColor: { r: 0.09, g: 0.12, b: 0.2 },
   sunDirection: { x: 0.45, y: -0.82, z: 0.35 },
-  sunColor: { r: 0.54, g: 0.66, b: 0.88 },
-  sunIntensity: 0.48,
-  ambientSkyColor: { r: 0.24, g: 0.31, b: 0.46 },
-  ambientGroundColor: { r: 0.12, g: 0.13, b: 0.18 },
-  ambientIntensity: 0.48,
-  fogColor: { r: 0.07, g: 0.1, b: 0.16 },
-  fogDensity: 0.00045,
+  sunColor: { r: 0.64, g: 0.74, b: 0.94 },
+  sunIntensity: 0.68,
+  ambientSkyColor: { r: 0.34, g: 0.42, b: 0.58 },
+  ambientGroundColor: { r: 0.22, g: 0.23, b: 0.28 },
+  ambientIntensity: 0.72,
+  fogColor: { r: 0.1, g: 0.14, b: 0.22 },
+  fogDensity: 0.00038,
   nightEmissiveFactor: 1,
 };
 

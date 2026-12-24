@@ -17,12 +17,14 @@ import type { ElevationGrid } from '../world/elevationGrid';
 import type { LightingController } from './lightingController';
 
 const CAR_PALETTE_RGBA: readonly [number, number, number, number][] = [
-  [0.72, 0.22, 0.18, 1], // Crimson red
-  [0.2, 0.34, 0.52, 1], // Deep metallic blue
-  [0.82, 0.81, 0.77, 1], // Silver-ivory
-  [0.24, 0.26, 0.29, 1], // Anthracite
-  [0.28, 0.42, 0.3, 1], // Forest green
-  [0.78, 0.62, 0.28, 1], // Warm ochre-gold
+  [0.72, 0.20, 0.16, 1], // Crimson red
+  [0.18, 0.32, 0.52, 1], // Deep metallic blue
+  [0.86, 0.85, 0.82, 1], // Pearl silver-ivory
+  [0.22, 0.24, 0.27, 1], // Anthracite graphite
+  [0.22, 0.38, 0.27, 1], // Forest emerald
+  [0.78, 0.60, 0.26, 1], // Warm champagne-gold
+  [0.64, 0.30, 0.16, 1], // Metallic copper
+  [0.14, 0.17, 0.24, 1], // Midnight navy
 ];
 
 /**
@@ -51,8 +53,9 @@ export class RoadTrafficRenderer {
   private readonly scaleVec = new Vector3(1, 1, 1);
   // Positive-determinant 180° Y rotation aligns glTF (-Z forward) to Babylon (+Z forward) without inverting winding
   private readonly gltfForwardMat = Matrix.RotationY(Math.PI);
-  private readonly frontBeamLocalOffset = Matrix.Translation(0, 0.24, 7.6);
-  private readonly rearGlowLocalOffset = Matrix.Translation(0, 0.22, -4.0);
+  // Near edge of 12 m beam sits flush at front bumper (+2.31 m); near edge of 4 m glow sits flush at rear bumper (-2.39 m)
+  private readonly frontBeamLocalOffset = Matrix.Translation(0, 0.24, 8.31);
+  private readonly rearGlowLocalOffset = Matrix.Translation(0, 0.22, -4.39);
   private nightBlend = 0;
   private visible = true;
   private isDisposed = false;
@@ -332,6 +335,8 @@ export class RoadTrafficRenderer {
 
       container.addAllToScene();
       const meshes: Mesh[] = [];
+      const glassMeshes: Mesh[] = [];
+      let bodyMesh: Mesh | null = null;
       for (const m of container.meshes) {
         if (m instanceof Mesh && m.getTotalVertices() > 0) {
           m.parent = null;
@@ -344,26 +349,57 @@ export class RoadTrafficRenderer {
           m.isPickable = false;
           m.alwaysSelectAsActiveMesh = true;
           m.isVisible = false;
+          let isGlass = false;
           if (m.material instanceof PBRMaterial || m.material instanceof StandardMaterial) {
-            if (m.material.name.includes('tram_headlights_night')) {
+            const matName = m.material.name;
+            if (matName.includes('tram_headlights_night')) {
               this.lighting.registerNightEmissive({
                 material: m.material,
                 dayEmissiveColor: new Color3(0.35, 0.33, 0.24),
                 nightEmissiveColor: new Color3(1.0, 0.96, 0.8),
               });
-            } else if (m.material.name.includes('tram_taillights_night')) {
+            } else if (matName.includes('tram_taillights_night')) {
               this.lighting.registerNightEmissive({
                 material: m.material,
                 dayEmissiveColor: new Color3(0.25, 0.03, 0.02),
                 nightEmissiveColor: new Color3(0.95, 0.12, 0.08),
               });
-            } else if (m.material.name.includes('sedan_paint')) {
-              this.bodyMeshIndex = meshes.length;
+            } else if (matName.includes('sedan_interior_screen')) {
+              this.lighting.registerNightEmissive({
+                material: m.material,
+                dayEmissiveColor: new Color3(0.18, 0.42, 0.56),
+                nightEmissiveColor: new Color3(0.45, 0.82, 1.0),
+              });
+            } else if (matName.includes('sedan_glass') || matName.includes('sedan_sunroof')) {
+              isGlass = true;
+              const isSunroof = matName.includes('sedan_sunroof');
+              m.material.alpha = isSunroof ? 0.42 : 0.20;
+              m.material.backFaceCulling = false;
+              m.material.disableDepthWrite = true;
+              if (m.material instanceof PBRMaterial) {
+                m.material.transparencyMode = Material.MATERIAL_ALPHABLEND;
+                m.material.roughness = 0.08;
+                m.material.metallic = 0.05;
+                m.material.environmentIntensity = 0.22;
+                m.material.albedoColor = new Color3(0.02, 0.04, 0.06);
+              }
+              m.renderingGroupId = 0;
+              m.alphaIndex = 10;
+            } else if (matName.includes('sedan_paint')) {
+              bodyMesh = m;
             }
           }
-          meshes.push(m);
+          if (isGlass) {
+            glassMeshes.push(m);
+          } else {
+            meshes.push(m);
+          }
         }
       }
+
+      // Append transparent glazing AFTER opaque body & interior parts so interiors render cleanly through glass
+      const orderedMeshes = [...meshes, ...glassMeshes];
+      this.bodyMeshIndex = bodyMesh ? orderedMeshes.indexOf(bodyMesh) : -1;
 
       // Clean up empty glTF __root__ helper node
       for (const rn of container.rootNodes) {
@@ -372,8 +408,8 @@ export class RoadTrafficRenderer {
         }
       }
 
-      if (meshes.length > 0) {
-        this.partMeshes = meshes;
+      if (orderedMeshes.length > 0) {
+        this.partMeshes = orderedMeshes;
         if (this.fallbackMesh) {
           this.fallbackMesh.isVisible = false;
         }

@@ -1256,6 +1256,16 @@ body,
   box-shadow: 0 0 10px rgba(245, 186, 66, 0.45);
 }
 
+.cockpit-door-btn.is-disabled,
+.cockpit-door-btn.is-disabled:hover {
+  opacity: 0.44;
+  background: linear-gradient(180deg, #1d2128 0%, #15181e 100%);
+  border-color: #363d48;
+  color: #8b95a5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 .cockpit-mini-btn.is-active {
   background: #24573b;
   border-color: #5ce096;

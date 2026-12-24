@@ -33,9 +33,9 @@ export const GERA_HERO_LANDMARKS: readonly HeroLandmarkSpec[] = [
   {
     id: 'gera_arcaden',
     label: 'GERA ARCADEN',
-    x: -65.0,
-    z: -423.0,
-    roofLocalY: 18.8,
+    x: -74.0,
+    z: -480.0,
+    roofLocalY: 23.4,
     bgHex: '#233447',
     textHex: '#f6d48a',
     signWidthMeters: 22,
@@ -103,31 +103,31 @@ function registerLandmarkNightMaterials(
 ): void {
   for (const mat of container.materials) {
     if (mat instanceof PBRMaterial || mat instanceof StandardMaterial) {
-      if (mat.name.includes('lm_glass_atrium_night')) {
+      if (mat.name.includes('glass_atrium_night')) {
         lighting.registerNightEmissive({
           material: mat,
           dayEmissiveColor: Color3.Black(),
           nightEmissiveColor: new Color3(0.92, 0.72, 0.36),
         });
-      } else if (mat.name.includes('lm_warm_led_night')) {
+      } else if (mat.name.includes('warm_led_night')) {
         lighting.registerNightEmissive({
           material: mat,
           dayEmissiveColor: new Color3(0.28, 0.24, 0.16),
           nightEmissiveColor: new Color3(1.0, 0.88, 0.58),
         });
-      } else if (mat.name.includes('lm_display_night')) {
+      } else if (mat.name.includes('display_night')) {
         lighting.registerNightEmissive({
           material: mat,
           dayEmissiveColor: new Color3(0.85, 0.56, 0.1),
           nightEmissiveColor: new Color3(1.0, 0.72, 0.18),
         });
-      } else if (mat.name.includes('lm_stained_glass_night')) {
+      } else if (mat.name.includes('stained_glass_night')) {
         lighting.registerNightEmissive({
           material: mat,
           dayEmissiveColor: Color3.Black(),
           nightEmissiveColor: new Color3(0.95, 0.66, 0.24),
         });
-      } else if (mat.name.includes('lm_gold_night')) {
+      } else if (mat.name.includes('gold_night')) {
         lighting.registerNightEmissive({
           material: mat,
           dayEmissiveColor: new Color3(0.14, 0.1, 0.03),
@@ -229,10 +229,13 @@ export function createHeroLandmarksRenderer(
     meshes.push(face);
   }
 
-  // 2. Stream & mount the 5 detailed Blender 5.3.1 hero landmark .glb assets
+  // 2. Stream & mount the 6 detailed Blender 5.3.1 hero landmark .glb assets
   // Real Heinrichstraße runs at +44.0° NE-SW (matching our 45° isometric camera axis!)
   const HEINRICHSTRASSE_YAW_RAD = (44.0 * Math.PI) / 180;
+  // Real Hauptbahnhof/Theater tram corridor runs WNW-ESE (~19.3° CW from East) directly under the DB railway bridge
+  const HBF_TRAM_BRIDGE_YAW_RAD = (19.3 * Math.PI) / 180;
   const heinrichGroundY = elevationGrid.sampleLocalY(16.0, -474.0);
+  const hbfBridgeGroundY = elevationGrid.sampleLocalY(-188.0, 263.3);
   const mounts: readonly BlenderLandmarkMount[] = [
     {
       id: 'heinrichstrasse_canopies',
@@ -245,9 +248,9 @@ export function createHeroLandmarksRenderer(
     {
       id: 'gera_arcaden_hero',
       url: './assets/landmarks/gera_arcaden_hero.glb',
-      x: -65.0,
-      y: 11.1,
-      z: -423.0,
+      x: -74.0,
+      y: 17.55,
+      z: -480.0,
       extraYawRad: HEINRICHSTRASSE_YAW_RAD,
     },
     {
@@ -270,6 +273,14 @@ export function createHeroLandmarksRenderer(
       x: -103.5,
       y: 12.2,
       z: 355.2,
+    },
+    {
+      id: 'gera_hbf_bridge_station',
+      url: './assets/landmarks/gera_hbf_bridge_station.glb',
+      x: -188.0,
+      y: hbfBridgeGroundY,
+      z: 263.3,
+      extraYawRad: HBF_TRAM_BRIDGE_YAW_RAD,
     },
   ];
 

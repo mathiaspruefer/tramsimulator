@@ -4,13 +4,14 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ElevationGrid } from '../world/elevationGrid';
-import type { TrackCorridorClearanceIndex } from '../world/trackClearance';
+import type { TrackCorridorClearanceIndex, TrackProximityIndex } from '../world/trackClearance';
 import type { LightingController } from './lightingController';
 
 export interface GeraWaterDataset {
@@ -143,6 +144,79 @@ function createWaterTextures(scene: Scene): { diffuse: DynamicTexture; bump: Dyn
   return { diffuse, bump };
 }
 
+/**
+ * Gera's mainline DB tracks run on elevated railway bridges over the tram network at:
+ *  1. Hauptbahnhof / Theater underpass (Bahnhofsbrücke, x ~ -188, z ~ 263): +5.6 m
+ *  2. Südbahnhof / Knochenpark / Heinrichsbrücke underpass (x ~ -223, z ~ -916): +5.85 m
+ *  3. Pforten / Straße der Völkerfreundschaft underpass (x ~ 839..895, z ~ -2501..-2480): +5.85 m
+ * Lifting the DB rails smoothly across each bridge embankment gives clean tram + catenary
+ * and street clearance underneath while seating the rails directly on top of the 3D bridge decks.
+ */
+export function getDbRailViaductLiftMeters(x: number, z: number): number {
+  let lift = 0;
+
+  // 1. Hauptbahnhof / Theater Bahnhofsbrücke
+  if (x >= -255 && x <= -115 && z >= 165 && z <= 505) {
+    let latFactor = 1;
+    if (x < -235) latFactor = Math.max(0, (x - -255) / 20);
+    else if (x > -135) latFactor = Math.max(0, (-115 - x) / 20);
+
+    let zFactor = 1;
+    if (z < 244) {
+      const t = Math.max(0, Math.min(1, (z - 165) / (244 - 165)));
+      zFactor = 0.5 - 0.5 * Math.cos(t * Math.PI);
+    } else if (z > 425) {
+      const t = Math.max(0, Math.min(1, (505 - z) / (505 - 425)));
+      zFactor = 0.5 - 0.5 * Math.cos(t * Math.PI);
+    }
+    lift = Math.max(lift, 5.6 * latFactor * zFactor);
+  }
+
+  // 2. Südbahnhof / Knochenpark / Heinrichsbrücke DB Railway Overpass
+  // DB tracks cross SW->NE tramway along NW->SE axis (dir ~ (0.65, -0.76)) centered at (-222.8, -916.0)
+  const dxS = x - -222.8;
+  const dzS = z - -916.0;
+  if (dxS * dxS + dzS * dzS <= 165 * 165) {
+    // Along-track coordinate (u) and cross-track coordinate (v)
+    const u = dxS * 0.650 + dzS * -0.760;
+    const v = dxS * 0.760 + dzS * 0.650;
+    const absU = Math.abs(u);
+    const absV = Math.abs(v);
+    if (absU < 135 && absV < 26) {
+      let uFactor = 1;
+      if (absU > 22) {
+        const t = Math.max(0, Math.min(1, (135 - absU) / (135 - 22)));
+        uFactor = 0.5 - 0.5 * Math.cos(t * Math.PI);
+      }
+      const vFactor = absV <= 18 ? 1 : Math.max(0, (26 - absV) / 8);
+      lift = Math.max(lift, 5.85 * uFactor * vFactor);
+    }
+  }
+
+  // 3. Pforten / Gessentalstraße DB Railway Overpass (Line 1 tramway & street pass UNDER DB tracks)
+  // DB mainline (Bahnstrecke Gera–Gößnitz) runs WSW->ENE (dir ~ (0.938, 0.347)) centered at (867.3, -2490.2),
+  // spanning over Line 1 tramway at (839.5, -2500.5) and Gessentalstraße / Straße der Völkerfreundschaft at (895.2, -2479.9).
+  const dxP = x - 867.3;
+  const dzP = z - -2490.2;
+  if (dxP * dxP + dzP * dzP <= 180 * 180) {
+    const u = dxP * 0.938 + dzP * 0.347;
+    const v = dxP * -0.347 + dzP * 0.938;
+    const absU = Math.abs(u);
+    const absV = Math.abs(v);
+    if (absU < 155 && absV < 20) {
+      let uFactor = 1;
+      if (absU > 44) {
+        const t = Math.max(0, Math.min(1, (155 - absU) / (155 - 44)));
+        uFactor = 0.5 - 0.5 * Math.cos(t * Math.PI);
+      }
+      const vFactor = absV <= 12 ? 1 : Math.max(0, (20 - absV) / 8);
+      lift = Math.max(lift, 5.85 * uFactor * vFactor);
+    }
+  }
+
+  return lift;
+}
+
 class RailStripBatch {
   public readonly positions: number[] = [];
   public readonly normals: number[] = [];
@@ -172,7 +246,7 @@ class RailStripBatch {
 
       const lx = -dz / len;
       const lz = dx / len;
-      const steps = Math.max(1, Math.ceil(len / 28));
+      const steps = Math.max(1, Math.ceil(len / 12));
 
       for (let s = 0; s < steps; s++) {
         const t0 = s / steps;
@@ -191,10 +265,10 @@ class RailStripBatch {
         const v3x = cx1 + lx * halfW;
         const v3z = cz1 + lz * halfW;
 
-        const y0 = elevationGrid.sampleLocalY(v0x, v0z) + yOffsetMeters;
-        const y1 = elevationGrid.sampleLocalY(v1x, v1z) + yOffsetMeters;
-        const y2 = elevationGrid.sampleLocalY(v2x, v2z) + yOffsetMeters;
-        const y3 = elevationGrid.sampleLocalY(v3x, v3z) + yOffsetMeters;
+        const y0 = elevationGrid.sampleLocalY(v0x, v0z) + yOffsetMeters + getDbRailViaductLiftMeters(v0x, v0z);
+        const y1 = elevationGrid.sampleLocalY(v1x, v1z) + yOffsetMeters + getDbRailViaductLiftMeters(v1x, v1z);
+        const y2 = elevationGrid.sampleLocalY(v2x, v2z) + yOffsetMeters + getDbRailViaductLiftMeters(v2x, v2z);
+        const y3 = elevationGrid.sampleLocalY(v3x, v3z) + yOffsetMeters + getDbRailViaductLiftMeters(v3x, v3z);
 
         const base = this.positions.length / 3;
         this.positions.push(v0x, y0, v0z, v1x, y1, v1z, v2x, y2, v2z, v3x, y3, v3z);
@@ -220,28 +294,29 @@ class RailStripBatch {
   }
 }
 
-const TREE_CULL_RADIUS_METERS = 950;
-const MAX_VISIBLE_TREES = 1800;
+const TREE_CULL_RADIUS_METERS = 650;
+const MAX_VISIBLE_TREES = 1200;
 
 const DECIDUOUS_COLORS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.88, 0.98, 0.84], // Fresh linden green
-  [0.98, 0.96, 0.82], // Warm sunlit oak
-  [0.80, 0.92, 0.80], // Deep park green
-  [1.02, 0.90, 0.74], // Subtle golden-olive beech
-  [0.86, 0.95, 0.86], // Cool maple
+  [0.84, 0.96, 0.78], // Fresh linden green
+  [0.95, 0.94, 0.76], // Warm sunlit oak
+  [0.74, 0.89, 0.74], // Deep park green
+  [0.98, 0.88, 0.68], // Subtle golden-olive beech
+  [0.82, 0.93, 0.82], // Cool maple
+  [0.78, 0.92, 0.72], // Lush urban chestnut
 ];
 
 const CONIFER_COLORS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.74, 0.88, 0.78], // Deep Thuringian spruce
-  [0.82, 0.94, 0.84], // Pine green
-  [0.68, 0.82, 0.74], // Dark fir
+  [0.68, 0.84, 0.72], // Deep Thuringian spruce
+  [0.76, 0.90, 0.78], // Pine green
+  [0.62, 0.78, 0.68], // Dark fir
 ];
 
 /**
- * Renders Gera's high-value natural & mainline railway layers extracted from Gera.blend
- * in just 6 total WebGL 2 draw calls:
+ * Renders Gera's high-value natural & mainline railway layers in compact WebGL 2 draw calls:
  * 1. Animated reflective 3D Weiße Elster river & park ponds (1 draw call)
- * 2. 3,100 real-location forest & park 3D trees via GPU ThinInstances (3 draw calls: trunks, deciduous, conifers)
+ * 2. Geographically accurate OSM + corridor park/forest 3D trees strictly within 100 m of tram tracks
+ *    via GPU ThinInstances (4 draw calls: trunks, deciduous, conifers, grounded shadow discs)
  * 3. DB 1,435 mm standard-gauge mainline railways through Hauptbahnhof / Süd / Zwötzen (2 draw calls)
  */
 export function createGeraEnvironmentRenderer(
@@ -252,6 +327,7 @@ export function createGeraEnvironmentRenderer(
   treesData: GeraTreesDataset | null,
   dbRailData: GeraDbRailDataset | null,
   trackClearance?: TrackCorridorClearanceIndex,
+  tramCorridorProximity?: TrackProximityIndex,
 ): GeraEnvironmentRig {
   const meshes: Mesh[] = [];
   const materials: StandardMaterial[] = [];
@@ -326,6 +402,13 @@ export function createGeraEnvironmentRenderer(
       steelBatch.addStrip(line, q, halfStdGauge, 0.15, 0.25, elevationGrid);
     }
 
+    // Close the 16.5 m Pforten railway overpass span directly above Line 1 tram tracks
+    // (connects DB polyline ends at (832.4, -2503.0) and (848.0, -2497.6) continuously across the bridge)
+    const pfortenBridgeSpan = [832.4, -2503.0, 848.0, -2497.6];
+    ballastBatch.addStrip(pfortenBridgeSpan, 1, 0, 2.55, 0.19, elevationGrid);
+    steelBatch.addStrip(pfortenBridgeSpan, 1, -halfStdGauge, 0.15, 0.25, elevationGrid);
+    steelBatch.addStrip(pfortenBridgeSpan, 1, halfStdGauge, 0.15, 0.25, elevationGrid);
+
     const ballastMat = new StandardMaterial('gera_db_ballast_mat', scene);
     ballastMat.diffuseColor = new Color3(0.27, 0.25, 0.23);
     ballastMat.specularColor = new Color3(0.04, 0.04, 0.04);
@@ -346,12 +429,14 @@ export function createGeraEnvironmentRenderer(
     if (sMesh) meshes.push(sMesh);
   }
 
-  // 3. GPU-Instanced 3D Forest & Park Trees from Gera.blend masks (3 draw calls total!)
+  // 3. GPU-Instanced 3D Geographically Accurate Track-Corridor Trees (<= 100 m from tram tracks)
   let trunkMesh: Mesh | null = null;
   let deciduousMesh: Mesh | null = null;
   let coniferMesh: Mesh | null = null;
+  let treeShadowMesh: Mesh | null = null;
 
   const trunkMatrices = new Float32Array(MAX_VISIBLE_TREES * 16);
+  const shadowMatrices = new Float32Array(MAX_VISIBLE_TREES * 16);
   const decMatrices = new Float32Array(MAX_VISIBLE_TREES * 16);
   const decColors = new Float32Array(MAX_VISIBLE_TREES * 4);
   const conMatrices = new Float32Array(MAX_VISIBLE_TREES * 16);
@@ -362,6 +447,7 @@ export function createGeraEnvironmentRenderer(
     readonly y: number;
     readonly z: number;
     readonly scale: number;
+    readonly heightScale: number;
     readonly yaw: number;
     readonly kind: number;
     readonly colorIdx: number;
@@ -374,17 +460,23 @@ export function createGeraEnvironmentRenderer(
     for (let k = 0; k < count; k++) {
       const x = treesData.t[k * 4]! * q;
       const z = treesData.t[k * 4 + 1]! * q;
+      // Enforce 100 m track-corridor memory budget at runtime as well
+      if (tramCorridorProximity && !tramCorridorProximity.isWithinCorridor(x, z)) {
+        continue;
+      }
       if (trackClearance?.isPointBlocked(x, z)) {
         continue;
       }
       const scale = Math.max(0.65, Math.min(1.6, treesData.t[k * 4 + 2]! * 0.1));
       const kind = treesData.t[k * 4 + 3]!;
       const y = elevationGrid.sampleLocalY(x, z);
+      const aspectVar = 0.88 + hash01(k * 5.9 + 2.3) * 0.28;
       allTrees.push({
         x,
         y,
         z,
         scale,
+        heightScale: scale * aspectVar,
         yaw: hash01(k * 3.7 + 1.1) * Math.PI * 2,
         kind,
         colorIdx: Math.floor(hash01(k * 7.3 + 4.2) * 100),
@@ -491,6 +583,38 @@ export function createGeraEnvironmentRenderer(
       coniferMesh.isVisible = false;
       meshes.push(coniferMesh);
     }
+
+    // Soft feathered ground contact shadow disc beneath every tree so trees look anchored
+    const shadowTex = new DynamicTexture('gera_tree_shadow_tex', 64, scene, false);
+    shadowTex.hasAlpha = true;
+    {
+      const sctx = shadowTex.getContext() as unknown as CanvasRenderingContext2D;
+      sctx.clearRect(0, 0, 64, 64);
+      const grad = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(14, 22, 14, 0.42)');
+      grad.addColorStop(0.55, 'rgba(18, 26, 16, 0.22)');
+      grad.addColorStop(1, 'rgba(18, 26, 16, 0)');
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, 64, 64);
+      shadowTex.update(false);
+    }
+    textures.push(shadowTex);
+
+    const shadowMat = new StandardMaterial('gera_tree_shadow_mat', scene);
+    shadowMat.diffuseTexture = shadowTex;
+    shadowMat.useAlphaFromDiffuseTexture = true;
+    shadowMat.disableLighting = true;
+    shadowMat.specularColor = Color3.Black();
+    shadowMat.emissiveColor = new Color3(0.05, 0.08, 0.05);
+    shadowMat.disableDepthWrite = true;
+    materials.push(shadowMat);
+
+    treeShadowMesh = CreateDisc('gera_tree_ground_shadows', { radius: 3.1, tessellation: 12 }, scene);
+    treeShadowMesh.material = shadowMat;
+    treeShadowMesh.isPickable = false;
+    treeShadowMesh.alwaysSelectAsActiveMesh = true;
+    treeShadowMesh.isVisible = false;
+    meshes.push(treeShadowMesh);
   }
 
   let lastTreeCamX = Number.NaN;
@@ -498,6 +622,7 @@ export function createGeraEnvironmentRenderer(
   let excludedTreeBounds: ExcludedTreeBounds | null = null;
   const tmpMat = new Matrix();
   const tmpQuat = new Quaternion();
+  const flatShadowRot = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.PI / 2);
   const tmpScale = new Vector3();
   const tmpPos = new Vector3();
 
@@ -525,11 +650,18 @@ export function createGeraEnvironmentRenderer(
       if (dx * dx + dz * dz > rSq) continue;
 
       const s = tr.scale;
+      const hs = tr.heightScale;
       Quaternion.FromEulerAnglesToRef(0, tr.yaw, 0, tmpQuat);
 
-      // Trunk centered at ground + 1.9*s
-      tmpScale.set(s, s, s);
-      tmpPos.set(tr.x, tr.y + 1.9 * s, tr.z);
+      // Ground contact shadow disc slightly above terrain/park surface
+      tmpScale.set(s * 1.05, s * 1.05, 1);
+      tmpPos.set(tr.x - 0.55 * s, tr.y + 0.16, tr.z - 0.35 * s);
+      Matrix.ComposeToRef(tmpScale, flatShadowRot, tmpPos, tmpMat);
+      tmpMat.copyToArray(shadowMatrices, trunkCount * 16);
+
+      // Trunk centered at ground + 1.9*hs
+      tmpScale.set(s, hs, s);
+      tmpPos.set(tr.x, tr.y + 1.9 * hs, tr.z);
       Matrix.ComposeToRef(tmpScale, tmpQuat, tmpPos, tmpMat);
       tmpMat.copyToArray(trunkMatrices, trunkCount * 16);
       trunkCount++;
@@ -550,7 +682,7 @@ export function createGeraEnvironmentRenderer(
       } else {
         tmpMat.copyToArray(decMatrices, decCount * 16);
         const col = DECIDUOUS_COLORS[tr.colorIdx % DECIDUOUS_COLORS.length]!;
-        const boost = tr.kind === 2 ? 1.12 : 1.0;
+        const boost = tr.kind === 2 ? 1.08 : 1.0;
         const cOff = decCount * 4;
         decColors[cOff] = Math.min(1, col[0] * boost);
         decColors[cOff + 1] = Math.min(1, col[1] * boost);
@@ -563,6 +695,13 @@ export function createGeraEnvironmentRenderer(
     trunkMesh.isVisible = trunkCount > 0;
     if (trunkCount > 0) {
       trunkMesh.thinInstanceSetBuffer('matrix', trunkMatrices.subarray(0, trunkCount * 16), 16, false);
+    }
+
+    if (treeShadowMesh) {
+      treeShadowMesh.isVisible = trunkCount > 0;
+      if (trunkCount > 0) {
+        treeShadowMesh.thinInstanceSetBuffer('matrix', shadowMatrices.subarray(0, trunkCount * 16), 16, false);
+      }
     }
 
     deciduousMesh.isVisible = decCount > 0;

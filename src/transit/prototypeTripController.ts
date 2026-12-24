@@ -14,6 +14,7 @@ export interface ScheduledPrototypeStop {
   readonly distanceAlongSegmentMeters: number;
   readonly routeDistanceMeters: number;
   readonly platformSide: 'right' | 'left' | 'both';
+  readonly platformLengthMeters?: number;
   readonly x: number;
   readonly z: number;
   /** Clearly labeled prototype schedule arrival time in seconds since midnight */
@@ -102,6 +103,7 @@ export function createPrototypeTrip(
       distanceAlongSegmentMeters: stop.distanceAlongSegmentMeters,
       routeDistanceMeters: routeDist,
       platformSide: stop.platformSide,
+      platformLengthMeters: stop.platformLengthMeters,
       x: stop.x,
       z: stop.z,
       plannedArrivalSeconds,
@@ -176,11 +178,15 @@ export function updatePrototypeTrip(
     trip.dwellPhase = tram.doorState === 'open' ? 'boarding' : 'en_route';
     trip.currentDelaySeconds = Math.round(simTimeOfDaySeconds - targetStop.plannedArrivalSeconds);
 
+    const platformTolerance = Math.max(
+      MANUAL_PLATFORM_TOLERANCE_METERS,
+      (targetStop.platformLengthMeters ?? 36) * 0.5,
+    );
     if (
       !targetStop.served &&
       tram.doorState === 'open' &&
       tram.speedMps <= 0.1 &&
-      Math.abs(distToStop) <= MANUAL_PLATFORM_TOLERANCE_METERS
+      Math.abs(distToStop) <= platformTolerance
     ) {
       targetStop.served = true;
       trip.lastPassengerDelta = exchangePassengersAtStop(tram, trip.nextStopIndex, demandMultiplier);
@@ -295,7 +301,8 @@ export function getTripStatusSnapshot(
 
   let atStopName: string | null = null;
   for (const s of trip.stops) {
-    if (Math.abs(s.routeDistanceMeters - tramDist) <= MANUAL_PLATFORM_TOLERANCE_METERS) {
+    const tol = Math.max(MANUAL_PLATFORM_TOLERANCE_METERS, (s.platformLengthMeters ?? 36) * 0.5);
+    if (Math.abs(s.routeDistanceMeters - tramDist) <= tol) {
       atStopName = s.name;
       break;
     }

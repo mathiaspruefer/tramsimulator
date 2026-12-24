@@ -57,6 +57,7 @@ export interface TramHudStatus {
   readonly direction: 'forward' | 'backward';
   readonly doorState: TramDoorState;
   readonly activeDoorSide: 'right' | 'left' | 'both' | null;
+  readonly isAtPlatformForDoors: boolean;
   readonly boardingPhase: TramBoardingExchangePhase;
   readonly signalState: TramSignalState;
   readonly aheadSignal: CabSignalLookahead;
@@ -64,6 +65,8 @@ export interface TramHudStatus {
   readonly collidedWithDisplayName: string | null;
   readonly isFirstPersonCab: boolean;
   readonly tramLightsOn: boolean;
+  readonly tramWipersOn: boolean;
+  readonly weatherMode: 'clear' | 'rain' | 'christmas';
   readonly isNightMode: boolean;
   readonly passengerCount: number;
   readonly passengerCapacity: number;
@@ -87,6 +90,8 @@ export interface M1HudCallbacks {
   readonly onRotateCW: () => void;
   readonly onSelectZoom: (zoomIndex: number) => void;
   readonly onToggleLighting: () => void;
+  readonly onToggleRainMode: () => void;
+  readonly onToggleChristmasMode: () => void;
   readonly onToggleAudio: () => void;
   readonly onToggleGoogle3d: () => void;
   readonly onResetCamera: () => void;
@@ -106,6 +111,7 @@ export interface M1HudCallbacks {
   readonly onDriverToggleDoors: () => void;
   readonly onDriverToggleDirection: () => void;
   readonly onDriverToggleLights: () => void;
+  readonly onDriverToggleWipers: () => void;
   readonly onDriverToggleCabView: () => void;
   readonly onDriverBell: () => void;
   readonly onChangeTramModel: (modelId: GeraTramModelId) => void;
@@ -189,6 +195,8 @@ export class M1Hud {
   private readonly coordsEl: HTMLElement | null;
   private readonly toastEl: HTMLElement | null;
   private readonly lightingBtn: HTMLButtonElement | null;
+  private readonly rainModeBtn: HTMLButtonElement | null;
+  private readonly christmasModeBtn: HTMLButtonElement | null;
   private readonly audioToggleBtn: HTMLButtonElement | null;
   private readonly google3dBtn: HTMLButtonElement | null;
   private readonly followTramBtn: HTMLButtonElement | null;
@@ -210,6 +218,8 @@ export class M1Hud {
 
   private readonly drvHeaderEl: HTMLElement | null;
   private readonly drvModelSelectEl: HTMLSelectElement | null;
+  private readonly netModelSelectEl: HTMLSelectElement | null;
+  private readonly settingsModelSelectEl: HTMLSelectElement | null;
   private readonly drvSpeedEl: HTMLElement | null;
   private readonly drvLimitEl: HTMLElement | null;
   private readonly drvNextStopEl: HTMLElement | null;
@@ -227,6 +237,7 @@ export class M1Hud {
   private readonly drvDoorsBtn: HTMLButtonElement | null;
   private readonly drvDirBtn: HTMLButtonElement | null;
   private readonly drvLightsBtn: HTMLButtonElement | null;
+  private readonly drvWipersBtn: HTMLButtonElement | null;
   private readonly drvCabViewBtn: HTMLButtonElement | null;
   private readonly drvBellBtn: HTMLButtonElement | null;
 
@@ -288,6 +299,8 @@ export class M1Hud {
     this.coordsEl = document.getElementById('hud-coords');
     this.toastEl = document.getElementById('hud-toast');
     this.lightingBtn = document.getElementById('btn-lighting') as HTMLButtonElement | null;
+    this.rainModeBtn = document.getElementById('btn-rain-mode') as HTMLButtonElement | null;
+    this.christmasModeBtn = document.getElementById('btn-christmas-mode') as HTMLButtonElement | null;
     this.audioToggleBtn = document.getElementById('btn-audio-toggle') as HTMLButtonElement | null;
     this.google3dBtn = document.getElementById('btn-google-3d') as HTMLButtonElement | null;
     this.followTramBtn = document.getElementById('btn-follow-tram') as HTMLButtonElement | null;
@@ -308,6 +321,8 @@ export class M1Hud {
 
     this.drvHeaderEl = document.getElementById('drv-tram-header');
     this.drvModelSelectEl = document.getElementById('sel-drv-tram-model') as HTMLSelectElement | null;
+    this.netModelSelectEl = document.getElementById('sel-net-tram-model') as HTMLSelectElement | null;
+    this.settingsModelSelectEl = document.getElementById('sel-settings-tram-model') as HTMLSelectElement | null;
     this.drvSpeedEl = document.getElementById('drv-speed');
     this.drvLimitEl = document.getElementById('drv-limit');
     this.drvNextStopEl = document.getElementById('drv-next-stop');
@@ -325,6 +340,7 @@ export class M1Hud {
     this.drvDoorsBtn = document.getElementById('btn-drv-doors') as HTMLButtonElement | null;
     this.drvDirBtn = document.getElementById('btn-drv-dir') as HTMLButtonElement | null;
     this.drvLightsBtn = document.getElementById('btn-drv-lights') as HTMLButtonElement | null;
+    this.drvWipersBtn = document.getElementById('btn-drv-wipers') as HTMLButtonElement | null;
     this.drvCabViewBtn = document.getElementById('btn-drv-cabview') as HTMLButtonElement | null;
     this.drvBellBtn = document.getElementById('btn-drv-bell') as HTMLButtonElement | null;
 
@@ -375,6 +391,8 @@ export class M1Hud {
     this.bindClick(document.getElementById('btn-rotate-ccw'), callbacks.onRotateCCW);
     this.bindClick(document.getElementById('btn-rotate-cw'), callbacks.onRotateCW);
     this.bindClick(this.lightingBtn, callbacks.onToggleLighting);
+    this.bindClick(this.rainModeBtn, callbacks.onToggleRainMode);
+    this.bindClick(this.christmasModeBtn, callbacks.onToggleChristmasMode);
     this.bindClick(this.audioToggleBtn, callbacks.onToggleAudio);
     this.bindClick(this.google3dBtn, callbacks.onToggleGoogle3d);
     this.bindClick(document.getElementById('btn-reset'), callbacks.onResetCamera);
@@ -393,6 +411,7 @@ export class M1Hud {
     this.bindClick(this.drvDoorsBtn, callbacks.onDriverToggleDoors);
     this.bindClick(this.drvDirBtn, callbacks.onDriverToggleDirection);
     this.bindClick(this.drvLightsBtn, callbacks.onDriverToggleLights);
+    this.bindClick(this.drvWipersBtn, callbacks.onDriverToggleWipers);
     this.bindClick(this.drvCabViewBtn, callbacks.onDriverToggleCabView);
     this.bindClick(document.getElementById('btn-drv-coast'), () => callbacks.onDriverLeverChange(0));
 
@@ -473,6 +492,20 @@ export class M1Hud {
       };
       this.drvModelSelectEl.addEventListener('change', h);
       this.cleanupFns.push(() => this.drvModelSelectEl?.removeEventListener('change', h));
+    }
+    if (this.netModelSelectEl) {
+      const h = (): void => {
+        callbacks.onChangeTramModel(this.netModelSelectEl!.value as GeraTramModelId);
+      };
+      this.netModelSelectEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.netModelSelectEl?.removeEventListener('change', h));
+    }
+    if (this.settingsModelSelectEl) {
+      const h = (): void => {
+        callbacks.onChangeTramModel(this.settingsModelSelectEl!.value as GeraTramModelId);
+      };
+      this.settingsModelSelectEl.addEventListener('change', h);
+      this.cleanupFns.push(() => this.settingsModelSelectEl?.removeEventListener('change', h));
     }
 
     // Modals open/close & App Info collapse toggle
@@ -926,6 +959,12 @@ export class M1Hud {
     if (this.drvModelSelectEl && this.drvModelSelectEl.value !== status.selectedModelId) {
       this.drvModelSelectEl.value = status.selectedModelId;
     }
+    if (this.netModelSelectEl && this.netModelSelectEl.value !== status.selectedModelId) {
+      this.netModelSelectEl.value = status.selectedModelId;
+    }
+    if (this.settingsModelSelectEl && this.settingsModelSelectEl.value !== status.selectedModelId) {
+      this.settingsModelSelectEl.value = status.selectedModelId;
+    }
     if (this.drvSpeedEl) this.drvSpeedEl.textContent = `${status.speedKmh.toFixed(1)}`;
     if (this.drvLimitEl) this.drvLimitEl.textContent = `MAX ${Math.round(status.speedLimitKmh)}`;
 
@@ -1052,9 +1091,18 @@ export class M1Hud {
     this.drvThrottleBtn?.classList.toggle('is-active', status.throttleActive);
     this.drvBrakeBtn?.classList.toggle('is-active', status.brakeActive);
     this.drvEBrakeBtn?.classList.toggle('is-danger-active', status.emergencyBrakeActive);
-    this.drvDoorsBtn?.classList.toggle('is-active', status.doorState !== 'closed');
+    const doorsClosed = status.doorState === 'closed';
+    const doorsOutsidePlatform = doorsClosed && !status.isAtPlatformForDoors;
     if (this.drvDoorsBtn) {
-      this.drvDoorsBtn.textContent = status.doorState === 'closed' ? 'Türen öffnen (O)' : 'Türen schließen (O)';
+      this.drvDoorsBtn.classList.toggle('is-active', !doorsClosed);
+      this.drvDoorsBtn.classList.toggle('is-disabled', doorsOutsidePlatform);
+      this.drvDoorsBtn.setAttribute('aria-disabled', String(doorsOutsidePlatform));
+      this.drvDoorsBtn.textContent = doorsClosed ? 'Türen öffnen (O)' : 'Türen schließen (O)';
+      this.drvDoorsBtn.title = doorsOutsidePlatform
+        ? 'Türen können nur am Bahnsteig geöffnet werden'
+        : doorsClosed
+          ? 'Türfreigabe im Stillstand (O)'
+          : 'Türen schließen (O)';
     }
     if (this.drvDirBtn) {
       this.drvDirBtn.textContent = `${status.direction === 'forward' ? 'VOR' : 'RÜCK'} (V)`;
@@ -1062,6 +1110,22 @@ export class M1Hud {
     if (this.drvLightsBtn) {
       this.drvLightsBtn.classList.toggle('is-active', status.tramLightsOn);
       this.drvLightsBtn.textContent = status.tramLightsOn ? '💡 Licht: AN (K)' : 'Licht: AUS (K)';
+    }
+    if (this.drvWipersBtn) {
+      this.drvWipersBtn.classList.toggle('is-active', status.tramWipersOn);
+      this.drvWipersBtn.textContent = status.tramWipersOn ? '🧹 Wischer: AN (X)' : 'Wischer: AUS (X)';
+    }
+    if (this.rainModeBtn) {
+      const isRain = status.weatherMode === 'rain';
+      this.rainModeBtn.classList.toggle('is-active', isRain);
+      this.rainModeBtn.setAttribute('aria-pressed', String(isRain));
+      this.rainModeBtn.textContent = isRain ? '🌧️ Regen: AN' : '🌧️ Regen';
+    }
+    if (this.christmasModeBtn) {
+      const isXmas = status.weatherMode === 'christmas';
+      this.christmasModeBtn.classList.toggle('is-active', isXmas);
+      this.christmasModeBtn.setAttribute('aria-pressed', String(isXmas));
+      this.christmasModeBtn.textContent = isXmas ? '🎄 Weihnachten: AN' : '🎄 Weihnachten';
     }
     if (this.drvCabViewBtn) {
       this.drvCabViewBtn.classList.toggle('is-active', status.isFirstPersonCab);
@@ -1089,7 +1153,11 @@ export class M1Hud {
   }
 
   public updateCamera(snapshot: CameraSnapshot): void {
-    if (this.orientationEl) this.orientationEl.textContent = `${snapshot.orientationDeg}°`;
+    if (this.orientationEl) {
+      const yaw = Math.round(snapshot.yawDeg) % 360;
+      const tilt = Math.round(snapshot.tiltDeg);
+      this.orientationEl.textContent = tilt === 45 ? `${yaw}°` : `${yaw}° · ${tilt}°`;
+    }
     if (this.coordsEl) {
       this.coordsEl.textContent = `Ziel: X ${snapshot.targetX.toFixed(1)} m • Z ${snapshot.targetZ.toFixed(1)} m`;
     }

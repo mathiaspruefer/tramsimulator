@@ -50,6 +50,16 @@
 
           <div class="section-heading">Aktive Flotte (Klick zum Folgen)</div>
           <div id="net-fleet-list" class="fleet-list"></div>
+          <label class="section-heading" for="sel-net-tram-model">Fahrzeugtyp (Ausgewählte Bahn)</label>
+          <select id="sel-net-tram-model" class="ibis-model-select" title="Fahrzeugtyp zwischen modern, halb-historisch und historisch wechseln">
+            <option value="stadler_tina">Stadler TINA (43,9 m · 2026 Neu)</option>
+            <option value="ngt8g">Alstom NGT8G (27,6 m · Modern)</option>
+            <option value="tatra_ktnf8">Tatra KTNF8 (26,6 m · Halb-historisch)</option>
+            <option value="tatra_kt4d_double">Tatra KT4D×2 (38,0 m · 1980er)</option>
+            <option value="gotha_tw16">Gothawagen Tw 16 + Bw (1957 · Historisch)</option>
+            <option value="gera_tw12">Historischer Tw 12 (1928 · Grün/Creme)</option>
+            <option value="gera_tw29">Historischer Tw 29 (1906 · Oberlicht)</option>
+          </select>
           <button id="btn-net-take-control" class="hud-btn full-width-btn" type="button">Ausgewählte Bahn fahren (M)</button>
 
           <div id="net-route-heading" class="section-heading">Haltestellen der Linie</div>
@@ -162,7 +172,10 @@
                   <option value="stadler_tina">Stadler TINA (43,9 m · 5-teilig)</option>
                   <option value="ngt8g">Alstom NGT8G (27,6 m · 3-teilig)</option>
                   <option value="tatra_ktnf8">Tatra KTNF8 (26,6 m · Retro)</option>
-                  <option value="tatra_kt4d_double">Tatra KT4D×2 (38,0 m · 4-teilig)</option>
+                  <option value="tatra_kt4d_double">Tatra KT4D×2 (38,0 m · 1980er)</option>
+                  <option value="gotha_tw16">Gothawagen Tw 16 + Bw (1957)</option>
+                  <option value="gera_tw12">Historischer Tw 12 (1928)</option>
+                  <option value="gera_tw29">Historischer Tw 29 (1906)</option>
                 </select>
               </div>
               <div class="ibis-stop-row">
@@ -224,10 +237,13 @@
               </div>
               <button id="btn-drv-doors" class="cockpit-door-btn full-width-btn" type="button" title="Türfreigabe im Stillstand (O)">Türen öffnen (O)</button>
               <div class="switchboard-grid">
-                <button id="btn-drv-dir" class="cockpit-key-btn" type="button" title="Fahrtrichtung wechseln im Stillstand (V)">VOR (V)</button>
                 <button id="btn-drv-lights" class="cockpit-key-btn is-active" type="button" title="Scheinwerfer &amp; Innenbeleuchtung ein-/ausschalten (K)">💡 Licht: AN (K)</button>
+                <button id="btn-drv-wipers" class="cockpit-key-btn" type="button" title="Scheibenwischer ein-/ausschalten (X)">Wischer: AUS (X)</button>
               </div>
-              <button id="btn-drv-cabview" class="cockpit-key-btn full-width-btn" type="button" title="Führerstand-Ansicht ein-/ausschalten — Maus ziehen zum Umschauen (C)">Führerstand (C)</button>
+              <div class="switchboard-grid">
+                <button id="btn-drv-dir" class="cockpit-key-btn" type="button" title="Fahrtrichtung wechseln im Stillstand (V)">VOR (V)</button>
+                <button id="btn-drv-cabview" class="cockpit-key-btn" type="button" title="Führerstand-Ansicht ein-/ausschalten — Maus ziehen zum Umschauen (C)">Führerstand (C)</button>
+              </div>
               <button id="btn-drv-bell" class="cockpit-bell-btn full-width-btn" type="button" title="Straßenbahnglocke läuten (H)">🔔 GLOCKE (H)</button>
               <button id="btn-drv-ebrake" class="cockpit-ebrake-btn full-width-btn" type="button" title="Notbremse / Magnetschienenbremse (B)">NOT-AUS (B)</button>
             </div>
@@ -271,6 +287,8 @@
           <button id="btn-audio-toggle" class="hud-btn is-active" type="button" aria-pressed="true" title="Ton ein-/ausschalten (U)">🔊 Ton (U)</button>
           <button id="btn-google-3d" class="hud-btn" type="button" title="Google 3D Live-Ansicht im Netzmodus (Maps JavaScript API • EWR-kompatibel) ein-/ausschalten (P)">Google 3D (P)</button>
           <button id="btn-lighting" class="hud-btn" type="button" title="Tag / Nacht umschalten (N)">Tag (N)</button>
+          <button id="btn-rain-mode" class="hud-btn" type="button" title="Regenmodus ein-/ausschalten">🌧️ Regen</button>
+          <button id="btn-christmas-mode" class="hud-btn" type="button" title="Weihnachtsmodus (Schnee, Dekoration &amp; Lichter) ein-/ausschalten">🎄 Weihnachten</button>
           <button id="btn-open-timetable" class="hud-btn" type="button" title="Fahrplan öffnen (L)">Fahrplan (L)</button>
           <button id="btn-open-settings" class="hud-btn" type="button" title="Spielstand, Einstellungen &amp; Quellen">Einstellungen</button>
           <button id="btn-reset" class="hud-btn" type="button" title="Kamera zurücksetzen (R)">Zurücksetzen (R)</button>
@@ -278,7 +296,7 @@
 
         <div class="control-footer">
           <span id="hud-coords">Ziel: X 0.0 m • Z 0.0 m</span>
-          <span id="hud-toast" class="hud-hint">Karte ziehen: Linke/Rechte Maus • M: Fahr-/Netzmodus • L: Fahrplan • N: Tag/Nacht • WASD: Verschieben</span>
+          <span id="hud-toast" class="hud-hint">Karte ziehen: Maus • Strg+Maus: 3D-Orbit • M: Fahr-/Netzmodus • L: Fahrplan • N: Tag/Nacht • WASD: Verschieben</span>
         </div>
       </section>
 
@@ -340,6 +358,18 @@
 
           <div class="section-heading">Grafik-, Audio- &amp; Simulationseinstellungen</div>
           <div class="settings-list">
+            <label class="setting-row">
+              <span>Fahrzeugtyp (Ausgewählte Bahn)</span>
+              <select id="sel-settings-tram-model" class="hud-select">
+                <option value="stadler_tina">Stadler TINA (43,9 m · 2026 Neu)</option>
+                <option value="ngt8g">Alstom NGT8G (27,6 m · Modern)</option>
+                <option value="tatra_ktnf8">Tatra KTNF8 (26,6 m · Halb-historisch)</option>
+                <option value="tatra_kt4d_double">Tatra KT4D×2 (38,0 m · 1980er)</option>
+                <option value="gotha_tw16">Gothawagen Tw 16 + Bw (1957 · Historisch)</option>
+                <option value="gera_tw12">Historischer Tw 12 (1928 · Grün/Creme)</option>
+                <option value="gera_tw29">Historischer Tw 29 (1906 · Oberlicht)</option>
+              </select>
+            </label>
             <label class="setting-row">
               <span>Kachel-Streaming-Qualität</span>
               <select id="sel-quality-preset" class="hud-select">

@@ -5,6 +5,8 @@ import {
   type TrackNetworkDataset,
   computePolylineLengthMeters,
   sampleSegmentPose,
+  sampleSmoothSegmentPose,
+  smoothTrackPolyline,
 } from './trackGraph';
 
 describe('trackGraph (Central Gera 1,000 mm Metre-Gauge Network)', () => {
@@ -63,5 +65,39 @@ describe('trackGraph (Central Gera 1,000 mm Metre-Gauge Network)', () => {
     expect(pMidEast.x).toBeCloseTo(5, 6);
     expect(pMidEast.z).toBeCloseTo(10, 6);
     expect(pMidEast.headingRad).toBeCloseTo(Math.PI / 2, 6); // +X East
+  });
+
+  it('rounds sharp polyline corners with endpoint-preserving Bezier fillets and smooth headings', () => {
+    const seg = {
+      id: 'test_sharp_corner',
+      startNodeId: 'n0',
+      endNodeId: 'n2',
+      points: [0, 0, 0, 10, 10, 10], // 90° corner at (0, 10)
+      lengthMeters: 20,
+      maxSpeedMps: 10,
+      allowedDirections: ['forward'] as const,
+      trackType: 'tram_double_track' as const,
+      blockId: 'blk_test',
+      connectedForwardIds: [],
+      connectedBackwardIds: [],
+    };
+
+    const smoothed = smoothTrackPolyline(seg.points);
+    expect(smoothed.length).toBeGreaterThan(seg.points.length);
+    // Start and end nodes must stay exact for switch/junction continuity
+    expect(smoothed[0]).toBeCloseTo(0, 6);
+    expect(smoothed[1]).toBeCloseTo(0, 6);
+    expect(smoothed[smoothed.length - 2]).toBeCloseTo(10, 6);
+    expect(smoothed[smoothed.length - 1]).toBeCloseTo(10, 6);
+
+    const pStart = sampleSmoothSegmentPose(seg, 0);
+    const pMid = sampleSmoothSegmentPose(seg, 10);
+    const pEnd = sampleSmoothSegmentPose(seg, 20);
+    expect(pStart.x).toBeCloseTo(0, 6);
+    expect(pStart.z).toBeCloseTo(0, 6);
+    expect(pEnd.x).toBeCloseTo(10, 6);
+    expect(pEnd.z).toBeCloseTo(10, 6);
+    // Midpoint heading should be smoothly halfway (~45° NE) instead of snapping 0° -> 90°
+    expect(pMid.headingRad).toBeCloseTo(Math.PI / 4, 2);
   });
 });

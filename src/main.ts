@@ -67,7 +67,19 @@ import {
   isWithinVisualRange,
 } from './world/tileStreamingPolicy';
 import { ElevationGrid, validateElevationDataset } from './world/elevationGrid';
-import { TrackCorridorClearanceIndex } from './world/trackClearance';
+import {
+  createCorridorDetailsRenderer,
+  validateGeraCorridorHedgesDataset,
+} from './rendering/corridorDetailsRenderer';
+import { createSorgeUnderpassRenderer } from './rendering/sorgeUnderpassRenderer';
+import {
+  type WeatherHolidayMode,
+  createWeatherAndHolidayRenderer,
+} from './rendering/weatherAndHolidayRenderer';
+import {
+  TrackCorridorClearanceIndex,
+  TrackProximityIndex,
+} from './world/trackClearance';
 
 async function bootstrapApp(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
@@ -81,7 +93,7 @@ async function bootstrapApp(): Promise<void> {
 
   const saveStore = new IndexedDbSaveStore();
 
-  const [manifestRes, trackRes, elevationRes, waterRes, treesRes, dbRailRes, loadedSettings] =
+  const [manifestRes, trackRes, elevationRes, waterRes, treesRes, dbRailRes, hedgesRes, loadedSettings] =
     await Promise.all([
       fetch('./data/gera_tile_manifest.json'),
       fetch('./data/gera_tracks_m5.json'),
@@ -89,6 +101,7 @@ async function bootstrapApp(): Promise<void> {
       fetch('./data/gera_water_m17.json').catch(() => null),
       fetch('./data/gera_trees_m17.json').catch(() => null),
       fetch('./data/gera_db_rail_m17.json').catch(() => null),
+      fetch('./data/gera_corridor_hedges.json').catch(() => null),
       saveStore.loadSettings(),
     ]);
 
@@ -111,6 +124,10 @@ async function bootstrapApp(): Promise<void> {
     treesRes && treesRes.ok ? validateGeraTreesDataset((await treesRes.json()) as unknown) : null;
   const dbRailData =
     dbRailRes && dbRailRes.ok ? validateGeraDbRailDataset((await dbRailRes.json()) as unknown) : null;
+  const hedgesData =
+    hedgesRes && hedgesRes.ok
+      ? validateGeraCorridorHedgesDataset((await hedgesRes.json()) as unknown)
+      : null;
   const trackGraph = new TrackGraph(trackDataset);
 
   const trackErrors = trackGraph.validate();
@@ -170,6 +187,8 @@ async function bootstrapApp(): Promise<void> {
   const firstPersonCab = new FirstPersonCabController(scene, canvas);
   let firstPersonActive = false;
   let driverLightsOn = true;
+  let driverWipersOn = false;
+  let weatherMode: WeatherHolidayMode = 'clear';
 
   const googleMapsService = new GoogleMapsTileService((snap) => {
     if (userSettings.groundImageryMode === 'google_live') {
@@ -204,8 +223,10 @@ async function bootstrapApp(): Promise<void> {
   };
 
   const trackClearance = new TrackCorridorClearanceIndex();
+  const tramCorridorProximity = new TrackProximityIndex(100);
   for (const seg of trackGraph.getAllSegments()) {
     trackClearance.addFlatPolyline(seg.points, 8.5, 1);
+    tramCorridorProximity.addFlatPolyline(seg.points, 1);
   }
   if (dbRailData) {
     for (const line of dbRailData.lines) {
@@ -236,6 +257,8 @@ async function bootstrapApp(): Promise<void> {
   const catenaryRig = createCatenaryRenderer(scene, lightingController, trackGraph, elevationGrid);
   const streetLampRig = createStreetLampRenderer(scene, trackGraph, elevationGrid);
   const heroLandmarksRig = createHeroLandmarksRenderer(scene, lightingController, elevationGrid);
+  const sorgeUnderpassRig = createSorgeUnderpassRenderer(scene, lightingController, elevationGrid);
+  const weatherHolidayRig = createWeatherAndHolidayRenderer(scene, trackGraph, elevationGrid);
   const environmentRig = createGeraEnvironmentRenderer(
     scene,
     lightingController,
@@ -244,6 +267,14 @@ async function bootstrapApp(): Promise<void> {
     treesData,
     dbRailData,
     trackClearance,
+    tramCorridorProximity,
+  );
+  const corridorDetailsRig = createCorridorDetailsRenderer(
+    scene,
+    trackGraph,
+    elevationGrid,
+    trackClearance,
+    hedgesData,
   );
   const lusan3dRegion = createLusan3dRegionController(scene, (enabled, state, meta) => {
     hud?.updateLusan3dState(enabled, state);
@@ -253,6 +284,7 @@ async function bootstrapApp(): Promise<void> {
       }
       tileStreamer?.setSuppressedBuildingTileKeys(meta.coveredTileKeys);
       environmentRig.setExcludedTreeBounds(meta.bounds);
+      corridorDetailsRig.setExcludedBounds(meta.bounds);
       followTramEnabled = false;
       cameraController.setZoomPreset(2); // Stadtübersicht (160 m) showing the whole Lusan 3D corridor!
       cameraController.focusOnPosition(meta.focusX, meta.focusZ);
@@ -261,6 +293,7 @@ async function bootstrapApp(): Promise<void> {
     } else if (!enabled) {
       tileStreamer?.setSuppressedBuildingTileKeys([]);
       environmentRig.setExcludedTreeBounds(null);
+      corridorDetailsRig.setExcludedBounds(null);
       if (state === 'loaded') {
         hud?.showToast('Lusan 3D-Ansicht deaktiviert — Standard-LoD2-Stadtmodell aktiv');
       }
@@ -298,6 +331,7 @@ async function bootstrapApp(): Promise<void> {
   streetLampRig.setNightBlend(lightingController.getNightBlend());
   trafficRenderer.setNightBlend(lightingController.getNightBlend());
   environmentRig.setNightBlend(lightingController.getNightBlend());
+  sorgeUnderpassRig.setNightBlend(lightingController.getNightBlend());
   lusan3dRegion.setNightBlend(lightingController.getNightBlend());
   google3dOverlay.setNightBlend(lightingController.getNightBlend());
   firstPersonCab.setNightBlend(lightingController.getNightBlend());
@@ -383,6 +417,12 @@ async function bootstrapApp(): Promise<void> {
       }
     }
 
+    const doorPlatformSide = fleet.stationPassengers.getPlatformSideForTram(
+      selected.lastPose.x,
+      selected.lastPose.z,
+      selected.lastPose.headingRad,
+    );
+
     hud?.updateTramStatus({
       activeMode: modeState.activeMode,
       selectedTramId: selected.id,
@@ -404,6 +444,7 @@ async function bootstrapApp(): Promise<void> {
       direction: selected.tram.direction,
       doorState: selected.tram.doorState,
       activeDoorSide: selected.tram.activeDoorSide,
+      isAtPlatformForDoors: doorPlatformSide !== null,
       boardingPhase: fleet.stationPassengers.getTramExchangePhase(selected.id),
       signalState: selected.tram.signalState,
       aheadSignal: selected.aheadSignal,
@@ -411,6 +452,8 @@ async function bootstrapApp(): Promise<void> {
       collidedWithDisplayName: selected.collidedWithDisplayName,
       isFirstPersonCab: firstPersonActive,
       tramLightsOn: driverLightsOn,
+      tramWipersOn: driverWipersOn,
+      weatherMode,
       isNightMode: lightingController.getTargetMode() === 'night',
       passengerCount: selected.tram.passengerCount,
       passengerCapacity: selected.tram.spec.passengerCapacity,
@@ -479,7 +522,7 @@ async function bootstrapApp(): Promise<void> {
       }
       const lead = sel.articulatedPose.modulePoses[0] ?? sel.lastPose;
       tileStreamer?.updateAroundCamera(lead.x, lead.z, true, lead.headingRad);
-      hud?.showToast('Führerstand aktiv — Maus ziehen zum Umschauen, Doppelklick/R zum Zentrieren, C für Außenansicht');
+      hud?.showToast('Führerstand aktiv (Google 3D pausiert) — Maus ziehen zum Umschauen, Doppelklick/R zum Zentrieren, C für Außenansicht');
     } else {
       followTramEnabled = true;
       cameraController.jumpAndFollowTarget({ x: sel.lastPose.x, z: sel.lastPose.z });
@@ -513,22 +556,25 @@ async function bootstrapApp(): Promise<void> {
       hud?.showToast('Bitte zuerst den Google-Maps-API-Schlüssel in den Einstellungen eintragen.');
       return;
     }
-    const sel = fleet.getSelectedUnit();
-    if (modeState.activeMode === 'driver') {
+    if (firstPersonActive) {
       setFirstPersonCabMode(false);
-      setActiveGameMode(modeState, 'network', sel.tram, sel.trip);
-      pushTramHud();
     }
+    const sel = fleet.getSelectedUnit();
     if (lusan3dRegion.isEnabled()) {
       void lusan3dRegion.setEnabled(false);
     }
     const camSnap = cameraController.getSnapshot();
+    const focusX = modeState.activeMode === 'driver' ? sel.lastPose.x : camSnap.targetX;
+    const focusZ = modeState.activeMode === 'driver' ? sel.lastPose.z : camSnap.targetZ;
+    if (modeState.activeMode === 'driver') {
+      followTramEnabled = true;
+    }
     hud?.showToast('Aktiviere Google 3D Live-Ansicht (Maps JavaScript API)...');
     void google3dOverlay.setActive(
       true,
       apiKey,
-      camSnap.targetX,
-      camSnap.targetZ,
+      focusX,
+      focusZ,
       camSnap.zoomIndex,
       camSnap.orientationDeg,
     );
@@ -547,12 +593,33 @@ async function bootstrapApp(): Promise<void> {
     driverLightsOn = !driverLightsOn;
     const sel = fleet.getSelectedUnit();
     tramVisuals.get(sel.id)?.setLightsEnabled(driverLightsOn);
+    google3dOverlay.setTramLightsOverride(sel.id, driverLightsOn);
     soundEngine.playCabSwitchClick(false);
     hud?.showToast(
       driverLightsOn
         ? 'Scheinwerfer & Fahrgastraumbeleuchtung EIN'
         : 'Scheinwerfer & Fahrgastraumbeleuchtung AUS',
     );
+    pushTramHud();
+  };
+
+  const toggleDriverWipers = (): void => {
+    driverWipersOn = !driverWipersOn;
+    soundEngine.playCabSwitchClick(false);
+    hud?.showToast(driverWipersOn ? 'Scheibenwischer EIN (X)' : 'Scheibenwischer AUS (X)');
+    pushTramHud();
+  };
+
+  const setWeatherHolidayMode = (next: WeatherHolidayMode): void => {
+    weatherMode = weatherMode === next ? 'clear' : next;
+    weatherHolidayRig.setMode(weatherMode);
+    if (weatherMode === 'rain') {
+      hud?.showToast('Regenmodus aktiviert — Scheibenwischer (X) im Führerstand nutzbar!');
+    } else if (weatherMode === 'christmas') {
+      hud?.showToast('Frohe Weihnachten! Schneefall, Lichterketten & Weihnachtsbäume aktiv.');
+    } else {
+      hud?.showToast('Wettermodus: Klar');
+    }
     pushTramHud();
   };
 
@@ -575,6 +642,8 @@ async function bootstrapApp(): Promise<void> {
     }
     if (modeState.activeMode === 'driver') {
       setFirstPersonCabMode(false);
+      tramVisuals.get(prev.id)?.setLightsEnabled(true);
+      google3dOverlay.setTramLightsOverride(prev.id, null);
       setActiveGameMode(modeState, 'network', prev.tram, prev.trip);
     }
     const next = fleet.selectTram(tramId);
@@ -695,6 +764,8 @@ async function bootstrapApp(): Promise<void> {
     onToggleLighting: () => {
       lightingController.toggle();
     },
+    onToggleRainMode: () => setWeatherHolidayMode('rain'),
+    onToggleChristmasMode: () => setWeatherHolidayMode('christmas'),
     onToggleAudio: toggleAudio,
     onToggleGoogle3d: toggleGoogle3d,
     onResetCamera: () => {
@@ -751,15 +822,19 @@ async function bootstrapApp(): Promise<void> {
       const selected = fleet.getSelectedUnit();
       if (nextMode !== 'driver') {
         setFirstPersonCabMode(false);
-      } else if (google3dOverlay.isActive()) {
-        void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
-        hud?.showToast('Fahrmodus aktiv — nutzt die lokale 3D-Engine (Führerstand, Signale & Türen)');
+        tramVisuals.get(selected.id)?.setLightsEnabled(true);
+        google3dOverlay.setTramLightsOverride(selected.id, null);
       }
       setActiveGameMode(modeState, nextMode, selected.tram, selected.trip);
       if (nextMode === 'driver') {
+        tramVisuals.get(selected.id)?.setLightsEnabled(driverLightsOn);
+        google3dOverlay.setTramLightsOverride(selected.id, driverLightsOn);
         followTramEnabled = true;
         cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
         tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
+        if (google3dOverlay.isActive()) {
+          google3dOverlay.focusLocalPosition(selected.lastPose.x, selected.lastPose.z);
+        }
       }
       pushTramHud();
     },
@@ -807,14 +882,24 @@ async function bootstrapApp(): Promise<void> {
       pushTramHud();
     },
     onDriverToggleDoors: () => {
-      const selTram = fleet.getSelectedUnit().tram;
-      if (tryToggleManualDoors(selTram)) {
+      const selUnit = fleet.getSelectedUnit();
+      const selTram = selUnit.tram;
+      const platSide = fleet.stationPassengers.getPlatformSideForTram(
+        selUnit.lastPose.x,
+        selUnit.lastPose.z,
+        selUnit.lastPose.headingRad,
+      );
+      if (tryToggleManualDoors(selTram, platSide)) {
         if (selTram.doorState === 'open') {
           soundEngine.playDoorOpen();
         } else {
           soundEngine.playDoorClose();
         }
         lastSelectedDoorState = selTram.doorState;
+      } else if (selTram.speedMps > 0.1) {
+        hud?.showToast('Türen können nur im Stillstand (0 km/h) geöffnet werden.');
+      } else if (selTram.doorState === 'closed' && platSide === null) {
+        hud?.showToast('Türen können nur am Bahnsteig geöffnet werden!');
       }
       pushTramHud();
     },
@@ -825,6 +910,7 @@ async function bootstrapApp(): Promise<void> {
       pushTramHud();
     },
     onDriverToggleLights: toggleDriverLights,
+    onDriverToggleWipers: toggleDriverWipers,
     onDriverToggleCabView: () => {
       setFirstPersonCabMode(!firstPersonActive);
     },
@@ -962,14 +1048,17 @@ async function bootstrapApp(): Promise<void> {
         const next = toggleGameMode(modeState, selected.tram, selected.trip);
         if (next !== 'driver') {
           setFirstPersonCabMode(false);
+          tramVisuals.get(selected.id)?.setLightsEnabled(true);
+          google3dOverlay.setTramLightsOverride(selected.id, null);
         } else {
-          if (google3dOverlay.isActive()) {
-            void google3dOverlay.setActive(false, '', 0, 0, 3, 0);
-            hud?.showToast('Fahrmodus aktiv — nutzt die lokale 3D-Engine (Führerstand, Signale & Türen)');
-          }
+          tramVisuals.get(selected.id)?.setLightsEnabled(driverLightsOn);
+          google3dOverlay.setTramLightsOverride(selected.id, driverLightsOn);
           followTramEnabled = true;
           cameraController.jumpAndFollowTarget({ x: selected.lastPose.x, z: selected.lastPose.z });
           tileStreamer?.updateAroundCamera(selected.lastPose.x, selected.lastPose.z, true);
+          if (google3dOverlay.isActive()) {
+            google3dOverlay.focusLocalPosition(selected.lastPose.x, selected.lastPose.z);
+          }
         }
         pushTramHud();
         break;
@@ -984,6 +1073,11 @@ async function bootstrapApp(): Promise<void> {
           toggleDriverLights();
         }
         break;
+      case 'KeyX':
+        if (modeState.activeMode === 'driver') {
+          toggleDriverWipers();
+        }
+        break;
       case 'KeyB':
         if (modeState.activeMode === 'driver') {
           toggleEmergencyBrake(modeState, selected.tram);
@@ -993,13 +1087,22 @@ async function bootstrapApp(): Promise<void> {
         break;
       case 'KeyO':
         if (modeState.activeMode === 'driver') {
-          if (tryToggleManualDoors(selected.tram)) {
+          const platSide = fleet.stationPassengers.getPlatformSideForTram(
+            selected.lastPose.x,
+            selected.lastPose.z,
+            selected.lastPose.headingRad,
+          );
+          if (tryToggleManualDoors(selected.tram, platSide)) {
             if (selected.tram.doorState === 'open') {
               soundEngine.playDoorOpen();
             } else {
               soundEngine.playDoorClose();
             }
             lastSelectedDoorState = selected.tram.doorState;
+          } else if (selected.tram.speedMps > 0.1) {
+            hud?.showToast('Türen können nur im Stillstand (0 km/h) geöffnet werden.');
+          } else if (selected.tram.doorState === 'closed' && platSide === null) {
+            hud?.showToast('Türen können nur am Bahnsteig geöffnet werden!');
           }
           pushTramHud();
         }
@@ -1156,6 +1259,8 @@ async function bootstrapApp(): Promise<void> {
           doorOpenProgress: selected.doorOpenProgress,
           activeDoorSide: selected.tram.activeDoorSide,
           lightsOn: driverLightsOn,
+          wipersOn: driverWipersOn,
+          weatherMode,
           passengerCount: selected.tram.passengerCount,
           lineNumber: selected.lineNumber,
           nextStopName: tripSnap.nextStopName,
@@ -1210,6 +1315,11 @@ async function bootstrapApp(): Promise<void> {
 
       trafficRenderer.syncCars(trafficSim.cars);
       environmentRig.updateCameraAndWater(viewX, viewZ, realDtSeconds);
+      corridorDetailsRig.updateCamera(viewX, viewZ);
+      const viewY = firstPersonActive
+        ? selected.currentLocalY + 2.5
+        : elevationGrid.sampleLocalY(viewX, viewZ) + 10;
+      weatherHolidayRig.update(viewX, viewY, viewZ, realDtSeconds, nightBlend);
       passengerRenderer.syncPassengers(
         fleet.stationPassengers.passengers,
         viewX,
@@ -1220,6 +1330,7 @@ async function bootstrapApp(): Promise<void> {
       visualPool.setNightBlend(nightBlend);
       trafficRenderer.setNightBlend(nightBlend);
       environmentRig.setNightBlend(nightBlend);
+      sorgeUnderpassRig.setNightBlend(nightBlend);
       lusan3dRegion.setNightBlend(nightBlend);
       firstPersonCab.setNightBlend(nightBlend);
       passengerRenderer.setNightBlend(nightBlend);
@@ -1256,10 +1367,13 @@ async function bootstrapApp(): Promise<void> {
     googleMapsService.dispose();
     visualPool.dispose();
     environmentRig.dispose();
+    corridorDetailsRig.dispose();
     lusan3dRegion.dispose();
     google3dOverlay.dispose();
     googleNightLights.dispose();
     heroLandmarksRig.dispose();
+    sorgeUnderpassRig.dispose();
+    weatherHolidayRig.dispose();
     tramSignalRig.dispose();
     streetLampRig.dispose();
     catenaryRig.dispose();
